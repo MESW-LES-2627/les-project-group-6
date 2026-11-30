@@ -74,4 +74,27 @@ describe('ChatMessage', () => {
     const message = ChatMessage.system(groupId, MessageBody.of('Ana joined'), now);
     assert.throws(() => message.deleteBy(other, 'admin', now), ForbiddenError);
   });
+
+  test('the author edits the text and it is marked edited', () => {
+    const message = write();
+    const editedAt = new Date('2026-11-02T10:05:00Z');
+    message.editBy(author, MessageBody.of('See you at 8'), editedAt);
+    assert.equal(message.body.value, 'See you at 8');
+    assert.equal(message.editedAt, editedAt);
+  });
+
+  test('another member cannot edit it, whatever their role', () => {
+    assert.throws(() => write().editBy(other, MessageBody.of('Changed'), now), ForbiddenError);
+  });
+
+  test('a deleted message cannot be edited', () => {
+    const message = write();
+    message.deleteBy(author, 'member', now);
+    assert.throws(() => message.editBy(author, MessageBody.of('Changed'), now), ForbiddenError);
+  });
+
+  test('system messages cannot be edited', () => {
+    const message = ChatMessage.system(groupId, MessageBody.of('Ana joined'), now);
+    assert.throws(() => message.editBy(author, MessageBody.of('Changed'), now), ForbiddenError);
+  });
 });

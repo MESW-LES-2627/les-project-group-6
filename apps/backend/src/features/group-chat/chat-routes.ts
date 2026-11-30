@@ -31,6 +31,17 @@ export function chatRoutes(chat: ChatService): Router {
     res.status(200).json(messages.map(toChatMessageDto));
   });
 
+  router.patch('/groups/:groupId/messages/:messageId', async (req, res) => {
+    const { body } = req.body ?? {};
+    const message = await chat.edit({
+      groupId: req.params.groupId,
+      messageId: req.params.messageId,
+      userId: currentUserId(res),
+      body,
+    });
+    res.status(200).json(toChatMessageDto(message));
+  });
+
   router.delete('/groups/:groupId/messages/:messageId', async (req, res) => {
     await chat.delete({
       groupId: req.params.groupId,

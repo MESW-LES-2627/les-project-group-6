@@ -297,6 +297,8 @@ CREATE TABLE group_messages (
     kind VARCHAR(10) NOT NULL CHECK (kind IN ('text', 'system')),
     body TEXT NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    -- Set when the author replaces the text (F-GRP-02).
+    edited_at TIMESTAMPTZ,
     deleted_at TIMESTAMPTZ,
     UNIQUE (author_id, client_id),
     CHECK ((kind = 'system') = (author_id IS NULL AND client_id IS NULL))

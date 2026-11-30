@@ -163,6 +163,52 @@ describe('Group chat API and socket', () => {
     assert.ok(stored.deletedAt);
   });
 
+  test('edit replaces the body and is pushed to listening members', async () => {
+    const socket = await listen(ADMIN);
+    assert.deepEqual(await socket.emitWithAck('group:join', groupId), { ok: true });
+
+    const sent = (await (
+      await request(ADMIN, 'POST', `/groups/${groupId}/messages`, {
+        clientId: crypto.randomUUID(),
+        body: 'See you at 7',
+      })
+    ).json()) as ChatMessageDto;
+
+    const pushed = new Promise<ChatMessageDto>((resolve) => socket.once('message:edited', resolve));
+    const res = await request(ADMIN, 'PATCH', `/groups/${groupId}/messages/${sent.id}`, {
+      body: ' See you at 8 ',
+    });
+    assert.equal(res.status, 200);
+    const edited = (await res.json()) as ChatMessageDto;
+    assert.equal(edited.body, 'See you at 8');
+    assert.ok(edited.editedAt);
+    assert.equal((await pushed).body, 'See you at 8');
+
+    const history = await request(ADMIN, 'GET', `/groups/${groupId}/messages`);
+    const stored = ((await history.json()) as ChatMessageDto[]).find((m) => m.id === sent.id)!;
+    assert.equal(stored.body, 'See you at 8');
+    assert.ok(stored.editedAt);
+  });
+
+  test('editing someone else’s message or with an empty body is rejected', async () => {
+    const sent = (await (
+      await request(ADMIN, 'POST', `/groups/${groupId}/messages`, {
+        clientId: crypto.randomUUID(),
+        body: 'Mine',
+      })
+    ).json()) as ChatMessageDto;
+
+    const outsider = await request(OUTSIDER, 'PATCH', `/groups/${groupId}/messages/${sent.id}`, {
+      body: 'Not mine',
+    });
+    assert.equal(outsider.status, 403);
+
+    const empty = await request(ADMIN, 'PATCH', `/groups/${groupId}/messages/${sent.id}`, {
+      body: '   ',
+    });
+    assert.equal(empty.status, 400);
+  });
+
   test('sockets cannot join groups the user is not in, or connect without a valid token', async () => {
     const socket = await listen(OUTSIDER);
     assert.deepEqual(await socket.emitWithAck('group:join', groupId), {

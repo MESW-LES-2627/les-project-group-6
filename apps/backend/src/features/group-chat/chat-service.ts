@@ -26,6 +26,13 @@ export interface HistoryQuery {
   limit?: unknown;
 }
 
+export interface EditMessageCommand {
+  groupId: unknown;
+  messageId: unknown;
+  userId: unknown;
+  body: unknown;
+}
+
 export interface DeleteMessageCommand {
   groupId: unknown;
   messageId: unknown;
@@ -87,6 +94,23 @@ export class ChatService implements SystemMessages {
       throw new InvalidValueError(`Limit must be between 1 and ${MAX_PAGE_SIZE}`);
     }
     return this.messages.page(groupId, cursor, limit);
+  }
+
+  /** Replaces the text of the author's own message and pushes the new version. */
+  async edit(command: EditMessageCommand): Promise<ChatMessage> {
+    const groupId = GroupId.of(command.groupId);
+    const userId = UserId.of(command.userId);
+    const messageId = MessageId.of(command.messageId);
+    const body = MessageBody.of(command.body);
+    await this.requireRole(groupId, userId);
+
+    const message = await this.messages.findById(groupId, messageId);
+    if (!message) throw new NotFoundError('Message');
+    message.editBy(userId, body, this.now());
+
+    await this.messages.markEdited(message);
+    this.notifier.messageEdited(toChatMessageDto(message));
+    return message;
   }
 
   async delete(command: DeleteMessageCommand): Promise<void> {

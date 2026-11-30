@@ -11,6 +11,8 @@ export interface ChatMessageDto {
   /** Null once the message is deleted, so its text is no longer served. */
   body: string | null;
   createdAt: string;
+  /** Set when the author replaced the text; null for messages never edited. */
+  editedAt: string | null;
   deletedAt: string | null;
 }
 
@@ -24,6 +26,7 @@ export function toChatMessageDto(message: ChatMessage): ChatMessageDto {
     clientId: message.clientId?.value ?? null,
     body: message.isDeleted ? null : message.body.value,
     createdAt: message.createdAt.toISOString(),
+    editedAt: message.editedAt?.toISOString() ?? null,
     deletedAt: message.deletedAt?.toISOString() ?? null,
   };
 }
