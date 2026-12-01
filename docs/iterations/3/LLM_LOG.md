@@ -149,3 +149,19 @@ ok, so, i need you know to go to the https://github.com/orgs/MESW-LES-2627/proje
 
 #### Explanation of Changes
 Read the story on the project board and the code it touches, asked the author one question at a time about the open choices, and wrote [`2026-12-01-library-fuzzy-search-design.md`](../../superpowers/specs/2026-12-01-library-fuzzy-search-design.md) with the agreed decisions, the rejected options, the backend and frontend changes and the tests.
+
+### 2026-12-01: Implement #201, library fuzzy search
+
+- **Date:** 2026-12-01
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** backend, frontend, database, testing, docs
+
+#### Prompt
+```text
+Implement user story #201 "Fuzzy search in my library" end to end following the approved spec docs/superpowers/specs/2026-12-01-library-fuzzy-search-design.md: write an implementation plan, then execute it task by task with TDD and small conventional commits, keep book search behaviour identical (restoring the "hary poter" test), run every backend test against a local database only, verify tests, lint, typecheck, format and build, update the API routes doc and the iteration 3 logs, and push the branch.
+```
+
+#### Explanation of Changes
+Wrote the [implementation plan](../../superpowers/plans/2026-12-01-library-fuzzy-search.md) and carried it out with TDD. Moved the `pg_trgm` matching rules and a shared `bookMatch` builder to `apps/backend/src/database/text-search.ts`, used by book search and by the new `LibraryQuery.forUser(userId, { status, q })`. `GET /me/library` now reads `?q=`. On the frontend, `getUserLibrary` takes `{ status, q, signal }` and `LibraryView` searches on the server 300 ms after typing, with a **Best match** sort and an error fallback to the whole library. Added the backend integration tests and the frontend view, util and API tests. Updated `docs/architecture/api_routes.md`, the backend README and the iteration 3 log.

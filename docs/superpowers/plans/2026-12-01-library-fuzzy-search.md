@@ -19,9 +19,10 @@
 
   ```bash
   export LOCAL_DB=postgresql://postgres:password123@localhost:5432/bookmarked_test_201
-  DATABASE_URL=$LOCAL_DB DATABASE_URL_TEST=$LOCAL_DB pnpm exec tsx --test tests/integration/library-query.test.ts
+  DATABASE_URL=$LOCAL_DB DATABASE_URL_TEST=$LOCAL_DB pnpm exec tsx --test --test-concurrency=1 tests/integration/library-query.test.ts
   ```
 
+- Several integration files share one database, so run them with `--test-concurrency=1` (as `pnpm test` does); in parallel they truncate each other's tables.
 - `word_similarity` scores measured on the local Postgres 17 (query → folded text):
 
   | Query | Text | Score |
@@ -31,7 +32,7 @@
   | `rowlin` | `harry potter and the philosopher's stone` | 0 |
   | `hary poter` | `the hobbit` | 0.091 |
 
-  With the threshold at 0.5, "hary poter" matches, so the typo case lost in `3f22111` can come back to `book-repository.test.ts`.
+- With the threshold at 0.5, "hary poter" matches, so the typo case lost in `3f22111` can come back to `book-repository.test.ts`.
 - `getUserLibrary()` is called with no argument by Home, Profile, Book detail and the session timer; an options object keeps those calls valid.
 - Frontend debounce tests fake only `setTimeout`/`clearTimeout`, because `flushPromises` relies on `setImmediate` (same as `ExploreView.spec.ts`).
 - Commits: conventional, lowercase, imperative, no AI trailer.
@@ -73,7 +74,7 @@ In `book-repository.test.ts`, `finds a title despite a typo`:
 
 - [ ] **Step 2: Run the book repository tests**
 
-Run: `DATABASE_URL=$LOCAL_DB DATABASE_URL_TEST=$LOCAL_DB pnpm exec tsx --test tests/integration/book-repository.test.ts`
+Run: `DATABASE_URL=$LOCAL_DB DATABASE_URL_TEST=$LOCAL_DB pnpm exec tsx --test --test-concurrency=1 tests/integration/book-repository.test.ts`
 Expected: 23 pass.
 
 - [ ] **Step 3: Create `text-search.ts`**
@@ -133,7 +134,7 @@ export function bookMatch(text: string): BookMatch { /* the body of today's sear
 
 - [ ] **Step 5: Run the book tests again**
 
-Run: `DATABASE_URL=$LOCAL_DB DATABASE_URL_TEST=$LOCAL_DB pnpm exec tsx --test tests/integration/book-repository.test.ts tests/integration/book-api.test.ts`
+Run: `DATABASE_URL=$LOCAL_DB DATABASE_URL_TEST=$LOCAL_DB pnpm exec tsx --test --test-concurrency=1 tests/integration/book-repository.test.ts tests/integration/book-api.test.ts`
 Expected: all pass, unchanged.
 
 - [ ] **Step 6: Commit**
@@ -274,7 +275,7 @@ describe('DrizzleLibraryQuery search', () => {
 
 - [ ] **Step 2: Run and see it fail**
 
-Run: `DATABASE_URL=$LOCAL_DB DATABASE_URL_TEST=$LOCAL_DB pnpm exec tsx --test tests/integration/library-query.test.ts`
+Run: `DATABASE_URL=$LOCAL_DB DATABASE_URL_TEST=$LOCAL_DB pnpm exec tsx --test --test-concurrency=1 tests/integration/library-query.test.ts`
 Expected: FAIL (typecheck passes through tsx; the `{ q, status }` object is read as a status, so every search returns no rows or the whole library).
 
 - [ ] **Step 3: Implement**
