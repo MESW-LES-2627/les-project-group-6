@@ -58,7 +58,7 @@ Out of scope:
 ### Backfill script
 
 - `apps/backend/src/database/backfill-published-years.ts`, run with `pnpm --filter @bookmarked/backend db:backfill-years`.
-- For each book with `isbn13` and no `published_year`: ask Open Library by ISBN (`search.json?q=isbn:<isbn>&fields=first_publish_year`), one request at a time with a 300 ms pause, and save the year when present.
+- For each book with `isbn13` and no `published_year`: ask Open Library by ISBN (`search.json?q=isbn:<isbn>&fields=first_publish_year`), one request at a time with a 1 s pause (stopping after 5 failed requests in a row), and save the year when present. It refuses to run without `DATABASE_URL` and prints the target host and database first.
 - Prints `updated`, `not found` and `skipped` counts. Running it again only touches books still without a year.
 - The README deploy section says to run it once per environment after the migration.
 

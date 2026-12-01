@@ -35,7 +35,7 @@ Wiring: [`apps/backend/src/api/router.ts`](../../apps/backend/src/api/router.ts)
 
 | Method | Path | Description |
 |---|---|---|
-| POST | `/book` | Registers a book in the catalog (title, description, ISBN-13, page count, cover, optional `publishedYear`). `publishedYear` must be a whole number from 1000 to the current year, otherwise `400`. The server marks it community-added. |
+| POST | `/book` | Registers a book in the catalog (title, description, ISBN-13, page count, cover, optional `publishedYear`). `publishedYear` must be a JSON number holding a whole year from 1000 to the current (UTC) year, or `null`/omitted; anything else, including a string such as `"1965"`, is `400`. The server marks it community-added. |
 | GET | `/book?q=` | Searches the catalog by title, author or ISBN (F-EXP-01). Tolerates small typos and missing accents (`pg_trgm` + `unaccent`); 6 to 13 digits (hyphens and spaces ignored) also match an ISBN-13 prefix. Best match first, at most 20. An empty `q` returns `[]`. When fewer than 5 books match, Open Library is searched too; its books (with an ISBN-13) are added to the catalog and returned after the local ones. |
 | GET | `/book/:id` | Returns one book by id. |
 
