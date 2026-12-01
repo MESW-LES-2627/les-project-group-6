@@ -111,6 +111,9 @@ watchEffect(() => {
   percentage.value = percentOf(session.value.startPage);
 });
 
+/** A session started before pages were tracked has no start page and counts 0 pages. */
+const tracksPages = computed(() => serverSession.value?.startPage !== null);
+
 const pagesSinceStart = computed(() =>
   Math.max(0, currentPage.value - (session.value?.startPage ?? 0)),
 );
@@ -146,11 +149,12 @@ async function stopSession() {
   const endPage = currentPage.value;
   const { startPage } = session.value;
 
-  if (endPage < startPage) {
+  if (tracksPages.value && endPage < startPage) {
     pageError.value = `Your page cannot be lower than the page you started on (${startPage}).`;
     return;
   }
   if (
+    tracksPages.value &&
     endPage === startPage &&
     !window.confirm('Finish without updating your page? This session will count 0 pages.')
   ) {
@@ -291,7 +295,12 @@ async function whileBusy(action: () => Promise<void>) {
                 </label>
 
                 <div class="progress-summary">
-                  <p class="progress-note">+{{ pagesSinceStart }} pages since you started</p>
+                  <p v-if="tracksPages" class="progress-note">
+                    +{{ pagesSinceStart }} pages since you started
+                  </p>
+                  <p v-else class="legacy-note">
+                    This session started before pages were tracked, so it counts 0 pages.
+                  </p>
                   <progress
                     v-if="pageCount !== null"
                     class="progress-bar page-progress"
@@ -638,6 +647,7 @@ async function whileBusy(action: () => Promise<void>) {
 }
 
 .progress-note,
+.legacy-note,
 .page-count {
   margin: 0;
   color: var(--color-text-muted);

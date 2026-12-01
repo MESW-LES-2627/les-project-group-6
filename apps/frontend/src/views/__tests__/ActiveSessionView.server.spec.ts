@@ -343,6 +343,61 @@ describe('ActiveSessionView with a server session', () => {
       wrapper.unmount();
     });
 
+    const libraryEntry = (status: 'in-progress' | 'finished', currentPage: number) => ({
+      id: 'entry',
+      book,
+      status,
+      currentPage,
+      updatedAt: '2026-11-27T09:00:00Z',
+    });
+    const runningOn = (startPage: number | null) =>
+      api.startReadingSession.mockImplementation(async (bookId: string) => ({
+        id: SESSION_ID,
+        userId: 'reader',
+        bookId,
+        startedAt: '2026-10-31T10:00:00.000Z',
+        endedAt: null,
+        elapsedSeconds: 0,
+        countedMinutes: 0,
+        startPage,
+      }));
+
+    it('re-reading a finished book starts the page field from the server start page', async () => {
+      api.getUserLibrary.mockResolvedValue([libraryEntry('finished', 474)]);
+      runningOn(0);
+      const wrapper = mountView();
+      await flushPromises();
+
+      expect(pageInput(wrapper).element.value).toBe('0');
+      await pageInput(wrapper).setValue('35');
+      await wrapper.get('.timer-button--stop').trigger('click');
+      await flushPromises();
+
+      expect(api.finishReadingSession).toHaveBeenCalledWith(SESSION_ID, 35);
+      wrapper.unmount();
+    });
+
+    it('a session from before pages were tracked hides the page counter and does not check the page', async () => {
+      const confirm = vi.spyOn(window, 'confirm');
+      api.getUserLibrary.mockResolvedValue([libraryEntry('in-progress', 40)]);
+      runningOn(null);
+      const wrapper = mountView();
+      await flushPromises();
+
+      expect(wrapper.find('.progress-note').exists()).toBe(false);
+      expect(wrapper.get('.legacy-note').text()).toBe(
+        'This session started before pages were tracked, so it counts 0 pages.',
+      );
+      await pageInput(wrapper).setValue('30');
+      await wrapper.get('.timer-button--stop').trigger('click');
+      await flushPromises();
+
+      expect(wrapper.find('.page-error').exists()).toBe(false);
+      expect(confirm).not.toHaveBeenCalled();
+      expect(api.finishReadingSession).toHaveBeenCalledWith(SESSION_ID, 30);
+      wrapper.unmount();
+    });
+
     it('keeps the clock running when the reader cancels the stop', async () => {
       vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
       vi.spyOn(window, 'confirm').mockReturnValue(false);
