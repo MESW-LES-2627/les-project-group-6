@@ -309,6 +309,22 @@ describe('ActiveSessionView with a server session', () => {
       wrapper.unmount();
     });
 
+    it('keeps the clock running when the reader cancels the stop', async () => {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      vi.spyOn(window, 'confirm').mockReturnValue(false);
+      const wrapper = mountView();
+      await flushPromises();
+
+      await wrapper.get('.timer-button--stop').trigger('click');
+      vi.advanceTimersByTime(3000);
+      await flushPromises();
+
+      expect(api.finishReadingSession).not.toHaveBeenCalled();
+      expect(wrapper.get('.timer-time').text()).toBe('00:00:03');
+      wrapper.unmount();
+      vi.useRealTimers();
+    });
+
     it('shows an error under the page field and sends nothing when the page is below the start', async () => {
       api.startReadingSession.mockImplementation(async (bookId: string) => ({
         id: SESSION_ID,
