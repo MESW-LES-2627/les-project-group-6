@@ -7,6 +7,7 @@ import { Book } from '../../src/features/book/book.js';
 import {
   ChallengeGroup,
   ChallengePeriod,
+  type ChallengeGroupState,
   MetricGoal,
   WinMetric,
   type WinMetricType,
@@ -30,22 +31,24 @@ const TABLES = ['users', 'books', 'reading_sessions', 'reading_status'];
  * start; Ben joined on 6 November at noon, during the challenge.
  */
 const challenge = (metric: WinMetricType): ChallengeGroup =>
-  ChallengeGroup.reconstitute({
-    id: GroupId.generate(),
-    name: GroupName.of('November'),
-    description: '',
-    adminId: UserId.of(ANA),
-    members: [
-      { userId: UserId.of(ANA), role: 'admin', joinedAt: new Date('2026-11-03T09:00:00Z') },
-      { userId: UserId.of(BEN), role: 'member', joinedAt: new Date('2026-11-06T12:00:00Z') },
-    ],
-    challenge: {
-      period: ChallengePeriod.of('2026-11-05', '2026-11-11'),
-      winMetric: WinMetric.of(metric),
-      metricGoal: MetricGoal.none(),
-    },
-    createdAt: new Date('2026-11-03T09:00:00Z'),
-  });
+  ChallengeGroup.reconstitute(challengeState(metric));
+
+const challengeState = (metric: WinMetricType): ChallengeGroupState => ({
+  id: GroupId.generate(),
+  name: GroupName.of('November'),
+  description: '',
+  adminId: UserId.of(ANA),
+  members: [
+    { userId: UserId.of(ANA), role: 'admin', joinedAt: new Date('2026-11-03T09:00:00Z') },
+    { userId: UserId.of(BEN), role: 'member', joinedAt: new Date('2026-11-06T12:00:00Z') },
+  ],
+  challenge: {
+    period: ChallengePeriod.of('2026-11-05', '2026-11-11'),
+    winMetric: WinMetric.of(metric),
+    metricGoal: MetricGoal.none(),
+  },
+  createdAt: new Date('2026-11-03T09:00:00Z'),
+});
 
 describe('Challenge standings per member window Integration', () => {
   const pool = createTestPool();
@@ -173,6 +176,24 @@ describe('Challenge standings per member window Integration', () => {
         ['ana', 0, []],
         ['ben', 0, []],
       ],
+    );
+  });
+
+  test('a member who joined after the period ended counts nothing', async () => {
+    await session(ANA, dune, '2026-11-06T10:00:00Z', 30, 10);
+    await session(ANA, dune, '2026-11-13T10:00:00Z', 30, 10); // after the end, after joining
+    const late = ChallengeGroup.reconstitute({
+      ...challengeState('minutes'),
+      members: [
+        { userId: UserId.of(ANA), role: 'admin', joinedAt: new Date('2026-11-12T09:00:00Z') },
+      ],
+    });
+
+    const standings = await new StandingsQuery(db).forGroup(late);
+
+    assert.deepStrictEqual(
+      standings.map((s) => [s.username, s.score, s.books]),
+      [['ana', 0, []]],
     );
   });
 });

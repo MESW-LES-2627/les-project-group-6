@@ -132,4 +132,18 @@ describe('Reading session API: pages read (F-GRP-04)', () => {
       assert.strictEqual(await libraryPage(baseUrl), 10);
     });
   });
+
+  test('finishing on the start page saves 0 pages', async () => {
+    await withApp(app, async (baseUrl) => {
+      const session = await startOnPage10(baseUrl);
+
+      const response = await send(baseUrl, 'PATCH', `/reading-sessions/${session.id}/finish`, {
+        endPage: 10,
+      });
+      assert.strictEqual(response.status, 200);
+
+      assert.strictEqual(((await response.json()) as SessionBody).pagesRead, 0);
+      assert.strictEqual(await libraryPage(baseUrl), 10);
+    });
+  });
 });
