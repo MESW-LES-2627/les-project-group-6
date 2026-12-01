@@ -73,8 +73,8 @@ describe('DrizzlePublishedYearRepository Integration', () => {
     const first = await backfillPublishedYears(store, lookup, options);
     const second = await backfillPublishedYears(store, lookup, options);
 
-    assert.deepEqual(first, { updated: 1, notFound: 1, skipped: 1 });
-    assert.deepEqual(second, { updated: 0, notFound: 1, skipped: 1 });
+    assert.deepEqual(first, { updated: 1, notFound: 1, skipped: 1, stoppedEarly: false });
+    assert.deepEqual(second, { updated: 0, notFound: 1, skipped: 1, stoppedEarly: false });
     assert.equal((await books.findById(dune.id))?.publishedYear, 1965);
     assert.equal((await books.findById(emma.id))?.publishedYear, null);
     assert.deepEqual(lookup.asked.sort(), [DUNE, EMMA, EMMA].sort());

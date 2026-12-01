@@ -26,6 +26,11 @@ export interface BackfillCounts {
   notFound: number;
   /** Books with no ISBN-13, or whose lookup failed; a later run tries the failed ones again. */
   skipped: number;
+  /**
+   * True when the run stopped after `MAX_FAILURES_IN_A_ROW` failed requests (Open Library
+   * down or rate limiting); the books not reached are in no count. Run it again later.
+   */
+  stoppedEarly: boolean;
 }
 
 export interface BackfillOptions {
@@ -35,7 +40,9 @@ export interface BackfillOptions {
   logger?: Pick<Console, 'warn'>;
 }
 
-const PAUSE_MS = 300;
+const PAUSE_MS = 1000;
+/** After this many failed requests in a row the run stops instead of hammering the API. */
+export const MAX_FAILURES_IN_A_ROW = 5;
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -51,9 +58,10 @@ export async function backfillPublishedYears(
   const pauseMs = options.pauseMs ?? PAUSE_MS;
   const sleep = options.sleep ?? wait;
   const logger = options.logger ?? console;
-  const counts: BackfillCounts = { updated: 0, notFound: 0, skipped: 0 };
+  const counts: BackfillCounts = { updated: 0, notFound: 0, skipped: 0, stoppedEarly: false };
 
   let asked = 0;
+  let failuresInARow = 0;
   for (const book of await store.booksWithoutYear()) {
     if (!book.isbn13) {
       counts.skipped++;
@@ -66,8 +74,13 @@ export async function backfillPublishedYears(
     } catch (error) {
       logger.warn(`Could not look up ${book.isbn13}: ${String(error)}`);
       counts.skipped++;
+      if (++failuresInARow >= MAX_FAILURES_IN_A_ROW) {
+        counts.stoppedEarly = true;
+        break;
+      }
       continue;
     }
+    failuresInARow = 0;
     if (year === null) {
       counts.notFound++;
       continue;

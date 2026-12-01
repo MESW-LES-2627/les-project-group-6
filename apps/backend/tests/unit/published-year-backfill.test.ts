@@ -64,7 +64,7 @@ describe('backfillPublishedYears', () => {
 
     const counts = await run(store, lookup);
 
-    assert.deepEqual(counts, { updated: 1, notFound: 1, skipped: 2 });
+    assert.deepEqual(counts, { updated: 1, notFound: 1, skipped: 2, stoppedEarly: false });
     assert.equal(store.years.get('dune'), 1965);
     assert.equal(store.years.get('emma'), null);
     assert.equal(store.years.get('circe'), null);
@@ -72,7 +72,7 @@ describe('backfillPublishedYears', () => {
     assert.deepEqual(lookup.asked.sort(), [CIRCE, DUNE, EMMA].sort());
   });
 
-  test('asks one ISBN at a time with a 300 ms pause between requests', async () => {
+  test('asks one ISBN at a time with a 1 second pause between requests', async () => {
     const store = new FakeStore();
     store.add('dune', DUNE);
     store.add('emma', EMMA);
@@ -82,7 +82,7 @@ describe('backfillPublishedYears', () => {
 
     await run(store, new FakeLookup({ [DUNE]: 1965 }), pauses);
 
-    assert.deepEqual(pauses, [300, 300]);
+    assert.deepEqual(pauses, [1000, 1000]);
   });
 
   test('a second run only asks for the books still without a year', async () => {
@@ -95,7 +95,7 @@ describe('backfillPublishedYears', () => {
 
     const counts = await run(store, lookup);
 
-    assert.deepEqual(counts, { updated: 0, notFound: 1, skipped: 0 });
+    assert.deepEqual(counts, { updated: 0, notFound: 1, skipped: 0, stoppedEarly: false });
     assert.deepEqual(lookup.asked, [EMMA]);
   });
 
@@ -104,7 +104,43 @@ describe('backfillPublishedYears', () => {
     store.add('dune', DUNE, 1965);
     const lookup = new FakeLookup({});
 
-    assert.deepEqual(await run(store, lookup), { updated: 0, notFound: 0, skipped: 0 });
+    assert.deepEqual(await run(store, lookup), { updated: 0, notFound: 0, skipped: 0, stoppedEarly: false });
     assert.deepEqual(lookup.asked, []);
+  });
+
+  test('stops after 5 failed requests in a row and says so', async () => {
+    const store = new FakeStore();
+    const isbns = [
+      '9780000000002',
+      '9780000000019',
+      '9780000000026',
+      '9780000000033',
+      '9780000000040',
+      '9780000000057',
+      '9780000000064',
+    ];
+    isbns.forEach((isbn, i) => store.add(`book-${i}`, isbn));
+    const lookup = new FakeLookup(Object.fromEntries(isbns.map((isbn) => [isbn, 'fail'])));
+
+    const counts = await run(store, lookup);
+
+    assert.deepEqual(counts, { updated: 0, notFound: 0, skipped: 5, stoppedEarly: true });
+    assert.equal(lookup.asked.length, 5);
+  });
+
+  test('a success resets the count of failures in a row', async () => {
+    const store = new FakeStore();
+    const years: Record<string, number | 'fail'> = {};
+    for (let i = 0; i < 9; i++) {
+      const isbn = `978000000${String(i).padStart(4, '0')}`;
+      store.add(`book-${i}`, isbn);
+      years[isbn] = i === 4 ? 1965 : 'fail';
+    }
+    const lookup = new FakeLookup(years);
+
+    const counts = await run(store, lookup);
+
+    assert.deepEqual(counts, { updated: 1, notFound: 0, skipped: 8, stoppedEarly: false });
+    assert.equal(lookup.asked.length, 9);
   });
 });
