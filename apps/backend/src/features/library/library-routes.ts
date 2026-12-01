@@ -11,7 +11,7 @@ export function libraryRoutes(libraryQuery: LibraryQuery): Router {
 
   router.get('/me/library', async (req, res) => {
     const status = isReadingStatusType(req.query.status) ? req.query.status : undefined;
-    const library = await libraryQuery.forUser(currentUser(res).id, status);
+    const library = await libraryQuery.forUser(currentUser(res).id, { status });
     res.status(200).json(library);
   });
 
