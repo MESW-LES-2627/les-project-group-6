@@ -20,10 +20,12 @@ A running record of project work and decisions for iteration 3, with the newest 
 | Area | State |
 |---|---|
 | Reading sessions (#188, F-READ-01) | Home/book actions continue the existing session; the timer reads it without a start request. 605 unit/component tests and 10 mocked desktop/mobile scenarios pass on `feat/188-continue-session` |
+| Explore search (#195, F-EXP-01, F-SOC-02) | One search bar finds books and readers, shown in **Books (n)** and **Readers (n)** tabs. 623 frontend tests pass on `docs/195-explore-single-search`; e2e updated but not run |
 
 ## Next steps
 
 - Run the live reading session browser test when the shared test fixtures are available.
+- Run the updated Explore e2e test (`explore.spec.ts`) against the shared fixtures before merging #195.
 
 ## Log
 
@@ -41,3 +43,8 @@ A running record of project work and decisions for iteration 3, with the newest 
 ### 2026-12-01: Design for #195, single search bar in Explore
 
 - Explore will have one search bar that calls the existing book and reader searches in parallel and shows the results in **Books (n)** and **Readers (n)** tabs, Books always selected first. No backend change. *Rejected:* a combined endpoint, stacked sections, and switching tabs automatically. See the [design spec](../../superpowers/specs/2026-12-01-explore-single-search-design.md). Implementation follows on branch `docs/195-explore-single-search`.
+
+### 2026-12-01: Single search bar in Explore (#195, F-EXP-01, F-SOC-02)
+
+- Explore now has one search bar ("Search books and readers"). Every query calls the existing `GET /book?q=` and `GET /users?q=` in parallel with `Promise.allSettled`, so a failing reader search shows its error in the Readers tab while Books still shows results. Results sit in **Books (n)** and **Readers (n)** tabs (`role="tablist"`, arrow/Home/End keys, "…" while loading); a new query always opens Books, and switching tab only changes `?tab=readers` without searching again. Old `?uq=` links are rewritten to `?q=`. `UserSearchBar.vue` and its test were deleted; no backend change. See [`ExploreView.vue`](../../../apps/frontend/src/views/ExploreView.vue), the [plan](../../superpowers/plans/2026-12-01-explore-single-search.md) and the [spec](../../superpowers/specs/2026-12-01-explore-single-search-design.md). Commits `e9bd251`, `56ce236`, `9e5efbe`, `d4cc4f2`, `39b680d`, `17a5a1b`, `523b600`.
+- **Tests.** New view tests in [`ExploreView.spec.ts`](../../../apps/frontend/src/views/__tests__/ExploreView.spec.ts) for the single bar, both searches after 300 ms, tab counts and loading, Books after a new query, Readers without a new request, the per-tab error, the `?uq=` rewrite and the keyboard; `UserSearchResults.spec.ts` got its `// @req F-SOC-02` tag. [`explore.spec.ts`](../../../apps/frontend/e2e/explore.spec.ts) now checks one search bar, the fixture book under Books and the Readers tab panel; it was not run because the suite writes to the shared database. Frontend: 623 tests pass; lint, typecheck, Prettier and the production build pass.

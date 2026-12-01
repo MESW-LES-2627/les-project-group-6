@@ -149,3 +149,20 @@ ok, so, i need you know to go to the https://github.com/orgs/MESW-LES-2627/proje
 
 #### Explanation of Changes
 Read the story on the project board and the code it touches, asked the author one question at a time about the open choices, and wrote [`2026-12-01-explore-single-search-design.md`](../../superpowers/specs/2026-12-01-explore-single-search-design.md) with the agreed decisions, the rejected options, the backend and frontend changes and the tests.
+
+### 2026-12-01: Implement #195, single search bar in Explore
+
+- **Date:** 2026-12-01
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** frontend, testing, docs
+
+#### Prompt
+```text
+You are implementing one user story end to end (GitHub issue #195 "Use a single search bar in Explore"). The agreed design spec is docs/superpowers/specs/2026-12-01-explore-single-search-design.md; it is the source of truth. Write an implementation plan to docs/superpowers/plans/2026-12-01-explore-single-search.md, then execute it task by task with TDD and small conventional commits. Frontend only. Verify test, lint, typecheck, format:check and build-only; update the e2e test but do not run it. Add the iteration 3 log entries and push the branch.
+```
+
+#### Explanation of Changes
+Wrote the [implementation plan](../../superpowers/plans/2026-12-01-explore-single-search.md) and implemented it with TDD: new search bar copy, one parallel `Promise.allSettled` search for books and readers in `ExploreView.vue`, **Books (n)** / **Readers (n)** tabs with `?tab=readers` and keyboard support, the `?uq=` to `?q=` rewrite, removal of `UserSearchBar.vue`, a missing `@req` tag, and the updated Explore e2e test. Frontend tests went from 617 to 623; lint, typecheck, Prettier and build pass.
+
