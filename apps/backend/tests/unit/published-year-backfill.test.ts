@@ -104,7 +104,12 @@ describe('backfillPublishedYears', () => {
     store.add('dune', DUNE, 1965);
     const lookup = new FakeLookup({});
 
-    assert.deepEqual(await run(store, lookup), { updated: 0, notFound: 0, skipped: 0, stoppedEarly: false });
+    assert.deepEqual(await run(store, lookup), {
+      updated: 0,
+      notFound: 0,
+      skipped: 0,
+      stoppedEarly: false,
+    });
     assert.deepEqual(lookup.asked, []);
   });
 
