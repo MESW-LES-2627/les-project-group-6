@@ -63,6 +63,25 @@ export class OpenLibraryCatalog implements BookCatalog {
       return [];
     }
   }
+
+  /**
+   * The first publish year of the book with this ISBN-13, or null when Open Library has no
+   * valid one. Unlike `search` it throws when Open Library fails, so the backfill can tell a
+   * failure (try again later) from a book with no year. Not cached: each ISBN is asked once.
+   */
+  async publishedYearOf(isbn13: string): Promise<number | null> {
+    const params = new URLSearchParams({
+      q: `isbn:${isbn13}`,
+      fields: 'first_publish_year',
+      limit: '1',
+    });
+    const response = await this.fetchFn(`${this.baseUrl}/search.json?${params}`, {
+      signal: AbortSignal.timeout(this.timeoutMs),
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const body = (await response.json()) as { docs?: OpenLibraryDoc[] };
+    return PublishedYear.orNull(body.docs?.[0]?.first_publish_year);
+  }
 }
 
 function toCatalogBook(doc: OpenLibraryDoc): CatalogBook | null {

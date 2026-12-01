@@ -145,3 +145,34 @@ describe('OpenLibraryCatalog', () => {
     assert.ok(!messages[0]!.includes('secret'));
   });
 });
+
+describe('OpenLibraryCatalog.publishedYearOf', () => {
+  test('asks for the first publish year of one ISBN', async () => {
+    const { fn, calls } = fakeFetch({ docs: [{ first_publish_year: 1965 }] });
+    const catalog = new OpenLibraryCatalog({ baseUrl: 'https://ol.test', fetchFn: fn });
+
+    assert.equal(await catalog.publishedYearOf('9780441172719'), 1965);
+
+    const url = new URL(calls[0]!);
+    assert.equal(url.origin + url.pathname, 'https://ol.test/search.json');
+    assert.equal(url.searchParams.get('q'), 'isbn:9780441172719');
+    assert.equal(url.searchParams.get('fields'), 'first_publish_year');
+  });
+
+  test('answers null when the book or a valid year is unknown', async () => {
+    for (const body of [
+      { docs: [] },
+      {},
+      { docs: [{}] },
+      { docs: [{ first_publish_year: 999 }] },
+    ]) {
+      const catalog = new OpenLibraryCatalog({ fetchFn: fakeFetch(body).fn });
+      assert.equal(await catalog.publishedYearOf('9780441172719'), null);
+    }
+  });
+
+  test('throws when Open Library fails, so a failure is not taken for "no year"', async () => {
+    const catalog = new OpenLibraryCatalog({ fetchFn: fakeFetch({}, 500).fn });
+    await assert.rejects(catalog.publishedYearOf('9780441172719'), /HTTP 500/);
+  });
+});
