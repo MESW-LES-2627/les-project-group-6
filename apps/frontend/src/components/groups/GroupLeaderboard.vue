@@ -1,25 +1,43 @@
 <script setup lang="ts">
-import MemberAvatar from '@/components/groups/MemberAvatar.vue';
-import type { LeaderboardEntry } from '@/types/groups';
+import { RouterLink, type RouteLocationRaw } from 'vue-router';
 
-defineProps<{
+import MemberAvatar from '@/components/groups/MemberAvatar.vue';
+import type { GroupMember, LeaderboardEntry } from '@/types/groups';
+
+const props = defineProps<{
   entries: LeaderboardEntry[];
   /** Club layout: no rank column, a progress bar under each reader */
   withProgress?: boolean;
   meId: string;
 }>();
+
+/** Each reader opens their profile; the signed-in reader opens their own page. */
+function profileRoute(member: GroupMember): RouteLocationRaw | null {
+  if (member.id === props.meId) return { name: 'profile' };
+  if (!member.handle) return null;
+  return { name: 'user-profile', params: { username: member.handle } };
+}
 </script>
 
 <template>
   <ol :class="['board', { 'with-progress': withProgress }]">
-    <li v-for="entry in entries" :key="entry.member.id" class="entry">
+    <li
+      v-for="entry in entries"
+      :key="entry.member.id"
+      :class="['entry', { 'clickable-card clickable-row': profileRoute(entry.member) }]"
+    >
       <span v-if="!withProgress" class="rank">{{ entry.rank || '–' }}</span>
       <MemberAvatar :initials="entry.member.initials" :class="{ me: entry.member.id === meId }" />
       <div class="who">
         <div class="line">
-          <span :class="['name', { mine: entry.member.id === meId }]">
+          <RouterLink
+            v-if="profileRoute(entry.member)"
+            :class="['name', 'card-link', { mine: entry.member.id === meId }]"
+            :to="profileRoute(entry.member)!"
+          >
             {{ entry.member.name }}<template v-if="entry.member.id === meId"> · you</template>
-          </span>
+          </RouterLink>
+          <span v-else class="name">{{ entry.member.name }}</span>
           <span class="score">{{ entry.score }}</span>
         </div>
         <ul
@@ -60,6 +78,12 @@ defineProps<{
   display: flex;
   gap: 14px;
   align-items: flex-start;
+  margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-3));
+  padding: var(--space-2) var(--space-3);
+}
+
+.name {
+  transition: color var(--duration-fast);
 }
 
 .with-progress .entry {

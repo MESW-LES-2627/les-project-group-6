@@ -374,19 +374,18 @@ async function respondToInvite(invite: HomeInvitation, accept: boolean) {
               <RouterLink class="text-link" to="/groups/new">Create one</RouterLink>
             </p>
             <ul v-else key="list" class="group-list">
-              <li v-for="challenge in challenges" :key="challenge.id">
-                <RouterLink
-                  class="rank-tile"
-                  :to="`/groups/${challenge.id}`"
-                  tabindex="-1"
-                  aria-hidden="true"
-                >
+              <li
+                v-for="challenge in challenges"
+                :key="challenge.id"
+                class="group-row clickable-card clickable-row"
+              >
+                <span class="rank-tile card-lift" aria-hidden="true">
                   {{ challenge.rank ? `#${challenge.rank}` : '—'
                   }}<span>of {{ challenge.readers }}</span>
-                </RouterLink>
+                </span>
                 <div class="group-body">
                   <div class="group-line">
-                    <RouterLink class="group-name" :to="`/groups/${challenge.id}`">
+                    <RouterLink class="group-name card-link" :to="`/groups/${challenge.id}`">
                       {{ challenge.name }}
                     </RouterLink>
                     <span class="section-meta">
@@ -402,18 +401,17 @@ async function respondToInvite(invite: HomeInvitation, accept: boolean) {
                   ></progress>
                 </div>
               </li>
-              <li v-for="club in clubs" :key="club.id">
-                <RouterLink
-                  class="small-cover"
-                  :to="`/groups/${club.id}`"
-                  tabindex="-1"
-                  aria-hidden="true"
-                >
+              <li
+                v-for="club in clubs"
+                :key="club.id"
+                class="group-row clickable-card clickable-row"
+              >
+                <span class="small-cover card-lift" aria-hidden="true">
                   <BookCoverImage :src="club.cover" :title="club.bookTitle" />
-                </RouterLink>
+                </span>
                 <div class="group-body">
                   <div class="group-line">
-                    <RouterLink class="group-name" :to="`/groups/${club.id}`">
+                    <RouterLink class="group-name card-link" :to="`/groups/${club.id}`">
                       {{ club.name }} · {{ club.bookTitle }}
                     </RouterLink>
                     <span class="section-meta">deadline {{ club.deadline }}</span>
@@ -469,21 +467,31 @@ async function respondToInvite(invite: HomeInvitation, accept: boolean) {
         <section v-if="hasRequests" class="section" aria-labelledby="waiting-title">
           <h2 id="waiting-title" class="section-title heading-gap">Waiting for you</h2>
           <div class="requests">
-            <div v-for="request in friendRequests" :key="request.id">
+            <div
+              v-for="request in friendRequests"
+              :key="request.id"
+              :class="['request', { 'clickable-card clickable-row': request.username }]"
+            >
               <p class="request-line">
-                <strong>{{ request.name }}</strong> wants to be friends
+                <RouterLink
+                  v-if="request.username"
+                  class="request-name card-link"
+                  :to="{ name: 'user-profile', params: { username: request.username } }"
+                  >{{ request.name }}</RouterLink
+                >
+                <strong v-else>{{ request.name }}</strong> wants to be friends
               </p>
               <div class="request-actions">
                 <button
                   type="button"
-                  class="button button-small"
+                  class="button button-small card-action"
                   @click="respondToFriend(request, true)"
                 >
                   Accept
                 </button>
                 <button
                   type="button"
-                  class="button-outline"
+                  class="button-outline card-action"
                   @click="respondToFriend(request, false)"
                 >
                   Decline
@@ -744,10 +752,12 @@ async function respondToInvite(invite: HomeInvitation, accept: boolean) {
   list-style: none;
 }
 
-.group-list li {
+.group-row {
   display: flex;
   gap: 20px;
   align-items: center;
+  margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-3));
+  padding: var(--space-2) var(--space-3);
 }
 
 .rank-tile {
@@ -795,13 +805,8 @@ async function respondToInvite(invite: HomeInvitation, accept: boolean) {
 }
 
 .group-name {
-  color: var(--color-text);
   font-weight: 600;
-  text-decoration: none;
-}
-
-.group-name:hover {
-  color: var(--color-primary);
+  transition: color var(--duration-fast);
 }
 
 .group-meta {
@@ -900,8 +905,15 @@ cite {
   margin: 0;
 }
 
-.request-line strong {
+.request.clickable-card {
+  margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-3));
+  padding: var(--space-2) var(--space-3);
+}
+
+.request-line strong,
+.request-name {
   font-weight: 600;
+  transition: color var(--duration-fast);
 }
 
 .request-actions {

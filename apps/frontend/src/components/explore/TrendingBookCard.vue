@@ -8,20 +8,19 @@ defineProps<{ book: LibraryBook; metric: string; rankLabel?: string }>();
 </script>
 
 <template>
-  <article class="panel card">
-    <div class="cover"><BookCoverImage :src="book.detailCover" :title="book.title" /></div>
+  <article class="panel card clickable-card clickable-row">
+    <div class="cover card-lift">
+      <BookCoverImage :src="book.detailCover" :title="book.title" />
+    </div>
     <div class="body">
       <span v-if="rankLabel" class="tag tag-highlight">{{ rankLabel }}</span>
-      <h3 class="title">{{ book.title }}</h3>
+      <h3 class="title">
+        <RouterLink class="card-link" :to="{ name: 'book-detail', params: { bookId: book.id } }">
+          {{ book.title }}
+        </RouterLink>
+      </h3>
       <p class="muted author">{{ book.author }}</p>
       <p class="metric">{{ metric }}</p>
-      <RouterLink
-        class="button-outline button-small"
-        :to="{ name: 'book-detail', params: { bookId: book.id } }"
-        :aria-label="`View ${book.title}`"
-      >
-        View book
-      </RouterLink>
     </div>
   </article>
 </template>
@@ -55,13 +54,17 @@ defineProps<{ book: LibraryBook; metric: string; rankLabel?: string }>();
   overflow-wrap: anywhere;
 }
 
+.title .card-link {
+  transition: color var(--duration-fast);
+}
+
 .author {
   margin: 0;
   font-size: var(--font-size-sm);
 }
 
 .metric {
-  margin: 0 0 var(--space-2);
+  margin: 0;
   color: var(--color-copper);
   font-size: var(--font-size-sm);
 }

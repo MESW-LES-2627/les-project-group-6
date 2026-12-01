@@ -66,4 +66,20 @@ All your friends are already here.
 #### Explanation of Changes
 Found that `InviteFriends.vue` loaded friends and the admin-only pending-invite list with one `Promise.all`, so a failing pending request emptied the friend list and left the "All your friends are already here" message; `GroupsView.vue` used the same pattern for the reader's groups and invites, so a failing invite request hid the groups. Both now load the two requests independently, with separate empty states ("You have no friends to invite yet" with a link to Explore, or "All your friends are already in this group") and an error that replaces the empty state when friends cannot load. Added a component test for a failed pending request and a groups-page test for a failed invite request, and updated the book club error test. Updated the iteration log.
 
+### 2026-12-01: Clickable cards for people, books and groups
 
+- **Date:** 2026-12-01
+- **Author:** João Taveira
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code (impeccable skill)
+- **Domain:** frontend, testing
+
+#### Prompt
+```text
+User story: As a user, I want to click a whole card (person, book, group) with a hover effect, so that navigation feels natural and needs fewer buttons. [Scenarios: open a profile from Explore, hover feedback, keyboard access.] Notes: Replace buttons like "View profile" where the whole card can be the link.
+where would you apply changes seeing this user story ? use the impeccable skill for the possible changes in UI you would like to do.
+[...] implement 1-7 and also fix the gaps
+```
+
+#### Explanation of Changes
+Proposed and then built a shared whole-card link pattern in `main.css` (one stretched link per card, buttons above it, a row tint or cover lift on hover, a focus ring around the card). Applied it to the Explore reader, book and trending cards, the group cards, the Home groups list and the library book card, removing the View / Open buttons. Also linked leaderboard readers and Home friend requests to their profiles and replaced the profile's dead `href="#"` links. Added unit tests and an e2e test, checked hover and focus in Chrome, and fixed a curved row separator found in that check.

@@ -101,7 +101,17 @@ describe('home helpers', () => {
   });
 
   it('names who sent a request and what an invite is for', () => {
-    expect(toFriendRequest({ id: 'f', requester: null } as never).name).toBe('A reader');
+    expect(toFriendRequest({ id: 'f', requester: null } as never)).toEqual({
+      id: 'f',
+      name: 'A reader',
+      username: null,
+    });
+    expect(
+      toFriendRequest({
+        id: 'g',
+        requester: { displayName: 'Ana Costa', username: 'ana' },
+      } as never),
+    ).toEqual({ id: 'g', name: 'Ana Costa', username: 'ana' });
     expect(
       toInvitation({
         id: 'i',
