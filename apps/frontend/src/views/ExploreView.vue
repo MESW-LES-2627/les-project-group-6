@@ -194,9 +194,15 @@ watch(
   { immediate: true },
 );
 
-const resultCounts = computed<Record<ResultTabId, string>>(() => ({
-  books: booksLoading.value ? '…' : String(bookResults.value.length),
-  readers: readersLoading.value ? '…' : String(readerResults.value.length),
+/** The count in a tab label: "…" while loading, none when the search failed. */
+function countOf(loading: boolean, error: boolean, found: number): string | null {
+  if (loading) return '…';
+  return error ? null : String(found);
+}
+
+const resultCounts = computed<Record<ResultTabId, string | null>>(() => ({
+  books: countOf(booksLoading.value, bookError.value, bookResults.value.length),
+  readers: countOf(readersLoading.value, readerError.value, readerResults.value.length),
 }));
 
 function search(text: string) {
@@ -285,7 +291,8 @@ onBeforeUnmount(() => {
             @click="selectResultTab(t.id)"
             @keydown="onResultTabKeydown"
           >
-            {{ t.label }} <span class="count">({{ resultCounts[t.id] }})</span>
+            {{ t.label }}
+            <span v-if="resultCounts[t.id] !== null" class="count">({{ resultCounts[t.id] }})</span>
           </button>
         </div>
 

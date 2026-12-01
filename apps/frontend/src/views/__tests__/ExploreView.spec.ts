@@ -394,6 +394,16 @@ describe('ExploreView', () => {
 
       expect(panel(wrapper, 'books').text()).toContain('Dune');
       expect(panel(wrapper, 'readers').text()).toContain('Reader search is unavailable right now.');
+      expect(resultTab(wrapper, 'Books').text()).toBe('Books (1)');
+      expect(resultTab(wrapper, 'Readers').text()).toBe('Readers');
+    });
+
+    it('shows no count on the Books tab when the book search fails', async () => {
+      api.searchBooks.mockRejectedValue(new Error('down'));
+      const { wrapper } = await mountView('/explore?q=dune');
+
+      expect(resultTab(wrapper, 'Books').text()).toBe('Books');
+      expect(resultTab(wrapper, 'Readers').text()).toBe('Readers (0)');
     });
 
     it('rewrites an old ?uq= link to ?q=', async () => {
