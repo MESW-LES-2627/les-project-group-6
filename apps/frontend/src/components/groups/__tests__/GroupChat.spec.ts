@@ -9,6 +9,7 @@ import GroupChat from '../GroupChat.vue';
 const api = vi.hoisted(() => ({
   getGroupMessages: vi.fn<typeof import('@/services/api').getGroupMessages>(),
   sendGroupMessage: vi.fn<typeof import('@/services/api').sendGroupMessage>(),
+  editGroupMessage: vi.fn<typeof import('@/services/api').editGroupMessage>(),
   deleteGroupMessage: vi.fn<typeof import('@/services/api').deleteGroupMessage>(),
 }));
 const socket = vi.hoisted(() => ({
@@ -41,9 +42,19 @@ function message(seq: number, overrides: Partial<ApiChatMessage> = {}): ApiChatM
     clientId: `c-${seq}`,
     body: `message ${seq}`,
     createdAt: '2026-11-02T10:00:00Z',
+    editedAt: null,
     deletedAt: null,
     ...overrides,
   };
+}
+
+/** The list item that shows `text`, whose menu and message it owns. */
+function itemFor(wrapper: ReturnType<typeof mountLive>, text: string) {
+  return wrapper.findAll('.messages > li').find((li) => li.text().includes(text))!;
+}
+
+async function openMenu(item: ReturnType<typeof itemFor>) {
+  await item.get('button[aria-label="Message actions"]').trigger('click');
 }
 
 function mountLive(isAdmin = false) {
@@ -90,6 +101,37 @@ describe('GroupChat (live)', () => {
     socket.handlers!.onMessage(message(3));
     await flushPromises();
     expect(wrapper.findAll('.messages > li')).toHaveLength(3);
+  });
+
+  it('shows the sender name on every message loaded when the chat opens', async () => {
+    api.getGroupMessages.mockResolvedValue([message(1), message(2, { authorId: me.id })]);
+    const wrapper = mountLive();
+    await flushPromises();
+
+    const items = wrapper.findAll('.messages > li');
+    expect(items[0]!.get('.name').text()).toBe('Ana Silva');
+    expect(items[0]!.find('.you').exists()).toBe(false);
+    expect(items[1]!.get('.name').text()).toBe('Demo Reader');
+    expect(items[1]!.get('.you').text()).toBe('You');
+  });
+
+  it('shows the sender name on a message received live', async () => {
+    const wrapper = mountLive();
+    await flushPromises();
+
+    socket.handlers!.onMessage(message(3, { body: 'Live hello' }));
+    await flushPromises();
+
+    const item = wrapper.findAll('.messages > li').find((li) => li.text().includes('Live hello'))!;
+    expect(item.get('.name').text()).toBe('Ana Silva');
+    expect(item.find('.you').exists()).toBe(false);
+  });
+
+  it('does not put a sender name on a system message', async () => {
+    const wrapper = mountLive();
+    await flushPromises();
+
+    expect(wrapper.get('.system').find('.name').exists()).toBe(false);
   });
 
   it('opens at the newest message', async () => {
@@ -187,15 +229,141 @@ describe('GroupChat (live)', () => {
     expect(second.clientId).toBe(first.clientId);
   });
 
-  it('only shows delete on own messages, or on all of them for the admin', async () => {
+  it('offers the actions menu only where the reader may act', async () => {
     api.getGroupMessages.mockResolvedValue([message(1), message(2, { authorId: me.id })]);
     const member = mountLive();
     await flushPromises();
-    expect(member.findAll('button').filter((b) => b.text() === 'Delete')).toHaveLength(1);
+    expect(member.findAll('button[aria-label="Message actions"]')).toHaveLength(1);
+    expect(itemFor(member, 'message 1').find('button[aria-label="Message actions"]').exists()).toBe(
+      false,
+    );
 
     const admin = mountLive(true);
     await flushPromises();
-    expect(admin.findAll('button').filter((b) => b.text() === 'Delete')).toHaveLength(2);
+    expect(admin.findAll('button[aria-label="Message actions"]')).toHaveLength(2);
+  });
+
+  it('shows Edit and Delete on my own message', async () => {
+    api.getGroupMessages.mockResolvedValue([message(1, { authorId: me.id, body: 'Mine' })]);
+    const wrapper = mountLive();
+    await flushPromises();
+
+    const item = itemFor(wrapper, 'Mine');
+    await openMenu(item);
+
+    const actions = item.findAll('[role="menuitem"]').map((b) => b.text());
+    expect(actions).toEqual(['Edit', 'Delete']);
+  });
+
+  it('closes the menu when the three-dot button is clicked again', async () => {
+    api.getGroupMessages.mockResolvedValue([message(1, { authorId: me.id, body: 'Mine' })]);
+    const wrapper = mountLive();
+    await flushPromises();
+
+    const item = itemFor(wrapper, 'Mine');
+    const button = item.get('button[aria-label="Message actions"]');
+    await button.trigger('click');
+    expect(item.find('[role="menu"]').exists()).toBe(true);
+    await button.trigger('click');
+    expect(item.find('[role="menu"]').exists()).toBe(false);
+  });
+
+  it('gives the admin Delete but not Edit on someone else’s message', async () => {
+    api.getGroupMessages.mockResolvedValue([message(1, { authorId: ana.id, body: 'Theirs' })]);
+    const wrapper = mountLive(true);
+    await flushPromises();
+
+    const item = itemFor(wrapper, 'Theirs');
+    await openMenu(item);
+
+    const actions = item.findAll('[role="menuitem"]').map((b) => b.text());
+    expect(actions).toEqual(['Delete']);
+  });
+
+  it('edits my message through the API and marks it edited', async () => {
+    api.getGroupMessages.mockResolvedValue([message(1, { authorId: me.id, body: 'See you at 7' })]);
+    api.editGroupMessage.mockImplementation(async (_groupId, _id, body) =>
+      message(1, { authorId: me.id, body, editedAt: '2026-11-02T10:05:00Z' }),
+    );
+    const wrapper = mountLive();
+    await flushPromises();
+
+    const item = itemFor(wrapper, 'See you at 7');
+    await openMenu(item);
+    await item
+      .findAll('[role="menuitem"]')
+      .find((b) => b.text() === 'Edit')!
+      .trigger('click');
+
+    const input = item.get('input[aria-label="Edit message"]');
+    expect((input.element as HTMLInputElement).value).toBe('See you at 7');
+    await input.setValue('  See you at 8  ');
+    await item.get('form').trigger('submit');
+    await flushPromises();
+
+    expect(api.editGroupMessage).toHaveBeenCalledWith(GROUP, 'm-1', 'See you at 8');
+    const updated = itemFor(wrapper, 'See you at 8');
+    expect(updated.find('input[aria-label="Edit message"]').exists()).toBe(false);
+    expect(updated.text()).toContain('edited');
+  });
+
+  it('cancels an edit without changing the message', async () => {
+    api.getGroupMessages.mockResolvedValue([message(1, { authorId: me.id, body: 'Original' })]);
+    const wrapper = mountLive();
+    await flushPromises();
+
+    const item = itemFor(wrapper, 'Original');
+    await openMenu(item);
+    await item
+      .findAll('[role="menuitem"]')
+      .find((b) => b.text() === 'Edit')!
+      .trigger('click');
+    await item.get('input[aria-label="Edit message"]').setValue('Changed');
+    await item
+      .findAll('button')
+      .find((b) => b.text() === 'Cancel')!
+      .trigger('click');
+    await flushPromises();
+
+    expect(api.editGroupMessage).not.toHaveBeenCalled();
+    expect(wrapper.text()).toContain('Original');
+    expect(wrapper.text()).not.toContain('Changed');
+  });
+
+  it('keeps the editor open and shows the error when editing fails', async () => {
+    api.getGroupMessages.mockResolvedValue([message(1, { authorId: me.id, body: 'Original' })]);
+    api.editGroupMessage.mockRejectedValueOnce(new Error('Forbidden'));
+    const wrapper = mountLive();
+    await flushPromises();
+
+    const item = itemFor(wrapper, 'Original');
+    await openMenu(item);
+    await item
+      .findAll('[role="menuitem"]')
+      .find((b) => b.text() === 'Edit')!
+      .trigger('click');
+    await item.get('input[aria-label="Edit message"]').setValue('Changed');
+    await item.get('form').trigger('submit');
+    await flushPromises();
+
+    expect(wrapper.get('[role="alert"]').text()).toBe('Forbidden');
+    const editor = item.get('input[aria-label="Edit message"]');
+    expect((editor.element as HTMLInputElement).value).toBe('Changed');
+  });
+
+  it('shows an edit pushed by the socket to every member', async () => {
+    api.getGroupMessages.mockResolvedValue([message(1, { body: 'Before' })]);
+    const wrapper = mountLive();
+    await flushPromises();
+
+    socket.handlers!.onEdited(
+      message(1, { body: 'See you at 8', editedAt: '2026-11-02T10:05:00Z' }),
+    );
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('See you at 8');
+    expect(wrapper.text()).toContain('edited');
+    expect(wrapper.text()).not.toContain('Before');
   });
 
   it('marks a message deleted when told by the socket', async () => {
@@ -203,7 +371,7 @@ describe('GroupChat (live)', () => {
     await flushPromises();
     socket.handlers!.onDeleted({ id: 'm-2', groupId: GROUP, seq: 2 });
     await flushPromises();
-    expect(wrapper.text()).toContain('This message was deleted');
+    expect(wrapper.text()).toContain('Message deleted');
     expect(wrapper.text()).not.toContain('message 2');
   });
 
@@ -220,14 +388,16 @@ describe('GroupChat (live)', () => {
     const wrapper = mountLive();
     await flushPromises();
 
-    await wrapper
-      .findAll('button')
+    const item = itemFor(wrapper, 'Oops');
+    await openMenu(item);
+    await item
+      .findAll('[role="menuitem"]')
       .find((b) => b.text() === 'Delete')!
       .trigger('click');
     await flushPromises();
 
     expect(api.deleteGroupMessage).toHaveBeenCalledWith(GROUP, 'm-1');
-    expect(wrapper.text()).toContain('This message was deleted');
+    expect(wrapper.text()).toContain('Message deleted');
     expect(wrapper.text()).not.toContain('Oops');
   });
 
@@ -237,8 +407,10 @@ describe('GroupChat (live)', () => {
     const wrapper = mountLive();
     await flushPromises();
 
-    await wrapper
-      .findAll('button')
+    const item = itemFor(wrapper, 'Oops');
+    await openMenu(item);
+    await item
+      .findAll('[role="menuitem"]')
       .find((b) => b.text() === 'Delete')!
       .trigger('click');
     await flushPromises();

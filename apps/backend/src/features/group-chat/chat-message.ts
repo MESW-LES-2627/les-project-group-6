@@ -65,6 +65,7 @@ export interface ChatMessageState {
   kind: MessageKind;
   body: MessageBody;
   createdAt: Date;
+  editedAt: Date | null;
   deletedAt: Date | null;
 }
 
@@ -77,8 +78,9 @@ export class ChatMessage {
   readonly authorId: UserId | null;
   readonly clientId: ClientMessageId | null;
   readonly kind: MessageKind;
-  readonly body: MessageBody;
   readonly createdAt: Date;
+  private _body: MessageBody;
+  private _editedAt: Date | null;
   private _deletedAt: Date | null;
 
   private constructor(state: ChatMessageState) {
@@ -88,8 +90,9 @@ export class ChatMessage {
     this.authorId = state.authorId;
     this.clientId = state.clientId;
     this.kind = state.kind;
-    this.body = state.body;
+    this._body = state.body;
     this.createdAt = state.createdAt;
+    this._editedAt = state.editedAt;
     this._deletedAt = state.deletedAt;
   }
 
@@ -103,6 +106,7 @@ export class ChatMessage {
       seq: null,
       kind: 'text',
       createdAt: now,
+      editedAt: null,
       deletedAt: null,
     });
   }
@@ -117,6 +121,7 @@ export class ChatMessage {
       kind: 'system',
       body,
       createdAt: now,
+      editedAt: null,
       deletedAt: null,
     });
   }
@@ -125,12 +130,34 @@ export class ChatMessage {
     return new ChatMessage(state);
   }
 
+  get body(): MessageBody {
+    return this._body;
+  }
+
+  get editedAt(): Date | null {
+    return this._editedAt;
+  }
+
   get deletedAt(): Date | null {
     return this._deletedAt;
   }
 
   get isDeleted(): boolean {
     return this._deletedAt !== null;
+  }
+
+  /**
+   * Replaces the text (F-GRP-02). Only the author may edit, and only a stored text
+   * message that is still there: the admin's extra power is deleting, not rewriting.
+   */
+  editBy(userId: UserId, body: MessageBody, now: Date): void {
+    if (this.kind === 'system') throw new ForbiddenError('System messages cannot be edited');
+    if (this.isDeleted) throw new ForbiddenError('A deleted message cannot be edited');
+    if (this.authorId === null || !this.authorId.equals(userId)) {
+      throw new ForbiddenError('Only the author can edit this message');
+    }
+    this._body = body;
+    this._editedAt = now;
   }
 
   /**
