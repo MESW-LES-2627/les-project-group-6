@@ -357,6 +357,14 @@ describe('ExploreView', () => {
       expect(panel(wrapper, 'readers').text()).toContain('Reader search is unavailable right now.');
     });
 
+    it('rewrites an old ?uq= link to ?q=', async () => {
+      const { wrapper, router } = await mountView('/explore?uq=pedro');
+
+      expect(router.currentRoute.value.query).toEqual({ q: 'pedro' });
+      expect(api.searchUsers).toHaveBeenCalledWith('pedro', expect.any(AbortSignal));
+      expect((wrapper.get('input[type="search"]').element as HTMLInputElement).value).toBe('pedro');
+    });
+
     it('clears the search from the Readers tab', async () => {
       const { wrapper, router } = await mountView('/explore?q=pedro&tab=readers');
 

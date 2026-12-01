@@ -131,6 +131,11 @@ let latestSearch = 0;
 let inFlight: AbortController | undefined;
 let typingTimer: ReturnType<typeof setTimeout> | undefined;
 
+// Before #195 readers were searched from `?uq=`; old links now open the single search.
+if (typeof route.query.uq === 'string') {
+  void router.replace(routeWith(query.value || toQuery(route.query.uq)));
+}
+
 watch(draft, (text) => {
   clearTimeout(typingTimer);
   if (toQuery(text) === query.value) return;
