@@ -279,11 +279,8 @@ export interface LibraryRequest {
   signal?: AbortSignal;
 }
 
-export async function getUserLibrary({
-  status,
-  q,
-  signal,
-}: LibraryRequest = {}): Promise<ApiLibraryItem[]> {
+export async function getUserLibrary(request: LibraryRequest = {}): Promise<ApiLibraryItem[]> {
+  const { status, q, signal } = request;
   const text = q?.trim();
   const params = [
     status ? `status=${encodeURIComponent(status)}` : '',
