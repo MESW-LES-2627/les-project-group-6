@@ -20,10 +20,12 @@ A running record of project work and decisions for iteration 3, with the newest 
 | Area | State |
 |---|---|
 | Reading sessions (#188, F-READ-01) | Home/book actions continue the existing session; the timer reads it without a start request. 605 unit/component tests and 10 mocked desktop/mobile scenarios pass on `feat/188-continue-session` |
+| Explore trending (#197, F-EXP-04) | **Trending this month**: additions in 30 days, ties by newest `published_year`, no year last, then title. Year from Open Library, the add-book form and a backfill script. 475 backend and 620 frontend tests pass on `docs/197-trending-order` |
 
 ## Next steps
 
 - Run the live reading session browser test when the shared test fixtures are available.
+- Run `pnpm --filter @bookmarked/backend db:backfill-years` once on staging and once on production after migration `0016` is deployed (#197).
 
 ## Log
 
@@ -41,3 +43,12 @@ A running record of project work and decisions for iteration 3, with the newest 
 ### 2026-12-01: Design for #197, trending order
 
 - Trending will count additions in the last 30 days, with ties broken by a new `published_year` (newest first, no year last), then title. The year comes from Open Library, an optional field on the add-book form, and a one-off backfill script. *Rejected:* 7-day and all-time windows, and sorting by year inside the reading-status SQL. See the [design spec](../../superpowers/specs/2026-12-01-trending-order-design.md). Implementation follows on branch `docs/197-trending-order`.
+
+### 2026-12-01: Trending order by additions and recency (#197, F-EXP-04)
+
+- Implemented the [design spec](../../superpowers/specs/2026-12-01-trending-order-design.md) following the [implementation plan](../../superpowers/plans/2026-12-01-trending-order.md) on branch `docs/197-trending-order`. **Trending this month** counts the readers who added a book in the last 30 days; ties go to the newest `published_year`, books with no year come after, then title. *Most read this week* is unchanged.
+- **Backend.** Migration [`0016_book_published_year.sql`](../../../apps/backend/src/database/migrations/0016_book_published_year.sql) adds a nullable `books.published_year` (`c0b855a`, formatting in `4deae48`). `Book.publishedYear` and the `PublishedYear` value object (1000 to the current year), stored by the repository and sent in every book DTO (`6a37948`). `POST /book` accepts `publishedYear` and answers `400` otherwise (`4844c79`). Open Library's `first_publish_year` is imported with the book; an invalid year becomes `null` instead of dropping the book (`e227c06`). `mostAdded` uses `FETCH FIRST n ROWS WITH TIES`, so every book tied at 10th place reaches `ExploreService` (`b77063d`), which asks for a 30-day window, sorts the ties and keeps 10 (`19354bd`).
+- **Backfill.** [`backfill-published-years.ts`](../../../apps/backend/src/database/backfill-published-years.ts) (`pnpm --filter @bookmarked/backend db:backfill-years`) asks Open Library one ISBN every 300 ms for books without a year and prints `updated`, `not found` and `skipped` (no ISBN or a failed request); a re-run only touches books still without a year (`97a8bba`). It was not run against any real database.
+- **Frontend.** Optional **Year published** field (1000 to this year) on the "Add this book" form; the Explore tab reads **Trending this month** and its empty texts say "this month" (`1d18fdb`). [API routes](../../architecture/api_routes.md) and the README deploy section document the year and the backfill (`9818721`).
+- **Decision: the Drizzle store of the backfill lives in its own `published-year-repository.ts`.** ESLint only lets `*-repository.ts`, `*-query.ts` and `*-routes.ts` import Drizzle, so the backfill logic stays plain TypeScript with ports and is unit-tested with fakes. *Rejected:* adding two backfill-only methods to `IBookRepository`, which every fake would have to implement.
+- **Tests.** Backend: 475 tests pass on a local Postgres (new unit tests for the year, the catalogue mapping, the trending order and the backfill; integration tests for the 30-day window, the ties, `POST /book` and the backfill store). Frontend: 620 tests pass. Lint, typecheck, format check and builds pass. Playwright was not run (it writes to the shared database).

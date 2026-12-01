@@ -149,3 +149,26 @@ ok, so, i need you know to go to the https://github.com/orgs/MESW-LES-2627/proje
 
 #### Explanation of Changes
 Read the story on the project board and the code it touches, asked the author one question at a time about the open choices, and wrote [`2026-12-01-trending-order-design.md`](../../superpowers/specs/2026-12-01-trending-order-design.md) with the agreed decisions, the rejected options, the backend and frontend changes and the tests.
+
+### 2026-12-01: Implementation of #197, trending order
+
+- **Date:** 2026-12-01
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** database, backend, frontend, testing, docs
+
+#### Prompt
+```text
+Implement GitHub issue #197 "Sort trending books by additions and recency" end to end in the
+worktree on branch docs/197-trending-order, following the approved design spec
+docs/superpowers/specs/2026-12-01-trending-order-design.md. Write an implementation plan in
+docs/superpowers/plans first, then execute it task by task with TDD and small conventional
+commits. Run every backend test and database command against the local test database only.
+Verify tests, lint, typecheck, format and build for both apps, update the API routes doc,
+the README deploy section and the iteration logs, then push the branch.
+```
+
+#### Explanation of Changes
+Wrote the [implementation plan](../../superpowers/plans/2026-12-01-trending-order.md) and implemented it: migration `0016` with `books.published_year`, the `PublishedYear` value object, the year in the repository, DTOs, `POST /book` and the Open Library import, `WITH TIES` in `mostAdded`, the 30-day window and tie-break in `ExploreService`, the `db:backfill-years` script with fakes in its tests, the **Year published** field and the **Trending this month** tab. Updated the API routes doc, both READMEs and the iteration log.
+
