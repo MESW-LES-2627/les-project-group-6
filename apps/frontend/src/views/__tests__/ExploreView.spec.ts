@@ -212,6 +212,34 @@ describe('ExploreView', () => {
       expect(wrapper.get('.results').text()).not.toContain('The Dunes of Mars');
     });
 
+    it('shows no error when an older search is aborted by a newer one', async () => {
+      const abortable = (signal?: AbortSignal) =>
+        new Promise<never>((_, reject) =>
+          signal?.addEventListener('abort', () =>
+            reject(new DOMException('The operation was aborted.', 'AbortError')),
+          ),
+        );
+      api.searchBooks
+        .mockImplementationOnce((_q, signal) => abortable(signal))
+        .mockResolvedValueOnce([book('b3', 'Dune')]);
+      api.searchUsers
+        .mockImplementationOnce((_q, signal) => abortable(signal))
+        .mockResolvedValueOnce([pedro]);
+      const { wrapper } = await mountView();
+
+      await input(wrapper).setValue('dun');
+      await wait(300);
+      await input(wrapper).setValue('dune');
+      await wait(300);
+
+      expect(api.searchBooks.mock.calls[0]![1]!.aborted).toBe(true);
+      expect(api.searchUsers.mock.calls[0]![1]!.aborted).toBe(true);
+      expect(panel(wrapper, 'books').text()).toContain('Dune');
+      expect(panel(wrapper, 'books').text()).not.toContain('Search is unavailable');
+      expect(panel(wrapper, 'readers').text()).toContain('Pedro Silva');
+      expect(panel(wrapper, 'readers').text()).not.toContain('Reader search is unavailable');
+    });
+
     it('hides the results under 2 characters but keeps what was typed', async () => {
       const { wrapper, router } = await mountView('/explore?q=dune');
 
