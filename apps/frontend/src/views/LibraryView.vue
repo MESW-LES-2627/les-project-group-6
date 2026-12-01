@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 import PagePlate from '@/components/layout/PagePlate.vue';
 import PageSkeleton from '@/components/layout/PageSkeleton.vue';
@@ -46,6 +46,60 @@ const activeTag = ref('');
 const activeGenre = ref('all');
 const search = ref('');
 const sort = ref<LibrarySort>('recent');
+
+// F-LIB-01: the search runs on the server with the rules of Explore (F-EXP-01), so typos
+// still match. The whole library stays loaded for the counts and for when the search clears.
+const SEARCH_DELAY_MS = 300;
+const query = computed(() => search.value.trim());
+/** The server's matches, best first; null shows the whole library. */
+const searchResults = ref<LibraryBook[] | null>(null);
+const searchError = ref<string | null>(null);
+/** The sort to go back to when the search is cleared. */
+let sortBeforeSearch: LibrarySort = 'recent';
+let latestSearch = 0;
+let inFlight: AbortController | undefined;
+let typingTimer: ReturnType<typeof setTimeout> | undefined;
+
+async function runSearch(text: string) {
+  inFlight?.abort();
+  const id = ++latestSearch;
+  const controller = (inFlight = new AbortController());
+  try {
+    const items = await getUserLibrary({ q: text, signal: controller.signal });
+    if (id !== latestSearch) return;
+    searchResults.value = items.map(mapApiLibraryItemToBook);
+    searchError.value = null;
+  } catch {
+    if (id !== latestSearch) return;
+    searchResults.value = null;
+    searchError.value = 'We could not search your library. Showing all your books.';
+  }
+}
+
+function cancelSearch() {
+  clearTimeout(typingTimer);
+  inFlight?.abort();
+  latestSearch++;
+  searchResults.value = null;
+  searchError.value = null;
+}
+
+watch(query, (text, previous) => {
+  clearTimeout(typingTimer);
+  if (!text) {
+    cancelSearch();
+    if (sort.value === 'relevance') sort.value = sortBeforeSearch;
+    return;
+  }
+  // Best match while searching, so a weak match never shows above the exact book.
+  if (!previous) {
+    sortBeforeSearch = sort.value;
+    sort.value = 'relevance';
+  }
+  typingTimer = setTimeout(() => void runSearch(text), SEARCH_DELAY_MS);
+});
+
+onBeforeUnmount(cancelSearch);
 
 // Everything comes from the API: the router only opens this page for a signed-in reader.
 async function fetchLibraryData() {
@@ -134,10 +188,13 @@ async function deleteFolder(id: string) {
   try {
     await deleteLibraryFolder(id);
     folders.value = folders.value.filter((folder) => folder.id !== id);
-    rawBooks.value = rawBooks.value.map((book) => ({
-      ...book,
-      folderIds: book.folderIds.filter((folderId) => folderId !== id),
-    }));
+    const withoutFolder = (list: LibraryBook[]) =>
+      list.map((book) => ({
+        ...book,
+        folderIds: book.folderIds.filter((folderId) => folderId !== id),
+      }));
+    rawBooks.value = withoutFolder(rawBooks.value);
+    if (searchResults.value) searchResults.value = withoutFolder(searchResults.value);
     if (activeFolder.value === id) activeFolder.value = '';
   } catch (error) {
     folderError.value = error instanceof Error ? error.message : 'Failed to delete the folder';
@@ -161,7 +218,11 @@ const libraryBookIds = computed(() => rawBooks.value.map((book) => book.id));
 async function onBookAdded() {
   addOpen.value = false;
   // The new book is "Not started", so reload the shelf (and its tag counts) to show it.
-  await Promise.all([fetchLibraryData(), fetchTags()]);
+  await Promise.all([
+    fetchLibraryData(),
+    fetchTags(),
+    query.value ? runSearch(query.value) : undefined,
+  ]);
 }
 
 const genreOptions = computed(() =>
@@ -202,13 +263,12 @@ const shelves = computed<Shelf[]>(() => {
 });
 
 const books = computed(() => {
-  const term = search.value.trim().toLowerCase();
-  const filtered = rawBooks.value.filter((book) => {
+  // The filters apply in the browser on top of the search results.
+  const filtered = (searchResults.value ?? rawBooks.value).filter((book) => {
     if (activeShelf.value !== 'all' && book.status !== activeShelf.value) return false;
     if (activeFolder.value && !book.folderIds.includes(activeFolder.value)) return false;
     if (activeTag.value && !book.tagIds.includes(activeTag.value)) return false;
     if (activeGenre.value !== 'all' && book.genre !== activeGenre.value) return false;
-    if (term && !`${book.title} ${book.author}`.toLowerCase().includes(term)) return false;
     return true;
   });
 
@@ -346,6 +406,7 @@ function showEverything() {
           <label class="select">
             <span class="sr-only">Sort</span>
             <select v-model="sort" class="field-input">
+              <option v-if="query" value="relevance">Best match</option>
               <option value="recent">Recently updated</option>
               <option value="title">Title A–Z</option>
               <option value="author">Author A–Z</option>
@@ -385,6 +446,7 @@ function showEverything() {
             </div>
 
             <p v-if="libraryError" class="empty library-error">{{ libraryError }}</p>
+            <p v-if="searchError" class="empty search-error" role="status">{{ searchError }}</p>
 
             <div v-if="books.length > 0" class="grid">
               <LibraryBookCard v-for="book in books" :key="book.id" :book="book" />

@@ -1,5 +1,5 @@
 // @req F-LIB-01 F-LIB-03 F-BOOK-02
-import { flushPromises, mount } from '@vue/test-utils';
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import LibrarySidebar from '@/components/library/LibrarySidebar.vue';
@@ -129,19 +129,129 @@ describe('LibraryView', () => {
     expect(wrapper.findAll('article')).toHaveLength(3);
   });
 
-  it('searches by title and shows everything again', async () => {
-    const wrapper = await mountView();
+  describe('searching', () => {
+    // Only timers are faked: flushPromises relies on setImmediate.
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
 
-    await wrapper.get('input[type="search"]').setValue('piranesi');
+    type Request = { q?: string; signal?: AbortSignal } | undefined;
+    const request = (call: number) => api.getUserLibrary.mock.calls[call]![0] as Request;
+    const byId = (...ids: string[]) => ids.map((id) => LIBRARY.find((i) => i.book.id === id)!);
+    /** The server answers a search with these items, in this order. */
+    function searchReturns(items: ApiLibraryItem[]) {
+      api.getUserLibrary.mockImplementation(async (options) =>
+        (options as Request)?.q ? items : LIBRARY,
+      );
+    }
 
-    expect(wrapper.findAll('article')).toHaveLength(1);
-    expect(wrapper.get('article .title').text()).toBe('Piranesi');
+    const input = (wrapper: VueWrapper) => wrapper.get('input[type="search"]');
+    const sortSelect = (wrapper: VueWrapper) =>
+      wrapper.get('select.field-input').element as HTMLSelectElement;
+    const titles = (wrapper: VueWrapper) => wrapper.findAll('article .title').map((t) => t.text());
+    async function wait(ms: number) {
+      vi.advanceTimersByTime(ms);
+      await flushPromises();
+    }
 
-    await wrapper.get('.view-all').trigger('click');
+    it('asks the server 300 ms after the last keystroke and shows its results', async () => {
+      searchReturns(byId('piranesi'));
+      const wrapper = await mountView();
 
-    expect(wrapper.findAll('article')).toHaveLength(6);
-    expect((wrapper.get('input[type="search"]').element as HTMLInputElement).value).toBe('');
-    expect(wrapper.get('.summary').text()).toBe('6 of 6 shown');
+      await input(wrapper).setValue('pir');
+      await input(wrapper).setValue('piran');
+      await wait(299);
+      expect(api.getUserLibrary).toHaveBeenCalledTimes(1);
+
+      await wait(1);
+      expect(api.getUserLibrary).toHaveBeenCalledTimes(2);
+      expect(request(1)).toEqual({ q: 'piran', signal: expect.any(AbortSignal) });
+      expect(titles(wrapper)).toEqual(['Piranesi']);
+      expect(wrapper.get('.summary').text()).toBe('1 of 6 shown');
+
+      await wrapper.get('.view-all').trigger('click');
+      await flushPromises();
+
+      expect(wrapper.findAll('article')).toHaveLength(6);
+      expect((input(wrapper).element as HTMLInputElement).value).toBe('');
+    });
+
+    it('cancels an older search and keeps the newest results', async () => {
+      let resolveOld!: (items: ApiLibraryItem[]) => void;
+      const wrapper = await mountView();
+      api.getUserLibrary
+        .mockImplementationOnce(() => new Promise((resolve) => (resolveOld = resolve)))
+        .mockResolvedValueOnce(byId('circe'));
+
+      await input(wrapper).setValue('cir');
+      await wait(300);
+      await input(wrapper).setValue('circe');
+      await wait(300);
+
+      expect(request(1)!.signal!.aborted).toBe(true);
+      resolveOld(byId('emma'));
+      await flushPromises();
+
+      expect(titles(wrapper)).toEqual(['Circe']);
+    });
+
+    it('selects Best match while searching and restores the previous sort after', async () => {
+      searchReturns(byId('midnight', 'emma'));
+      const wrapper = await mountView();
+      await wrapper.get('select.field-input').setValue('title');
+
+      await input(wrapper).setValue('emma');
+      await wait(300);
+
+      expect(sortSelect(wrapper).value).toBe('relevance');
+      expect(sortSelect(wrapper).options[0]!.text).toBe('Best match');
+      expect(titles(wrapper)).toEqual(['The Midnight Library', 'Emma']);
+
+      await input(wrapper).setValue('');
+      await flushPromises();
+
+      expect(sortSelect(wrapper).value).toBe('title');
+      expect([...sortSelect(wrapper).options].map((o) => o.value)).not.toContain('relevance');
+      expect(titles(wrapper)).toEqual([...titles(wrapper)].sort((a, b) => a.localeCompare(b)));
+      expect(titles(wrapper)).toHaveLength(6);
+    });
+
+    it('applies the status and folder filters on top of the results', async () => {
+      searchReturns(byId('emma', 'circe', 'piranesi'));
+      const wrapper = await mountView();
+
+      await input(wrapper).setValue('e');
+      await wait(300);
+      expect(titles(wrapper)).toEqual(['Emma', 'Circe', 'Piranesi']);
+
+      await wrapper
+        .findAll('.page-tab')
+        .find((t) => t.text().startsWith('In progress'))!
+        .trigger('click');
+      expect(titles(wrapper)).toEqual(['Emma', 'Piranesi']);
+
+      await wrapper
+        .findAll('.folder-list .row')
+        .find((r) => r.text().startsWith('Autumn reading'))!
+        .trigger('click');
+      expect(titles(wrapper)).toEqual(['Emma']);
+    });
+
+    it('keeps the whole library and says so when the search fails', async () => {
+      const wrapper = await mountView();
+      api.getUserLibrary.mockRejectedValueOnce(new Error('offline'));
+
+      await input(wrapper).setValue('emma');
+      await wait(300);
+
+      expect(wrapper.get('.search-error').text()).toBe(
+        'We could not search your library. Showing all your books.',
+      );
+      expect(wrapper.findAll('article')).toHaveLength(6);
+    });
   });
 
   it('creates a folder and rejects a duplicate name in any case', async () => {
