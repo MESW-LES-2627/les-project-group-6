@@ -297,6 +297,9 @@ describe('DrizzleBookRepository Integration', () => {
 
       assert.deepEqual(await repo.search('%', 20), []);
       assert.deepEqual(await repo.search('_', 20), []);
+      // f_unaccent folds the full-width forms into %, _ and \, so they must stay literal too.
+      assert.deepEqual(await repo.search('％', 20), []);
+      assert.deepEqual(await repo.search('＿', 20), []);
     });
 
     test('returns nothing for unrelated text and caps at the limit', async () => {

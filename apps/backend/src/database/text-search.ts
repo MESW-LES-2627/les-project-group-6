@@ -12,10 +12,6 @@ export const TRIGRAM_MIN_LENGTH = 3;
 /** pg_trgm's default (0.6) only just lets "hary poter" find "Harry Potter". */
 export const WORD_SIMILARITY_THRESHOLD = 0.5;
 
-export function escapeLike(text: string): string {
-  return text.replace(/[\\%_]/g, '\\$&');
-}
-
 /**
  * The smallest digit string above every string starting with `prefix`, or null when it is
  * all 9s ('97804411' -> '97804412', '9799' -> '98'). A range on it can use the isbn13 btree,
@@ -37,6 +33,15 @@ export function isbnStartsWith(prefix: string): SQL {
 
 /** Lowercase and accent-free, the same expression as the trigram indexes (migration 0009). */
 export const folded = (value: SQL | AnyPgColumn): SQL => sql`f_unaccent(lower(${value}))`;
+
+/**
+ * A LIKE pattern for values starting with `text`, folded like `folded`. The wildcards are
+ * escaped in SQL after folding, because f_unaccent turns the full-width ％ ＿ ＼ into % _ \.
+ */
+export function likePrefix(text: string): SQL {
+  const escaped = sql`replace(replace(replace(${folded(sql`${text}::text`)}, '\\', '\\\\'), '%', '\\%'), '_', '\\_')`;
+  return sql`${escaped} || '%'`;
+}
 
 type Transaction = Parameters<Parameters<NodePgDatabase['transaction']>[0]>[0];
 
@@ -70,7 +75,7 @@ export interface BookMatch {
  */
 export function bookMatch(text: string): BookMatch {
   const needle = folded(sql`${text}::text`);
-  const prefix = sql`${folded(sql`${escapeLike(text)}::text`)} || '%'`;
+  const prefix = likePrefix(text);
   const title = folded(books.title);
   const authorName = folded(authors.name);
   const isbn = Isbn13.prefixFrom(text);

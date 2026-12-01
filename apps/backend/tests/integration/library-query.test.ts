@@ -117,6 +117,12 @@ describe('DrizzleLibraryQuery search', () => {
     assert.deepEqual(titles(await search('rowling')), ['Zebra Tales', 'An Atlas']);
   });
 
+  test('treats %, _ and their full-width forms literally', async () => {
+    await shelve(READER, await addBook('Dune'));
+
+    for (const q of ['%', '_', '％', '＿']) assert.deepEqual(await search(q), []);
+  });
+
   test('matches only prefixes of titles and author words under 3 characters', async () => {
     await shelve(READER, await addBook('Dune'));
     await shelve(READER, await addBook('The Dunes of Mars'));
