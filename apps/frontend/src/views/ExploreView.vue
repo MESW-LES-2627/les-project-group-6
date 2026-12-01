@@ -5,7 +5,6 @@ import AddBookForm from '@/components/explore/AddBookForm.vue';
 import BookSearchResults from '@/components/explore/BookSearchResults.vue';
 import ExploreSearchBar from '@/components/explore/ExploreSearchBar.vue';
 import TrendingBookCard from '@/components/explore/TrendingBookCard.vue';
-import UserSearchBar from '@/components/explore/UserSearchBar.vue';
 import UserSearchResults from '@/components/explore/UserSearchResults.vue';
 import PageHeader from '@/components/layout/PageHeader.vue';
 import PageSkeleton from '@/components/layout/PageSkeleton.vue';
@@ -92,10 +91,17 @@ const cards = computed<{ book: LibraryBook; metric: string }[]>(() => {
   }));
 });
 
-// F-EXP-01: the search lives in `?q=`, so reload and back keep it. Typing searches
-// 300 ms after the last keystroke (replacing the URL); Enter searches at once (pushing it).
+// F-EXP-01, F-SOC-02: one bar searches books and readers at once. The query lives in
+// `?q=` and the open result tab in `?tab=readers`, so reload and back keep both. Typing
+// searches 300 ms after the last keystroke (replacing the URL); Enter searches at once (pushing it).
 const MIN_QUERY_LENGTH = 2;
 const TYPING_DELAY_MS = 300;
+
+type ResultTabId = 'books' | 'readers';
+const RESULT_TABS: { id: ResultTabId; label: string }[] = [
+  { id: 'books', label: 'Books' },
+  { id: 'readers', label: 'Readers' },
+];
 
 /** The `?q=` a text leads to: trimmed, or '' when too short to search. */
 function toQuery(text: string): string {
@@ -103,28 +109,24 @@ function toQuery(text: string): string {
   return trimmed.length >= MIN_QUERY_LENGTH ? trimmed : '';
 }
 
-function routeWith(changes: { q?: string; uq?: string }) {
+/** The Explore route for a query. Without a tab it opens Books, so a new query always does. */
+function routeWith(q: string, resultTab: ResultTabId = 'books') {
   const next: Record<string, string> = {};
-  const currentQ = typeof route.query.q === 'string' ? route.query.q.trim() : '';
-  const currentUq = typeof route.query.uq === 'string' ? route.query.uq.trim() : '';
-
-  const finalQ = changes.q !== undefined ? changes.q : currentQ;
-  const finalUq = changes.uq !== undefined ? changes.uq : currentUq;
-
-  if (finalQ) next.q = finalQ;
-  if (finalUq) next.uq = finalUq;
-
+  if (q) next.q = q;
+  if (q && resultTab === 'readers') next.tab = 'readers';
   return { name: 'explore', query: next };
 }
 
-// ---------------------------------------------------------------------------
-// Book Search
-// ---------------------------------------------------------------------------
 const query = computed(() => (typeof route.query.q === 'string' ? route.query.q.trim() : ''));
+const resultTab = computed<ResultTabId>(() =>
+  route.query.tab === 'readers' ? 'readers' : 'books',
+);
 const draft = ref(query.value);
-const results = ref<LibraryBook[]>([]);
+const bookResults = ref<LibraryBook[]>([]);
+const bookError = ref(false);
+const readerResults = ref<UserSearchResult[]>([]);
+const readerError = ref(false);
 const searching = ref(false);
-const searchError = ref(false);
 let latestSearch = 0;
 let inFlight: AbortController | undefined;
 let typingTimer: ReturnType<typeof setTimeout> | undefined;
@@ -132,10 +134,7 @@ let typingTimer: ReturnType<typeof setTimeout> | undefined;
 watch(draft, (text) => {
   clearTimeout(typingTimer);
   if (toQuery(text) === query.value) return;
-  typingTimer = setTimeout(
-    () => void router.replace(routeWith({ q: toQuery(text) })),
-    TYPING_DELAY_MS,
-  );
+  typingTimer = setTimeout(() => void router.replace(routeWith(toQuery(text))), TYPING_DELAY_MS);
 });
 
 watch(
@@ -143,88 +142,46 @@ watch(
   async (q) => {
     if (toQuery(draft.value) !== q) draft.value = q;
     inFlight?.abort();
-    searchError.value = false;
+    bookError.value = false;
+    readerError.value = false;
     const id = ++latestSearch;
     if (!q) {
-      results.value = [];
+      bookResults.value = [];
+      readerResults.value = [];
       searching.value = false;
       return;
     }
     searching.value = true;
     const controller = (inFlight = new AbortController());
-    try {
-      const found = await searchBooks(q, controller.signal);
-      if (id === latestSearch) results.value = found.map((b) => mapApiBookToLibraryBook(b));
-    } catch {
-      if (id === latestSearch) {
-        results.value = [];
-        searchError.value = true;
-      }
-    } finally {
-      if (id === latestSearch) searching.value = false;
-    }
+    // One failing search must not hide the other's results.
+    const [books, readers] = await Promise.allSettled([
+      searchBooks(q, controller.signal),
+      searchUsers(q, controller.signal),
+    ]);
+    if (id !== latestSearch) return;
+    bookResults.value =
+      books.status === 'fulfilled' ? books.value.map((b) => mapApiBookToLibraryBook(b)) : [];
+    bookError.value = books.status === 'rejected';
+    readerResults.value = readers.status === 'fulfilled' ? readers.value : [];
+    readerError.value = readers.status === 'rejected';
+    searching.value = false;
   },
   { immediate: true },
 );
+
+const resultCounts = computed<Record<ResultTabId, string>>(() => ({
+  books: searching.value ? '…' : String(bookResults.value.length),
+  readers: searching.value ? '…' : String(readerResults.value.length),
+}));
 
 function search(text: string) {
   clearTimeout(typingTimer);
-  void router.push(routeWith({ q: toQuery(text) }));
+  void router.push(routeWith(toQuery(text)));
 }
 
-// ---------------------------------------------------------------------------
-// Reader Search (F-SOC-02, F-EXP-01)
-// ---------------------------------------------------------------------------
-const userQuery = computed(() => (typeof route.query.uq === 'string' ? route.query.uq.trim() : ''));
-const userDraft = ref(userQuery.value);
-const userResults = ref<UserSearchResult[]>([]);
-const userSearching = ref(false);
-const userSearchError = ref(false);
-let latestUserSearch = 0;
-let userInFlight: AbortController | undefined;
-let userTypingTimer: ReturnType<typeof setTimeout> | undefined;
-
-watch(userDraft, (text) => {
-  clearTimeout(userTypingTimer);
-  if (toQuery(text) === userQuery.value) return;
-  userTypingTimer = setTimeout(
-    () => void router.replace(routeWith({ uq: toQuery(text) })),
-    TYPING_DELAY_MS,
-  );
-});
-
-watch(
-  userQuery,
-  async (uq) => {
-    if (toQuery(userDraft.value) !== uq) userDraft.value = uq;
-    userInFlight?.abort();
-    userSearchError.value = false;
-    const id = ++latestUserSearch;
-    if (!uq) {
-      userResults.value = [];
-      userSearching.value = false;
-      return;
-    }
-    userSearching.value = true;
-    const controller = (userInFlight = new AbortController());
-    try {
-      const found = await searchUsers(uq, controller.signal);
-      if (id === latestUserSearch) userResults.value = found;
-    } catch {
-      if (id === latestUserSearch) {
-        userResults.value = [];
-        userSearchError.value = true;
-      }
-    } finally {
-      if (id === latestUserSearch) userSearching.value = false;
-    }
-  },
-  { immediate: true },
-);
-
-function searchUsersSubmit(text: string) {
-  clearTimeout(userTypingTimer);
-  void router.push(routeWith({ uq: toQuery(text) }));
+/** Switching tab only changes `?tab=`; the results are already loaded. */
+function selectResultTab(id: ResultTabId) {
+  if (id !== resultTab.value) void router.replace(routeWith(query.value, id));
 }
 
 // F-BOOK-02: a book no source knows is created by the reader and shelved as "Not started".
@@ -253,11 +210,8 @@ async function saveBook(payload: NewBookPayload) {
 
 onBeforeUnmount(() => {
   clearTimeout(typingTimer);
-  clearTimeout(userTypingTimer);
   latestSearch++;
-  latestUserSearch++;
   inFlight?.abort();
-  userInFlight?.abort();
 });
 </script>
 
@@ -269,42 +223,69 @@ onBeforeUnmount(() => {
       subtitle="Your next favorite book or fellow reader might be one search away."
     />
 
-    <div class="search-bars">
-      <div class="search-column">
-        <ExploreSearchBar v-model="draft" @submit="search" />
+    <div class="search-column">
+      <ExploreSearchBar v-model="draft" @submit="search" />
 
-        <BookSearchResults
-          v-if="query"
-          :query="query"
-          :books="results"
-          :loading="searching && results.length === 0"
-          :error="searchError"
-          @clear="search('')"
-          @add="adding = true"
-        />
+      <template v-if="query">
+        <div class="page-tabs result-tabs" role="tablist" aria-label="Search results">
+          <button
+            v-for="t in RESULT_TABS"
+            :id="`result-tab-${t.id}`"
+            :key="t.id"
+            type="button"
+            role="tab"
+            :class="['page-tab', { active: resultTab === t.id }]"
+            :aria-selected="resultTab === t.id"
+            :aria-controls="`result-panel-${t.id}`"
+            :tabindex="resultTab === t.id ? 0 : -1"
+            @click="selectResultTab(t.id)"
+          >
+            {{ t.label }} <span class="count">({{ resultCounts[t.id] }})</span>
+          </button>
+        </div>
 
-        <AddBookForm
-          v-if="query && adding"
-          :initial-title="query"
-          :saving="saving"
-          :error="addError"
-          @submit="saveBook"
-          @cancel="adding = false"
-        />
-      </div>
+        <div
+          id="result-panel-books"
+          class="result-panel"
+          role="tabpanel"
+          aria-labelledby="result-tab-books"
+          :hidden="resultTab !== 'books'"
+        >
+          <BookSearchResults
+            :query="query"
+            :books="bookResults"
+            :loading="searching && bookResults.length === 0"
+            :error="bookError"
+            @clear="search('')"
+            @add="adding = true"
+          />
 
-      <div class="search-column">
-        <UserSearchBar v-model="userDraft" @submit="searchUsersSubmit" />
+          <AddBookForm
+            v-if="adding"
+            :initial-title="query"
+            :saving="saving"
+            :error="addError"
+            @submit="saveBook"
+            @cancel="adding = false"
+          />
+        </div>
 
-        <UserSearchResults
-          v-if="userQuery"
-          :query="userQuery"
-          :users="userResults"
-          :loading="userSearching && userResults.length === 0"
-          :error="userSearchError"
-          @clear="searchUsersSubmit('')"
-        />
-      </div>
+        <div
+          id="result-panel-readers"
+          class="result-panel"
+          role="tabpanel"
+          aria-labelledby="result-tab-readers"
+          :hidden="resultTab !== 'readers'"
+        >
+          <UserSearchResults
+            :query="query"
+            :users="readerResults"
+            :loading="searching && readerResults.length === 0"
+            :error="readerError"
+            @clear="search('')"
+          />
+        </div>
+      </template>
     </div>
 
     <section class="trending" aria-labelledby="trending-title">
@@ -357,16 +338,25 @@ onBeforeUnmount(() => {
   padding-bottom: var(--space-8);
 }
 
-.search-bars {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-}
-
 .search-column {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+}
+
+.result-tabs .count {
+  margin-left: 0;
+}
+
+.result-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* `display: flex` would otherwise override the hidden attribute */
+.result-panel[hidden] {
+  display: none;
 }
 
 .trending-title {

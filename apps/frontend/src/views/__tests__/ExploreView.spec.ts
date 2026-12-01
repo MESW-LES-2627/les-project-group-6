@@ -1,4 +1,4 @@
-// @req F-EXP-01 F-EXP-04
+// @req F-EXP-01 F-EXP-04 F-SOC-02
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -44,6 +44,19 @@ async function mountView(path = '/explore') {
 
 const tab = (wrapper: VueWrapper, label: string) =>
   wrapper.findAll('.page-tab').find((t) => t.text() === label)!;
+
+const pedro: UserSearchResult = {
+  id: 'u1',
+  username: 'pedro_reads',
+  displayName: 'Pedro Silva',
+  photoUrl: null,
+  bio: 'Literature enthusiast.',
+  profileVisibility: 'public',
+};
+
+const resultTab = (wrapper: VueWrapper, label: 'Books' | 'Readers') =>
+  wrapper.findAll('[role="tab"]').find((t) => t.text().startsWith(label))!;
+const panel = (wrapper: VueWrapper, id: 'books' | 'readers') => wrapper.get(`#result-panel-${id}`);
 
 describe('ExploreView', () => {
   beforeEach(() => {
@@ -234,18 +247,32 @@ describe('ExploreView', () => {
       expect(typed(wrapper)).toBe('dune ');
     });
 
-    it('searches readers 300 ms after the last keystroke, replacing the URL', async () => {
-      const { wrapper, router } = await mountView();
-      const replace = vi.spyOn(router, 'replace');
+    it('searches books and readers once each, 300 ms after the last keystroke', async () => {
+      const { wrapper } = await mountView();
 
-      await wrapper.get('#user-search').setValue('ped');
+      await input(wrapper).setValue('dun');
+      await input(wrapper).setValue('dune');
       await wait(299);
+      expect(api.searchBooks).not.toHaveBeenCalled();
       expect(api.searchUsers).not.toHaveBeenCalled();
 
       await wait(1);
-      expect(replace).toHaveBeenCalledTimes(1);
-      expect(router.currentRoute.value.query.uq).toBe('ped');
-      expect(api.searchUsers).toHaveBeenCalledWith('ped', expect.any(AbortSignal));
+      expect(api.searchBooks).toHaveBeenCalledTimes(1);
+      expect(api.searchBooks).toHaveBeenCalledWith('dune', expect.any(AbortSignal));
+      expect(api.searchUsers).toHaveBeenCalledTimes(1);
+      expect(api.searchUsers).toHaveBeenCalledWith('dune', expect.any(AbortSignal));
+    });
+
+    it('opens the Books tab for a new query', async () => {
+      const { wrapper, router } = await mountView('/explore?q=dune&tab=readers');
+      expect(resultTab(wrapper, 'Readers').attributes('aria-selected')).toBe('true');
+
+      await input(wrapper).setValue('emma');
+      await wait(300);
+
+      expect(router.currentRoute.value.query).toEqual({ q: 'emma' });
+      expect(resultTab(wrapper, 'Books').attributes('aria-selected')).toBe('true');
+      expect(panel(wrapper, 'books').attributes('hidden')).toBeUndefined();
     });
   });
 
@@ -267,56 +294,77 @@ describe('ExploreView', () => {
     expect(router.currentRoute.value.fullPath).toBe('/library/b9');
   });
 
-  describe('Reader search', () => {
-    it('searches readers from the user search bar and displays results', async () => {
-      api.searchUsers.mockResolvedValue([
-        {
-          id: 'u1',
-          username: 'pedro_reads',
-          displayName: 'Pedro Silva',
-          photoUrl: null,
-          bio: 'Literature enthusiast.',
-          profileVisibility: 'public',
-        },
-      ]);
-      const { wrapper, router } = await mountView();
+  describe('Result tabs', () => {
+    it('has exactly one search bar', async () => {
+      const { wrapper } = await mountView();
 
-      const userInput = wrapper.get('#user-search');
-      await userInput.setValue('pedro');
-      await wrapper.findAll('form')[1]?.trigger('submit');
-      await flushPromises();
-
-      expect(router.currentRoute.value.query.uq).toBe('pedro');
-      expect(api.searchUsers).toHaveBeenCalledWith('pedro', expect.any(AbortSignal));
-      expect(wrapper.get('#user-results-title').text()).toBe('Readers');
-      expect(wrapper.text()).toContain('Pedro Silva');
-      expect(wrapper.text()).toContain('@pedro_reads');
-
-      await wrapper.get('#user-results-title + p .link-button').trigger('click');
-      await flushPromises();
-
-      expect(router.currentRoute.value.query.uq).toBeUndefined();
-      expect(wrapper.find('#user-results-title').exists()).toBe(false);
+      expect(wrapper.findAll('[role="search"]')).toHaveLength(1);
+      expect(wrapper.find('[role="tablist"]').exists()).toBe(false);
     });
 
-    it('runs reader search from the URL on load', async () => {
-      api.searchUsers.mockResolvedValue([
-        {
-          id: 'u2',
-          username: 'alice_w',
-          displayName: 'Alice Wonder',
-          photoUrl: null,
-          bio: null,
-          profileVisibility: 'private',
-        },
-      ]);
-      const { wrapper } = await mountView('/explore?uq=alice');
+    it('shows both counts and selects Books', async () => {
+      api.searchUsers.mockResolvedValue([pedro]);
+      const { wrapper } = await mountView('/explore?q=dune');
 
-      expect(api.searchUsers).toHaveBeenCalledWith('alice', expect.any(AbortSignal));
-      expect((wrapper.get('#user-search').element as HTMLInputElement).value).toBe('alice');
-      expect(wrapper.text()).toContain('Alice Wonder');
-      expect(wrapper.text()).toContain('@alice_w');
-      expect(wrapper.text()).toContain('Private');
+      expect(wrapper.findAll('[role="tab"]').map((t) => t.text())).toEqual([
+        'Books (1)',
+        'Readers (1)',
+      ]);
+      expect(resultTab(wrapper, 'Books').attributes('aria-selected')).toBe('true');
+      expect(resultTab(wrapper, 'Books').attributes('aria-controls')).toBe('result-panel-books');
+      expect(panel(wrapper, 'books').attributes('role')).toBe('tabpanel');
+      expect(panel(wrapper, 'books').text()).toContain('Dune');
+      expect(panel(wrapper, 'readers').attributes('hidden')).toBeDefined();
+    });
+
+    it('shows … as the count while a search is loading', async () => {
+      api.searchBooks.mockImplementation(() => new Promise(() => {}));
+      const { wrapper } = await mountView('/explore?q=dune');
+
+      expect(resultTab(wrapper, 'Books').text()).toBe('Books (…)');
+      expect(resultTab(wrapper, 'Readers').text()).toBe('Readers (…)');
+    });
+
+    it('shows readers on the Readers tab without searching again', async () => {
+      api.searchUsers.mockResolvedValue([pedro]);
+      const { wrapper, router } = await mountView('/explore?q=pedro');
+
+      await resultTab(wrapper, 'Readers').trigger('click');
+      await flushPromises();
+
+      expect(router.currentRoute.value.query).toEqual({ q: 'pedro', tab: 'readers' });
+      expect(resultTab(wrapper, 'Readers').attributes('aria-selected')).toBe('true');
+      expect(panel(wrapper, 'readers').attributes('hidden')).toBeUndefined();
+      expect(panel(wrapper, 'books').attributes('hidden')).toBeDefined();
+      expect(panel(wrapper, 'readers').text()).toContain('Pedro Silva');
+      expect(panel(wrapper, 'readers').text()).toContain('@pedro_reads');
+      expect(api.searchBooks).toHaveBeenCalledTimes(1);
+      expect(api.searchUsers).toHaveBeenCalledTimes(1);
+    });
+
+    it('opens the Readers tab from the URL', async () => {
+      const { wrapper } = await mountView('/explore?q=pedro&tab=readers');
+
+      expect(resultTab(wrapper, 'Readers').attributes('aria-selected')).toBe('true');
+      expect(panel(wrapper, 'readers').attributes('hidden')).toBeUndefined();
+    });
+
+    it('shows an error in Readers while Books still shows results', async () => {
+      api.searchUsers.mockRejectedValue(new Error('down'));
+      const { wrapper } = await mountView('/explore?q=dune');
+
+      expect(panel(wrapper, 'books').text()).toContain('Dune');
+      expect(panel(wrapper, 'readers').text()).toContain('Reader search is unavailable right now.');
+    });
+
+    it('clears the search from the Readers tab', async () => {
+      const { wrapper, router } = await mountView('/explore?q=pedro&tab=readers');
+
+      await panel(wrapper, 'readers').get('.link-button').trigger('click');
+      await flushPromises();
+
+      expect(router.currentRoute.value.query).toEqual({});
+      expect(wrapper.find('[role="tablist"]').exists()).toBe(false);
     });
   });
 
@@ -326,13 +374,6 @@ describe('ExploreView', () => {
 
     expect(wrapper.get('.results').text()).toContain('Search is unavailable right now.');
     expect(wrapper.findAll('.results li')).toHaveLength(0);
-  });
-
-  it('says reader search is unavailable when it fails', async () => {
-    api.searchUsers.mockRejectedValue(new Error('down'));
-    const { wrapper } = await mountView('/explore?uq=alice');
-
-    expect(wrapper.text()).toContain('Reader search is unavailable right now.');
   });
 
   async function openAddForm(wrapper: VueWrapper) {
