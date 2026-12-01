@@ -309,6 +309,40 @@ describe('ActiveSessionView with a server session', () => {
       wrapper.unmount();
     });
 
+    it('does not cap the page when the book has no page count', async () => {
+      api.getBook.mockResolvedValue({ ...book, pageCount: null });
+      api.getUserLibrary.mockResolvedValue([
+        {
+          id: 'entry',
+          book: { ...book, pageCount: null },
+          status: 'in-progress',
+          currentPage: 250,
+          updatedAt: '2026-11-27T09:00:00Z',
+        },
+      ]);
+      api.startReadingSession.mockImplementation(async (bookId: string) => ({
+        id: SESSION_ID,
+        userId: 'reader',
+        bookId,
+        startedAt: '2026-10-31T10:00:00.000Z',
+        endedAt: null,
+        elapsedSeconds: 0,
+        countedMinutes: 0,
+        startPage: 250,
+      }));
+      const wrapper = mountView();
+      await flushPromises();
+      expect(pageInput(wrapper).element.value).toBe('250');
+
+      await pageInput(wrapper).setValue('312');
+      expect(pageInput(wrapper).element.value).toBe('312');
+      await wrapper.get('.timer-button--stop').trigger('click');
+      await flushPromises();
+
+      expect(api.finishReadingSession).toHaveBeenCalledWith(SESSION_ID, 312);
+      wrapper.unmount();
+    });
+
     it('keeps the clock running when the reader cancels the stop', async () => {
       vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
       vi.spyOn(window, 'confirm').mockReturnValue(false);

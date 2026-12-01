@@ -161,7 +161,8 @@ export interface ApiBook {
   authors: string[];
   description: string | null;
   isbn13: string | null;
-  pageCount: number;
+  /** Null when the catalogue does not know it. */
+  pageCount: number | null;
   coverUrl: string | null;
   isCommunityAdded?: boolean;
   createdAt?: string;
@@ -222,6 +223,7 @@ export function mapApiLibraryItemToBook(item: ApiLibraryItem): LibraryBook {
     detailCover: book.coverUrl || undefined,
     status: item.status,
     pages,
+    pageCount: book.pageCount || null,
     currentPage,
     summary,
     folderIds: item.folderIds ?? [],

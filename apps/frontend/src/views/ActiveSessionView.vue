@@ -95,10 +95,20 @@ onMounted(async () => {
 const currentPage = ref(0);
 const percentage = ref(0);
 
+/** The book's page count; null when unknown, so the page field has no upper cap. */
+const pageCount = computed<number | null>(() => {
+  if (!book.value) return null;
+  return book.value.pageCount === undefined ? book.value.pages : book.value.pageCount;
+});
+
+function percentOf(page: number): number {
+  return pageCount.value ? Math.round((page / pageCount.value) * 100) : 0;
+}
+
 watchEffect(() => {
   if (!book.value || !session.value) return;
   currentPage.value = session.value.startPage;
-  percentage.value = Math.round((session.value.startPage / book.value.pages) * 100);
+  percentage.value = percentOf(session.value.startPage);
 });
 
 const pagesSinceStart = computed(() =>
@@ -113,17 +123,17 @@ const eligibleGroupsLabel = computed(() => {
 function updateFromPage() {
   pageError.value = null;
   if (!book.value) return;
-  const page = Math.min(book.value.pages, Math.max(0, Math.round(Number(currentPage.value) || 0)));
-  currentPage.value = page;
-  percentage.value = book.value.pages > 0 ? Math.round((page / book.value.pages) * 100) : 0;
+  const page = Math.max(0, Math.round(Number(currentPage.value) || 0));
+  currentPage.value = pageCount.value === null ? page : Math.min(pageCount.value, page);
+  percentage.value = percentOf(currentPage.value);
 }
 
 function updateFromPercentage() {
   pageError.value = null;
-  if (!book.value) return;
+  if (!book.value || pageCount.value === null) return;
   const percent = Math.min(100, Math.max(0, Math.round(Number(percentage.value) || 0)));
   percentage.value = percent;
-  currentPage.value = Math.round((percent / 100) * book.value.pages);
+  currentPage.value = Math.round((percent / 100) * pageCount.value);
 }
 
 /**
@@ -251,7 +261,7 @@ async function whileBusy(action: () => Promise<void>) {
                     class="field-input"
                     type="number"
                     min="0"
-                    :max="book.pages"
+                    :max="pageCount ?? undefined"
                     inputmode="numeric"
                     :aria-invalid="pageError ? 'true' : undefined"
                     :aria-describedby="pageError ? 'page-error' : undefined"
@@ -272,6 +282,7 @@ async function whileBusy(action: () => Promise<void>) {
                       max="100"
                       inputmode="numeric"
                       aria-label="Reading percentage"
+                      :disabled="pageCount === null"
                       :style="{ width: `${Math.max(1, String(percentage).length)}ch` }"
                       @input="updateFromPercentage"
                     />
@@ -282,12 +293,19 @@ async function whileBusy(action: () => Promise<void>) {
                 <div class="progress-summary">
                   <p class="progress-note">+{{ pagesSinceStart }} pages since you started</p>
                   <progress
+                    v-if="pageCount !== null"
                     class="progress-bar page-progress"
-                    :max="book.pages"
+                    :max="pageCount"
                     :value="currentPage"
                     :aria-label="`Progress in ${book.title}: ${percentage}%`"
                   ></progress>
-                  <p class="page-count">{{ currentPage }} / {{ book.pages }} pages</p>
+                  <p class="page-count">
+                    {{
+                      pageCount === null
+                        ? `Page ${currentPage}`
+                        : `${currentPage} / ${pageCount} pages`
+                    }}
+                  </p>
                 </div>
               </div>
             </section>
