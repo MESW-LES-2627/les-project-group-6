@@ -2,6 +2,7 @@ import { eq, inArray } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { books, users } from '../../database/schema.js';
 import { authorNamesByBook } from '../book/book-authors-query.js';
+import { memberWindows } from '../group/member-window.js';
 import {
   DrizzleReadingActivityQuery,
   type ReadingActivityQuery,
@@ -20,7 +21,7 @@ export interface ClubStandingView {
   displayName: string;
   username: string;
   role: string;
-  /** Counted minutes of finished sessions on the round book, inside the round. */
+  /** Counted minutes of finished sessions on the round book, inside the round and after joining. */
   minutes: number;
   currentPage: number;
   /** 0 to 100; 100 once finished. */
@@ -53,8 +54,9 @@ export class ClubProgressQuery {
         .select({ id: users.id, displayName: users.displayName, username: users.username })
         .from(users)
         .where(inArray(users.id, ids)),
+      // F-GRP-04: a member's minutes count from when they joined, not from the round start.
       this.activity.countedMinutes({
-        windows: ids.map((userId) => ({ userId, from: round.period.startsAt })),
+        windows: memberWindows(club.members, round.period.startsAt),
         bookId,
         to: round.period.endsAt,
       }),
