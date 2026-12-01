@@ -347,10 +347,21 @@ describe('ExploreView', () => {
 
     it('shows … as the count while a search is loading', async () => {
       api.searchBooks.mockImplementation(() => new Promise(() => {}));
+      api.searchUsers.mockImplementation(() => new Promise(() => {}));
       const { wrapper } = await mountView('/explore?q=dune');
 
       expect(resultTab(wrapper, 'Books').text()).toBe('Books (…)');
       expect(resultTab(wrapper, 'Readers').text()).toBe('Readers (…)');
+    });
+
+    it('shows readers without waiting for a slower book search', async () => {
+      api.searchBooks.mockImplementation(() => new Promise(() => {}));
+      api.searchUsers.mockResolvedValue([]);
+      const { wrapper } = await mountView('/explore?q=dune&tab=readers');
+
+      expect(resultTab(wrapper, 'Books').text()).toBe('Books (…)');
+      expect(resultTab(wrapper, 'Readers').text()).toBe('Readers (0)');
+      expect(panel(wrapper, 'readers').text()).toContain('No readers match "dune".');
     });
 
     it('shows readers on the Readers tab without searching again', async () => {

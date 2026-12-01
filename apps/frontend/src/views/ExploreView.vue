@@ -126,7 +126,8 @@ const bookResults = ref<LibraryBook[]>([]);
 const bookError = ref(false);
 const readerResults = ref<UserSearchResult[]>([]);
 const readerError = ref(false);
-const searching = ref(false);
+const booksLoading = ref(false);
+const readersLoading = ref(false);
 let latestSearch = 0;
 let inFlight: AbortController | undefined;
 let typingTimer: ReturnType<typeof setTimeout> | undefined;
@@ -142,41 +143,60 @@ watch(draft, (text) => {
   typingTimer = setTimeout(() => void router.replace(routeWith(toQuery(text))), TYPING_DELAY_MS);
 });
 
-watch(
-  query,
-  async (q) => {
-    if (toQuery(draft.value) !== q) draft.value = q;
-    inFlight?.abort();
-    bookError.value = false;
-    readerError.value = false;
-    const id = ++latestSearch;
-    if (!q) {
-      bookResults.value = [];
-      readerResults.value = [];
-      searching.value = false;
-      return;
-    }
-    searching.value = true;
-    const controller = (inFlight = new AbortController());
-    // One failing search must not hide the other's results.
-    const [books, readers] = await Promise.allSettled([
-      searchBooks(q, controller.signal),
-      searchUsers(q, controller.signal),
-    ]);
-    if (id !== latestSearch) return;
+/** Calls `done` with the outcome of `request`, unless a newer search has started since. */
+function settle<T>(
+  request: Promise<T>,
+  id: number,
+  done: (result: PromiseSettledResult<T>) => void,
+) {
+  void request.then(
+    (value) => id === latestSearch && done({ status: 'fulfilled', value }),
+    (reason: unknown) => id === latestSearch && done({ status: 'rejected', reason }),
+  );
+}
+
+/** Searches books and readers at once. Each tab settles on its own, so a slow or failing
+ *  search never holds back or hides the other's results. */
+function runSearch(q: string) {
+  inFlight?.abort();
+  bookError.value = false;
+  readerError.value = false;
+  const id = ++latestSearch;
+  if (!q) {
+    bookResults.value = [];
+    readerResults.value = [];
+    booksLoading.value = false;
+    readersLoading.value = false;
+    return;
+  }
+  booksLoading.value = true;
+  readersLoading.value = true;
+  const controller = (inFlight = new AbortController());
+  settle(searchBooks(q, controller.signal), id, (books) => {
     bookResults.value =
       books.status === 'fulfilled' ? books.value.map((b) => mapApiBookToLibraryBook(b)) : [];
     bookError.value = books.status === 'rejected';
+    booksLoading.value = false;
+  });
+  settle(searchUsers(q, controller.signal), id, (readers) => {
     readerResults.value = readers.status === 'fulfilled' ? readers.value : [];
     readerError.value = readers.status === 'rejected';
-    searching.value = false;
+    readersLoading.value = false;
+  });
+}
+
+watch(
+  query,
+  (q) => {
+    if (toQuery(draft.value) !== q) draft.value = q;
+    runSearch(q);
   },
   { immediate: true },
 );
 
 const resultCounts = computed<Record<ResultTabId, string>>(() => ({
-  books: searching.value ? '…' : String(bookResults.value.length),
-  readers: searching.value ? '…' : String(readerResults.value.length),
+  books: booksLoading.value ? '…' : String(bookResults.value.length),
+  readers: readersLoading.value ? '…' : String(readerResults.value.length),
 }));
 
 function search(text: string) {
@@ -279,7 +299,7 @@ onBeforeUnmount(() => {
           <BookSearchResults
             :query="query"
             :books="bookResults"
-            :loading="searching && bookResults.length === 0"
+            :loading="booksLoading && bookResults.length === 0"
             :error="bookError"
             @clear="search('')"
             @add="adding = true"
@@ -305,7 +325,7 @@ onBeforeUnmount(() => {
           <UserSearchResults
             :query="query"
             :users="readerResults"
-            :loading="searching && readerResults.length === 0"
+            :loading="readersLoading && readerResults.length === 0"
             :error="readerError"
             @clear="search('')"
           />
