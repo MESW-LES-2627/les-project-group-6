@@ -39,6 +39,7 @@ function toDomain(row: BookRow, authorNames: readonly string[] = []): Book {
     isbn13: row.isbn13 ? Isbn13.of(row.isbn13) : null,
     pageCount: row.pageCount != null ? PageCount.of(row.pageCount) : null,
     coverUrl: row.coverUrl,
+    publishedYear: row.publishedYear,
     isCommunityAdded: row.isCommunityAdded,
     createdAt: row.createdAt ? new Date(row.createdAt) : new Date(),
     authors: authorNames,
@@ -65,6 +66,7 @@ function toRow(book: Book): typeof books.$inferInsert {
     isbn13: book.isbn13?.value ?? null,
     pageCount: book.pageCount?.value ?? null,
     coverUrl: book.coverUrl,
+    publishedYear: book.publishedYear,
     isCommunityAdded: book.isCommunityAdded,
     createdAt: book.createdAt.toISOString(),
   };
@@ -269,6 +271,7 @@ export class DrizzleBookRepository implements IBookRepository {
           isbn13: row.isbn13,
           pageCount: row.pageCount,
           coverUrl: row.coverUrl,
+          publishedYear: row.publishedYear,
           isCommunityAdded: row.isCommunityAdded,
         },
       });

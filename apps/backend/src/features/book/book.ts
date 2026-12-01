@@ -21,6 +21,17 @@ export class InvalidPageCountError extends InvalidValueError {
   }
 }
 
+/** The earliest year a reader can give for a book (#197). */
+export const MIN_PUBLISHED_YEAR = 1000;
+
+export class InvalidPublishedYearError extends InvalidValueError {
+  constructor(raw: unknown) {
+    super(
+      `Year published must be a whole number from ${MIN_PUBLISHED_YEAR} to this year, got ${String(raw)}`,
+    );
+  }
+}
+
 export class BookId extends Uuid {
   declare private readonly brand: 'BookId';
 
@@ -91,12 +102,31 @@ export class PageCount {
   }
 }
 
+/** The year a book was first published: from 1000 to the current year. */
+export class PublishedYear {
+  private constructor(readonly value: number) {}
+
+  static of(raw: unknown, now: Date = new Date()): PublishedYear {
+    if (
+      typeof raw !== 'number' ||
+      !Number.isInteger(raw) ||
+      raw < MIN_PUBLISHED_YEAR ||
+      raw > now.getUTCFullYear()
+    ) {
+      throw new InvalidPublishedYearError(raw);
+    }
+    return new PublishedYear(raw);
+  }
+}
+
 export interface NewBookProps {
   title: string;
   description?: string | null;
   isbn13?: string | null;
   pageCount?: number | null;
   coverUrl?: string | null;
+  /** Year of first publication; used to order trending ties (#197). */
+  publishedYear?: number | null;
   isCommunityAdded?: boolean;
   /** Author names as written; blanks and repeats are dropped. */
   authors?: readonly string[];
@@ -109,6 +139,7 @@ export interface BookState {
   isbn13: Isbn13 | null;
   pageCount: PageCount | null;
   coverUrl: string | null;
+  publishedYear: number | null;
   isCommunityAdded: boolean;
   createdAt: Date;
   authors: readonly string[];
@@ -126,6 +157,7 @@ export class Book {
   readonly isbn13: Isbn13 | null;
   readonly pageCount: PageCount | null;
   readonly coverUrl: string | null;
+  readonly publishedYear: number | null;
   readonly isCommunityAdded: boolean;
   readonly createdAt: Date;
   readonly authors: readonly string[];
@@ -137,6 +169,7 @@ export class Book {
     this.isbn13 = state.isbn13;
     this.pageCount = state.pageCount;
     this.coverUrl = state.coverUrl;
+    this.publishedYear = state.publishedYear;
     this.isCommunityAdded = state.isCommunityAdded;
     this.createdAt = state.createdAt;
     this.authors = authorNames(state.authors);
@@ -151,6 +184,8 @@ export class Book {
       isbn13: props.isbn13 ? Isbn13.of(props.isbn13) : null,
       pageCount: props.pageCount != null ? PageCount.of(props.pageCount) : null,
       coverUrl: props.coverUrl?.trim() || null,
+      publishedYear:
+        props.publishedYear != null ? PublishedYear.of(props.publishedYear).value : null,
       isCommunityAdded: props.isCommunityAdded ?? false,
       createdAt: new Date(),
       authors: authorNames(props.authors),

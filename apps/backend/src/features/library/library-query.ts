@@ -22,6 +22,7 @@ export interface LibraryBookView {
   isbn13: string | null;
   pageCount: number | null;
   coverUrl: string | null;
+  publishedYear: number | null;
   isCommunityAdded: boolean;
   createdAt: string;
 }
@@ -80,6 +81,7 @@ export class DrizzleLibraryQuery implements LibraryQuery {
         isbn13: row.book.isbn13,
         pageCount: row.book.pageCount,
         coverUrl: row.book.coverUrl,
+        publishedYear: row.book.publishedYear,
         isCommunityAdded: row.book.isCommunityAdded,
         createdAt: new Date(row.book.createdAt).toISOString(),
       },

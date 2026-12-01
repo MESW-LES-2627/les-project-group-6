@@ -41,6 +41,7 @@ describe('DrizzleBookRepository Integration', () => {
       isbn13: '9780441172719',
       pageCount: 688,
       coverUrl: 'https://example.com/dune.jpg',
+      publishedYear: 1965,
       isCommunityAdded: true,
     });
 
@@ -54,7 +55,18 @@ describe('DrizzleBookRepository Integration', () => {
     assert.strictEqual(found.isbn13?.value, '9780441172719');
     assert.strictEqual(found.pageCount?.value, 688);
     assert.strictEqual(found.coverUrl, 'https://example.com/dune.jpg');
+    assert.strictEqual(found.publishedYear, 1965);
     assert.strictEqual(found.isCommunityAdded, true);
+  });
+
+  test('save sets the publication year of a book that had none', async () => {
+    const book = Book.create({ title: 'Emma' });
+    await repo.save(book);
+    assert.strictEqual((await repo.findById(book.id))?.publishedYear, null);
+
+    await repo.save(Book.reconstitute({ ...book, publishedYear: 1815 }));
+
+    assert.strictEqual((await repo.findById(book.id))?.publishedYear, 1815);
   });
 
   test('returns null when book is not found by ID', async () => {
