@@ -420,6 +420,10 @@ export interface ApiReadingSession {
   /** Seconds measured by the server; while running, the time elapsed so far. */
   elapsedSeconds: number;
   countedMinutes: number;
+  /** The page the session started on; null for sessions from before it was recorded. */
+  startPage?: number | null;
+  /** End page minus start page, saved when the session finished. */
+  pagesRead?: number;
 }
 
 export interface ApiReadingStats {
@@ -453,10 +457,17 @@ export async function startReadingSession(bookId: string): Promise<ApiReadingSes
   return response.json() as Promise<ApiReadingSession>;
 }
 
-/** Stops the timer; the server decides how many minutes the session counts. */
-export async function finishReadingSession(sessionId: string): Promise<ApiReadingSession> {
+/**
+ * Stops the timer; the server decides how many minutes the session counts. With
+ * `endPage`, the page the reader stopped on, it also records the pages read.
+ */
+export async function finishReadingSession(
+  sessionId: string,
+  endPage?: number,
+): Promise<ApiReadingSession> {
   const response = await apiFetch(`/reading-sessions/${encodeURIComponent(sessionId)}/finish`, {
     method: 'PATCH',
+    ...(endPage === undefined ? {} : { headers: JSON_HEADERS, body: JSON.stringify({ endPage }) }),
   });
 
   if (!response.ok) {
@@ -517,9 +528,9 @@ export interface ApiStanding {
   displayName: string;
   username: string;
   role: string;
-  /** Null when the metric is not tracked yet (only minutes is). */
+  /** In the unit of the win metric; null when the server does not score the metric. */
   score: number | null;
-  /** What the score was read in, most minutes first. */
+  /** What the score was read in, highest first; `minutes` holds the metric's unit. */
   books: { bookId: string; title: string; minutes: number }[];
 }
 
@@ -539,8 +550,19 @@ const METRIC_LABELS: Record<WinMetric, string> = {
   minutes: 'Minutes',
   pages: 'Pages',
   books: 'Books',
-  streak: 'Streak',
 };
+
+/** How each metric's score reads: singular and plural unit, and what it counts. */
+const METRIC_UNITS: Record<WinMetric, { one: string; many: string; note: string }> = {
+  minutes: { one: 'min', many: 'min', note: 'Completed session time only' },
+  pages: { one: 'page', many: 'pages', note: 'Pages recorded when a session stops' },
+  books: { one: 'book', many: 'books', note: 'Books finished in the period' },
+};
+
+function withUnit(metric: WinMetric, value: number): string {
+  const unit = METRIC_UNITS[metric];
+  return `${value} ${value === 1 ? unit.one : unit.many}`;
+}
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -616,7 +638,7 @@ export function mapApiGroupToChallengeDetail(
   const days = durationDays(group);
   const left = daysLeft(group, now);
   const tracked = group.standings.every((s) => s.score !== null);
-  const unit = group.challenge.winMetric === 'minutes' ? 'min' : '';
+  const metric = group.challenge.winMetric;
 
   const members = group.standings.map((s) => ({
     id: s.userId,
@@ -634,9 +656,9 @@ export function mapApiGroupToChallengeDetail(
     return {
       member: members[i]!,
       rank,
-      score: tracked ? `${s.score} ${unit}`.trim() : '—',
+      score: tracked && s.score !== null ? withUnit(metric, s.score) : '—',
       note: s.role === 'admin' ? 'Admin' : 'Member',
-      books: s.books.map((b) => ({ title: b.title, score: `${b.minutes} min` })),
+      books: s.books.map((b) => ({ title: b.title, score: withUnit(metric, b.minutes) })),
     };
   });
 
@@ -647,8 +669,8 @@ export function mapApiGroupToChallengeDetail(
     name: group.name,
     tagline: group.description || 'Any book counts. Make time for the page.',
     metric: {
-      label: METRIC_LABELS[group.challenge.winMetric],
-      note: tracked ? 'Completed session time only' : 'Scores for this metric are coming soon',
+      label: METRIC_LABELS[metric],
+      note: tracked ? METRIC_UNITS[metric].note : 'Scores for this metric are coming soon',
     },
     period: {
       label: formatPeriod(group.challenge.startDate, days),
@@ -671,7 +693,7 @@ export function mapApiGroupToChallengeDetail(
     history: [],
     rules: [{ label: 'Simple timer', on: true }],
     rulesNote:
-      'Any book counts during the competition period. Only finished reading sessions count; cancelled sessions never do.',
+      'Any book counts during the competition period. Only reading done after you joined counts. Only finished reading sessions count; cancelled sessions never do.',
   };
 }
 

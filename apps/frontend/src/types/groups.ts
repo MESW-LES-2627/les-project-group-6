@@ -1,6 +1,6 @@
 export type GroupKind = 'challenge' | 'book-club';
 export type GroupStatus = 'active' | 'scheduled' | 'completed';
-export type WinMetric = 'minutes' | 'pages' | 'books' | 'streak';
+export type WinMetric = 'minutes' | 'pages' | 'books';
 
 export interface GroupMember {
   id: string;
@@ -65,7 +65,7 @@ export interface LeaderboardEntry {
   /** 0 to 100, only for book clubs */
   progress?: number;
   finished?: boolean;
-  /** Challenges only: what the score was read in, most minutes first */
+  /** Challenges only: what the score was read in, highest first */
   books?: { title: string; score: string }[];
 }
 
