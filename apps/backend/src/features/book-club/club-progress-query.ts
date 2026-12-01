@@ -54,9 +54,8 @@ export class ClubProgressQuery {
         .from(users)
         .where(inArray(users.id, ids)),
       this.activity.countedMinutes({
-        userIds: ids,
+        windows: ids.map((userId) => ({ userId, from: round.period.startsAt })),
         bookId,
-        from: round.period.startsAt,
         to: round.period.endsAt,
       }),
       this.progress.progressOf(ids, bookId),

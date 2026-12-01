@@ -80,8 +80,7 @@ export class CountedMinutesScore implements ScoreStrategy {
   async byBook(group: ChallengeGroup, ids: string[]): Promise<Map<string, BookMinutesView[]>> {
     const { period } = group.challenge;
     const read = await this.activity.countedMinutes({
-      userIds: ids,
-      from: period.startsAt,
+      windows: ids.map((userId) => ({ userId, from: period.startsAt })),
       to: period.endsAt,
     });
     const bookIds = [...new Set(read.map((r) => r.bookId))];

@@ -20,6 +20,7 @@ function setup(minutes: BookMinutes[], readers: BookReaders[]) {
   const windows: RankingWindow[] = [];
   const activity: ReadingActivityQuery = {
     countedMinutes: async () => [],
+    pagesRead: async () => [],
     topBooks: async (window) => {
       windows.push(window);
       return minutes;
