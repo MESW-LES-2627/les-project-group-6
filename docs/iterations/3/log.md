@@ -20,7 +20,7 @@ A running record of project work and decisions for iteration 3, with the newest 
 | Area | State |
 |---|---|
 | Reading sessions (#188, F-READ-01) | Home/book actions continue the existing session; the timer reads it without a start request. 605 unit/component tests and 10 mocked desktop/mobile scenarios pass on `feat/188-continue-session` |
-| Explore trending (#197, F-EXP-04) | **Trending this month**: additions in 30 days, ties by newest `published_year`, no year last, then title. Year from Open Library, the add-book form and a backfill script. 475 backend and 620 frontend tests pass on `docs/197-trending-order` |
+| Explore trending (#197, F-EXP-04) | **Trending this month**: additions in 30 days, ties by newest `published_year`, no year last, then title. Year from Open Library, the add-book form and a backfill script. 481 backend and 621 frontend tests pass on `docs/197-trending-order` after the review fixes |
 
 ## Next steps
 
@@ -52,3 +52,13 @@ A running record of project work and decisions for iteration 3, with the newest 
 - **Frontend.** Optional **Year published** field (1000 to this year) on the "Add this book" form; the Explore tab reads **Trending this month** and its empty texts say "this month" (`1d18fdb`). [API routes](../../architecture/api_routes.md) and the README deploy section document the year and the backfill (`9818721`).
 - **Decision: the Drizzle store of the backfill lives in its own `published-year-repository.ts`.** ESLint only lets `*-repository.ts`, `*-query.ts` and `*-routes.ts` import Drizzle, so the backfill logic stays plain TypeScript with ports and is unit-tested with fakes. *Rejected:* adding two backfill-only methods to `IBookRepository`, which every fake would have to implement.
 - **Tests.** Backend: 475 tests pass on a local Postgres (new unit tests for the year, the catalogue mapping, the trending order and the backfill; integration tests for the 30-day window, the ties, `POST /book` and the backfill store). Frontend: 620 tests pass. Lint, typecheck, format check and builds pass. Playwright was not run (it writes to the shared database).
+
+### 2026-12-01: Review fixes for #197, trending order
+
+- An independent review found nothing blocking; its points were fixed on `docs/197-trending-order`.
+- **Ceiling on ties.** In a small deployment 10th place is often "1 reader", so `WITH TIES` could return every book added in 30 days and `ExploreService` would load them all. `mostAdded` now wraps the query in `LIMIT limit × 20` (`MOST_ADDED_CEILING_FACTOR`); ties beyond it are cut arbitrarily. Added to the [design spec](../../superpowers/specs/2026-12-01-trending-order-design.md) (`048824b`).
+- **Safer backfill.** It pauses 1 s between requests and stops after 5 failed requests in a row, reporting it with exit code 1, so a 429/503 storm does not mark every book skipped (`5ef7746`). It refuses to run without `DATABASE_URL` and prints the target host and database, never the password ([`database-target.ts`](../../../apps/backend/src/database/database-target.ts), `610bd66`).
+- **Year field.** The form now uses the UTC year like the API, and the field is a text input with `inputmode="numeric"` that accepts digits only, because a number input turned text such as "19e" into an empty value and sent no year (`8fb0fd0`). The [API routes](../../architecture/api_routes.md) say `publishedYear` must be a JSON number, `null` or omitted (`9fa7d66`).
+- *Not changed, as agreed:* filling the year when `POST /book` hits an existing ISBN, and a test for the request timeout.
+- **Tests.** Backend: 481 pass on a local Postgres; frontend: 621 pass. Lint, typecheck, format check and builds pass.
+
