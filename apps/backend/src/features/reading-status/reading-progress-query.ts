@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, lt, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { readingStatus } from '../../database/schema.js';
 import type { RankingWindow } from '../reading-session/reading-activity-query.js';
@@ -25,7 +25,11 @@ export interface ReadingProgressQuery {
   /** Progress of the readers who have the book in their library; the others are left out. */
   progressOf(userIds: readonly string[], bookId: string): Promise<ReaderProgress[]>;
 
-  /** Books ranked by how many readers added them to their library in [from, to). */
+  /**
+   * Books ranked by how many readers added them to their library in [from, to). Every
+   * book tied at the last place is returned too, so there may be more than `limit`; tied
+   * books come in no set order and the caller breaks the ties.
+   */
   mostAdded(window: RankingWindow): Promise<BookReaders[]>;
 }
 
@@ -51,18 +55,16 @@ export class DrizzleReadingProgressQuery implements ReadingProgressQuery {
 
   async mostAdded(window: RankingWindow): Promise<BookReaders[]> {
     if (window.limit <= 0) return [];
-    const readers = sql<number>`count(distinct ${readingStatus.userId})::int`;
-    return this.db
-      .select({ bookId: readingStatus.bookId, readers })
-      .from(readingStatus)
-      .where(
-        and(
-          gte(readingStatus.createdAt, window.from.toISOString()),
-          lt(readingStatus.createdAt, window.to.toISOString()),
-        ),
-      )
-      .groupBy(readingStatus.bookId)
-      .orderBy(desc(readers), asc(readingStatus.bookId))
-      .limit(window.limit);
+    // Drizzle has no FETCH FIRST ... WITH TIES, so this one query is plain SQL.
+    const result = await this.db.execute<{ bookId: string; readers: number }>(sql`
+      select ${readingStatus.bookId} as "bookId",
+             count(distinct ${readingStatus.userId})::int as "readers"
+      from ${readingStatus}
+      where ${readingStatus.createdAt} >= ${window.from.toISOString()}
+        and ${readingStatus.createdAt} < ${window.to.toISOString()}
+      group by ${readingStatus.bookId}
+      order by "readers" desc
+      fetch first ${window.limit} rows with ties`);
+    return result.rows.map((row) => ({ bookId: row.bookId, readers: row.readers }));
   }
 }
