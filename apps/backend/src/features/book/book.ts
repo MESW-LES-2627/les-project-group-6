@@ -117,6 +117,15 @@ export class PublishedYear {
     }
     return new PublishedYear(raw);
   }
+
+  /** The year, or null when `raw` is not a valid one: outside data must not drop a book. */
+  static orNull(raw: unknown, now: Date = new Date()): number | null {
+    try {
+      return PublishedYear.of(raw, now).value;
+    } catch {
+      return null;
+    }
+  }
 }
 
 export interface NewBookProps {

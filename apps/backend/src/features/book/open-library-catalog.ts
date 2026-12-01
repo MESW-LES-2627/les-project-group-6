@@ -1,9 +1,10 @@
 import { LRUCache } from 'lru-cache';
-import { Isbn13 } from './book.js';
+import { Isbn13, PublishedYear } from './book.js';
 import type { BookCatalog, CatalogBook } from './book-catalog.js';
 import type { QueryCache } from './query-cache.js';
 
-const FIELDS = 'title,author_name,isbn,number_of_pages_median,cover_i,first_sentence';
+const FIELDS =
+  'title,author_name,isbn,number_of_pages_median,cover_i,first_sentence,first_publish_year';
 const ONE_HOUR_MS = 60 * 60 * 1000;
 
 interface OpenLibraryDoc {
@@ -13,6 +14,7 @@ interface OpenLibraryDoc {
   number_of_pages_median?: unknown;
   cover_i?: unknown;
   first_sentence?: unknown;
+  first_publish_year?: unknown;
 }
 
 export interface OpenLibraryCatalogOptions {
@@ -83,6 +85,7 @@ function toCatalogBook(doc: OpenLibraryDoc): CatalogBook | null {
       typeof doc.cover_i === 'number'
         ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-L.jpg`
         : null,
+    publishedYear: PublishedYear.orNull(doc.first_publish_year),
   };
 }
 
