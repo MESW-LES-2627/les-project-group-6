@@ -365,6 +365,26 @@ describe('ExploreView', () => {
       expect((wrapper.get('input[type="search"]').element as HTMLInputElement).value).toBe('pedro');
     });
 
+    it('moves between tabs with the arrow, Home and End keys', async () => {
+      const { wrapper, router } = await mountView('/explore?q=dune');
+      const press = async (label: 'Books' | 'Readers', key: string) => {
+        await resultTab(wrapper, label).trigger('keydown', { key });
+        await flushPromises();
+      };
+
+      await press('Books', 'ArrowRight');
+      expect(router.currentRoute.value.query.tab).toBe('readers');
+      await press('Readers', 'ArrowRight');
+      expect(router.currentRoute.value.query.tab).toBeUndefined();
+      await press('Books', 'ArrowLeft');
+      expect(router.currentRoute.value.query.tab).toBe('readers');
+      await press('Readers', 'Home');
+      expect(router.currentRoute.value.query.tab).toBeUndefined();
+      await press('Books', 'End');
+      expect(router.currentRoute.value.query.tab).toBe('readers');
+      expect(api.searchBooks).toHaveBeenCalledTimes(1);
+    });
+
     it('clears the search from the Readers tab', async () => {
       const { wrapper, router } = await mountView('/explore?q=pedro&tab=readers');
 

@@ -189,6 +189,25 @@ function selectResultTab(id: ResultTabId) {
   if (id !== resultTab.value) void router.replace(routeWith(query.value, id));
 }
 
+const TAB_KEYS: Record<string, (index: number, count: number) => number> = {
+  ArrowRight: (index, count) => (index + 1) % count,
+  ArrowLeft: (index, count) => (index - 1 + count) % count,
+  Home: () => 0,
+  End: (_, count) => count - 1,
+};
+
+/** Arrow keys, Home and End select and focus another tab (WAI-ARIA tabs pattern). */
+function onResultTabKeydown(event: KeyboardEvent) {
+  const move = TAB_KEYS[event.key];
+  if (!move) return;
+  event.preventDefault();
+  const current = RESULT_TABS.findIndex((t) => t.id === resultTab.value);
+  const next = move(current, RESULT_TABS.length);
+  selectResultTab(RESULT_TABS[next]!.id);
+  const buttons = (event.currentTarget as HTMLElement).parentElement?.children;
+  (buttons?.[next] as HTMLElement | undefined)?.focus();
+}
+
 // F-BOOK-02: a book no source knows is created by the reader and shelved as "Not started".
 const adding = ref(false);
 const saving = ref(false);
@@ -244,6 +263,7 @@ onBeforeUnmount(() => {
             :aria-controls="`result-panel-${t.id}`"
             :tabindex="resultTab === t.id ? 0 : -1"
             @click="selectResultTab(t.id)"
+            @keydown="onResultTabKeydown"
           >
             {{ t.label }} <span class="count">({{ resultCounts[t.id] }})</span>
           </button>
