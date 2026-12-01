@@ -1,12 +1,16 @@
 // @req F-BOOK-02 F-BOOK-03 F-EXP-04
 import { mount } from '@vue/test-utils';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import AddBookForm from '../AddBookForm.vue';
 
 const mountForm = (initialTitle = '') =>
   mount(AddBookForm, { props: { initialTitle, saving: false } });
 
 describe('AddBookForm', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('starts with the searched text as the title', () => {
     const wrapper = mountForm("My grandmother's diary");
     expect((wrapper.get('#add-book-title-input').element as HTMLInputElement).value).toBe(
@@ -61,21 +65,33 @@ describe('AddBookForm', () => {
     expect(wrapper.emitted('submit')).toEqual([[{ title: 'Diary', publishedYear: 1965 }]]);
   });
 
-  it('limits the year field to 1000 up to this year', () => {
+  it('takes the year as digits typed in a text field', () => {
     const input = mountForm('Diary').get('#add-book-year');
-    expect(input.attributes('min')).toBe('1000');
-    expect(input.attributes('max')).toBe(String(new Date().getFullYear()));
+    expect(input.attributes('type')).toBe('text');
+    expect(input.attributes('inputmode')).toBe('numeric');
   });
 
-  it('rejects a year before 1000 or after this year', async () => {
-    const thisYear = new Date().getFullYear();
+  it('rejects a year before 1000, after this year or not made of digits', async () => {
+    const thisYear = new Date().getUTCFullYear();
     const wrapper = mountForm('Diary');
-    for (const year of ['999', String(thisYear + 1), '1965.5']) {
+    for (const year of ['999', String(thisYear + 1), '1965.5', '19e', 'abc', '-1965']) {
       await wrapper.get('#add-book-year').setValue(year);
       await wrapper.get('form').trigger('submit');
 
       expect(wrapper.text()).toContain(`Year must be a whole number from 1000 to ${thisYear}`);
     }
+    expect(wrapper.emitted('submit')).toBeUndefined();
+  });
+
+  it('uses the UTC year as the latest year, like the API', async () => {
+    const utcYear = new Date().getUTCFullYear();
+    // A local year that differs from UTC, as on New Year's Eve in some time zones.
+    vi.spyOn(Date.prototype, 'getFullYear').mockReturnValue(utcYear + 1);
+    const wrapper = mountForm('Diary');
+    await wrapper.get('#add-book-year').setValue(String(utcYear + 1));
+    await wrapper.get('form').trigger('submit');
+
+    expect(wrapper.text()).toContain(`Year must be a whole number from 1000 to ${utcYear}`);
     expect(wrapper.emitted('submit')).toBeUndefined();
   });
 

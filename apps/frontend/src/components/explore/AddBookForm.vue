@@ -12,15 +12,14 @@ const author = ref('');
 const pageCount = ref('');
 const isbn13 = ref('');
 const description = ref('');
-// A number input: Vue gives a number once the text parses, the raw text otherwise.
-const publishedYear = ref<number | string>('');
+const publishedYear = ref('');
 const titleError = ref(false);
 const pagesError = ref(false);
 const yearError = ref(false);
 
-// #197: the year breaks ties in Trending; the API takes 1000 up to the current year.
+// #197: the year breaks ties in Trending; the API takes 1000 up to the current UTC year.
 const MIN_YEAR = 1000;
-const currentYear = new Date().getFullYear();
+const currentYear = new Date().getUTCFullYear();
 
 function submit() {
   const trimmedTitle = title.value.trim();
@@ -28,8 +27,9 @@ function submit() {
   const pages = pagesText ? Number(pagesText) : undefined;
   titleError.value = !trimmedTitle;
   pagesError.value = pages !== undefined && (!Number.isInteger(pages) || pages <= 0);
-  const yearText = String(publishedYear.value).trim();
-  const year = yearText ? Number(yearText) : undefined;
+  const yearText = publishedYear.value.trim();
+  // Digits only: Number() would accept "1e3" or " 0x7b2 ".
+  const year = yearText ? (/^\d+$/.test(yearText) ? Number(yearText) : NaN) : undefined;
   yearError.value =
     year !== undefined && (!Number.isInteger(year) || year < MIN_YEAR || year > currentYear);
   if (titleError.value || pagesError.value || yearError.value) return;
@@ -80,11 +80,8 @@ function submit() {
             id="add-book-year"
             v-model="publishedYear"
             class="field-input"
-            type="number"
+            type="text"
             inputmode="numeric"
-            step="1"
-            :min="MIN_YEAR"
-            :max="currentYear"
             :aria-invalid="yearError"
             aria-describedby="add-book-year-error"
           />
