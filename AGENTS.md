@@ -41,6 +41,18 @@ The first line of each test file names the requirements it checks, using the IDs
 
 `make traceability` builds the tests-per-requirement report from these tags. Infrastructure tests (health check, CORS, 404 page) have no tag.
 
+## Show visual changes in the pull request
+
+When a pull request changes what a screen looks like (`apps/frontend`), add before/after screenshots to its description with the [`before-and-after`](.claude/skills/before-and-after/SKILL.md) skill, after the PR is opened:
+
+- **Before** is production (`https://bookmarked-les.onrender.com`, the code on `main`). **After** is the branch running locally (`make dev`), or staging (`https://bookmarked-les-stg.onrender.com`) when the branch is deployed there.
+- Capture the same pages at the same viewport (desktop, and mobile when the layout changes) with `agent-browser`. Log in with the e2e test user from `apps/frontend/.env.e2e`, never a real reader's account.
+- Save the images in `captures/` at the repository root (git-ignored) and run the formatter from the root: `node .claude/skills/before-and-after/scripts/format.mjs ...`.
+- The skill only replaces the `<!-- before-and-after -->` block of the description; the rest of the PR text stays as written.
+- Never capture tokens, passwords, `.env` values or other readers' personal data.
+
+Needs [`agent-browser`](https://agentbrowser.dev) and GitHub CLI 2.99 or later (`gh pr edit --attach`).
+
 ## Keep the LLM log up to date
 
 Every major change in content and major code generation performed with AI must be logged in the current iteration's LLM log at `docs/sprints/iteration_N/LLM_LOG.md` (currently [iteration 2](docs/sprints/iteration_2/LLM_LOG.md)), determined by the context of the conversation.

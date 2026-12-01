@@ -875,3 +875,19 @@ I think this file is too technical and hard to read. the objective is to make th
 
 #### Explanation of Changes
 Rewrote `docs/oop_assets/change_anaysis_iteration_2.md` in plain language: added a glossary of app terms, replaced class, method and file names with descriptions, simplified the diagrams and tables, and kept the same scenario, analysis and decision. Also fixed the broken link to the iteration 1 analysis.
+
+### 2026-12-01: Before/after screenshots skill for pull requests
+
+- **Date:** 2026-12-01
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** tooling, docs
+
+#### Prompt
+```text
+ok, so, can we add this skill in the repo and add the line to the agents md? this will do what? add the changes to the pr description? after vs before?
+```
+
+#### Explanation of Changes
+Compared group 8's screenshot workflow (Playwright in CI, before/after/diff PR comment) with Vercel's `before-and-after` agent skill and chose the skill. Reviewed the skill's files, copied them unchanged into `.claude/skills/before-and-after/` with the license, added a "Show visual changes in the pull request" section to `AGENTS.md`, git-ignored `captures/`, and updated the README and the iteration 2 log.

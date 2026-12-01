@@ -437,3 +437,9 @@ Filled [CLAIM.md](CLAIM.md) following the iteration 1 template: permalinks on ta
 ### 2026-11-23: Plain-language change analysis for iteration 2
 
 Rewrote the [iteration 2 change analysis](../../oop_assets/change_anaysis_iteration_2.md) so a non-developer reader can follow it: a glossary of app terms (streak, Explore, Open Library, tags, reviews…), no class or method names, simpler diagrams. Same scenario and decision.
+
+### 2026-12-01: Before/after screenshots in pull requests
+
+- Added the [`before-and-after`](../../../.claude/skills/before-and-after/SKILL.md) skill and a "Show visual changes in the pull request" section in [`AGENTS.md`](../../../AGENTS.md): when a PR changes a screen, the agent screenshots production (before) and the branch (after) with `agent-browser` and puts a before/after table in the PR description. Screenshots go to `captures/`, which is git-ignored.
+- The skill is copied unchanged from [vercel-labs/before-and-after](https://github.com/vercel-labs/before-and-after) at `8306d34`, with its PolyForm Shield license. Its only script formats the Markdown and replaces its own marked block in the description; uploads use `gh pr edit --attach` (GitHub CLI 2.99+).
+- **Decision: an agent skill instead of a CI workflow.** *Rejected for now:* a GitHub Action that builds the base and the PR, screenshots every screen with Playwright and posts a diff comment (as group 8 does). Identical screenshots need a seeded local database in CI, and our e2e suite runs against the shared database, so it cannot run on pull requests. The skill needs no CI change but only runs when someone asks their agent, and it has no diff image.
