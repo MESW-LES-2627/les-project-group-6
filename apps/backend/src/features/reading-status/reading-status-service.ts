@@ -134,19 +134,25 @@ export class ReadingStatusService {
     return status;
   }
 
-  /** The page the reader is on in this book; 0 when the book is not in their library. */
-  async currentPageOf(userId: UserId, bookId: BookId): Promise<number> {
+  /**
+   * The page a new timed session on this book starts on: the reader's current page,
+   * 0 when the book is not in their library, and 0 for a finished book, which the
+   * reader is reading again.
+   */
+  async sessionStartPage(userId: UserId, bookId: BookId): Promise<number> {
     const status = await this.readingStatuses.findByUserAndBook(userId, bookId);
-    return status?.progress.page ?? 0;
+    if (!status || status.status === 'finished') return 0;
+    return status.progress.page;
   }
 
   /**
-   * Moves the reader's page after a timed session. A book that no longer tracks
-   * progress (finished, did not finish) or is not in the library is left alone.
+   * Moves the reader's page forward after a timed session, never back (they may have
+   * logged a later page on the book page meanwhile). A finished book, which does not
+   * track progress, and a book not in the library are left alone.
    */
   async recordPageReached(userId: UserId, bookId: BookId, progress: PageProgress): Promise<void> {
     const status = await this.readingStatuses.findByUserAndBook(userId, bookId);
-    if (!status?.tracksProgress) return;
+    if (!status?.tracksProgress || progress.page <= status.progress.page) return;
     status.updateProgress(progress);
     await this.readingStatuses.save(status);
   }

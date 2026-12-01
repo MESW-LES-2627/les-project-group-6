@@ -130,8 +130,7 @@ export class ReadingSession {
    * the session counts 0 pages.
    */
   finish(by: UserId, now: Date, endPage?: PageProgress): void {
-    if (!this.userId.equals(by)) throw new NotSessionOwnerError();
-    if (!this.isActive) throw new SessionAlreadyFinishedError();
+    this.requireCanFinish(by);
     if (endPage && this.startPage !== null && endPage.page < this.startPage) {
       throw new EndPageBeforeStartError(endPage.page, this.startPage);
     }
@@ -140,6 +139,12 @@ export class ReadingSession {
     this._durationSeconds = this.elapsedSecondsAt(now);
     this._countedMinutes = Math.floor(Math.min(this._durationSeconds, MAX_COUNTED_SECONDS) / 60);
     this._endedAt = now;
+  }
+
+  /** Throws unless `by` may stop this session: only its reader, and only while it runs. */
+  requireCanFinish(by: UserId): void {
+    if (!this.userId.equals(by)) throw new NotSessionOwnerError();
+    if (!this.isActive) throw new SessionAlreadyFinishedError();
   }
 
   /** Checks the reader may discard this session (e.g. started by mistake); nothing is counted. */

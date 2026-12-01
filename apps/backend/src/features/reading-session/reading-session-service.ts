@@ -79,7 +79,7 @@ export class ReadingSessionService {
         throw new AnotherSessionActiveError();
       }
 
-      const startPage = (await this.readingStatuses?.currentPageOf(userId, bookId)) ?? 0;
+      const startPage = (await this.readingStatuses?.sessionStartPage(userId, bookId)) ?? 0;
       const session = ReadingSession.start(userId, bookId, this.now(), startPage);
       await sessions.save(session);
       return session;
@@ -98,15 +98,25 @@ export class ReadingSessionService {
     const session = await this.sessions.findById(ReadingSessionId.of(command.id));
     if (!session) throw new NotFoundError('Reading session');
 
+    const reader = UserId.of(command.userId);
+    // 403/409 before 400: whether the reader may stop it is checked before the page.
+    session.requireCanFinish(reader);
     const endPage = await this.endPageOf(session, command.endPage);
-    session.finish(UserId.of(command.userId), this.now(), endPage);
+    session.finish(reader, this.now(), endPage);
     await this.sessions.save(session);
+
+    // The session is saved: what follows must not turn a committed finish into an
+    // error, or a retry would get 409. Each step is best-effort and logged.
     if (endPage) {
-      await this.readingStatuses?.recordPageReached(session.userId, session.bookId, endPage);
+      await this.bestEffort('library page', () =>
+        this.readingStatuses?.recordPageReached(session.userId, session.bookId, endPage),
+      );
     }
     // F-READ-04: only sessions of 5+ minutes count for the streak.
     if (sessionCountsForStreak(session.countedMinutes)) {
-      await this.streakService?.recordReadToday(session.userId, session.endedAt ?? undefined);
+      await this.bestEffort('streak', () =>
+        this.streakService?.recordReadToday(session.userId, session.endedAt ?? undefined),
+      );
     }
     // Published once, after the session is saved.
     const event: SessionCompleted = {
@@ -117,7 +127,9 @@ export class ReadingSessionService {
       endedAt: session.endedAt ?? this.now(),
       countedMinutes: session.countedMinutes,
     };
-    for (const listener of this.listeners) await listener.sessionCompleted(event);
+    for (const listener of this.listeners) {
+      await this.bestEffort('SessionCompleted listener', () => listener.sessionCompleted(event));
+    }
     return session;
   }
 
@@ -150,6 +162,14 @@ export class ReadingSessionService {
     if (raw === undefined || raw === null) return undefined;
     const book = await this.books.findById(session.bookId);
     if (!book) throw new NotFoundError('Book');
-    return book.progressAt(raw);
+    return book.progressAt(raw, 'endPage');
+  }
+
+  private async bestEffort(step: string, work: () => Promise<unknown> | undefined): Promise<void> {
+    try {
+      await work();
+    } catch (error) {
+      console.error(`Reading session finished, but the ${step} step failed:`, error);
+    }
   }
 }
