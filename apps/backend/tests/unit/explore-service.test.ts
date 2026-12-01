@@ -28,6 +28,7 @@ function setup(minutes: BookMinutes[], readers: BookReaders[]) {
   };
   const progress: ReadingProgressQuery = {
     progressOf: async () => [],
+    booksFinished: async () => [],
     mostAdded: async (window) => {
       windows.push(window);
       return readers;
