@@ -434,6 +434,20 @@ describe('ExploreView', () => {
       expect(api.searchBooks).toHaveBeenCalledTimes(1);
     });
 
+    it('retries the same query on Enter and keeps the open tab', async () => {
+      api.searchUsers.mockRejectedValueOnce(new Error('down')).mockResolvedValueOnce([pedro]);
+      const { wrapper, router } = await mountView('/explore?q=pedro&tab=readers');
+      expect(panel(wrapper, 'readers').text()).toContain('Reader search is unavailable right now.');
+
+      await wrapper.get('form').trigger('submit');
+      await flushPromises();
+
+      expect(router.currentRoute.value.query).toEqual({ q: 'pedro', tab: 'readers' });
+      expect(api.searchBooks).toHaveBeenCalledTimes(2);
+      expect(api.searchUsers).toHaveBeenCalledTimes(2);
+      expect(panel(wrapper, 'readers').text()).toContain('Pedro Silva');
+    });
+
     it('clears the search from the Readers tab', async () => {
       const { wrapper, router } = await mountView('/explore?q=pedro&tab=readers');
 

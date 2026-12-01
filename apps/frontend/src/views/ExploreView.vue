@@ -205,9 +205,12 @@ const resultCounts = computed<Record<ResultTabId, string | null>>(() => ({
   readers: countOf(readersLoading.value, readerError.value, readerResults.value.length),
 }));
 
+/** Enter searches at once. The same query again is a retry: it keeps the open tab. */
 function search(text: string) {
   clearTimeout(typingTimer);
-  void router.push(routeWith(toQuery(text)));
+  const q = toQuery(text);
+  if (q && q === query.value) runSearch(q);
+  else void router.push(routeWith(q));
 }
 
 /** Switching tab only changes `?tab=`; the results are already loaded. */
