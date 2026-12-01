@@ -93,8 +93,8 @@ Tags are private to the reader. They are created on first use, stored in lower c
 
 | Method | Path | Description |
 |---|---|---|
-| POST | `/reading-sessions` | Starts a server-timed reading session for a book (`bookId`). |
-| PATCH | `/reading-sessions/:id/finish` | Finishes the session and stores its duration from the server clock. |
+| POST | `/reading-sessions` | Starts a server-timed reading session for a book (`bookId`). The session stores `startPage`, the reader's current page in the library (0 when the book is new). |
+| PATCH | `/reading-sessions/:id/finish` | Finishes the session and stores its duration from the server clock. Optional body `{ endPage }`, the page the reader stopped on: `pagesRead = endPage − startPage` and the library page moves to it. Missing or equal to the start page saves 0 pages; below the start page, above the book's page count or not an integer returns `400`. |
 | DELETE | `/reading-sessions/:id` | Cancels a running session without counting it. |
 | GET | `/me/reading-sessions/active` | Returns the reader's running session with elapsed seconds, or `204` if none (resume on reload). |
 | GET | `/me/reading-stats` | Returns the reader's totals: `totalMinutes` read and `sessionsCount`. |
