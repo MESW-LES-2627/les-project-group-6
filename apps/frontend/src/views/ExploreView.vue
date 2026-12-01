@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import AddBookForm from '@/components/explore/AddBookForm.vue';
 import BookSearchResults from '@/components/explore/BookSearchResults.vue';
@@ -213,9 +213,10 @@ function search(text: string) {
   else void router.push(routeWith(q));
 }
 
-/** Switching tab only changes `?tab=`; the results are already loaded. */
+/** Switching tab only changes `?tab=`; the results are already loaded. Selecting the open
+ *  tab again is a no-op for the router, so there is no check against the (possibly stale) URL. */
 function selectResultTab(id: ResultTabId) {
-  if (id !== resultTab.value) void router.replace(routeWith(query.value, id));
+  void router.replace(routeWith(query.value, id));
 }
 
 const TAB_KEYS: Record<string, (index: number, count: number) => number> = {
@@ -225,16 +226,18 @@ const TAB_KEYS: Record<string, (index: number, count: number) => number> = {
   End: (_, count) => count - 1,
 };
 
-/** Arrow keys, Home and End select and focus another tab (WAI-ARIA tabs pattern). */
-function onResultTabKeydown(event: KeyboardEvent) {
+const resultTabButtons = useTemplateRef<HTMLButtonElement[]>('resultTabButtons');
+
+/** Arrow keys, Home and End select and focus another tab (WAI-ARIA tabs pattern). It moves
+ *  from the pressed tab, not from `?tab=`, which only updates once the router has navigated. */
+function onResultTabKeydown(event: KeyboardEvent, pressed: ResultTabId) {
   const move = TAB_KEYS[event.key];
   if (!move) return;
   event.preventDefault();
-  const current = RESULT_TABS.findIndex((t) => t.id === resultTab.value);
-  const next = move(current, RESULT_TABS.length);
-  selectResultTab(RESULT_TABS[next]!.id);
-  const buttons = (event.currentTarget as HTMLElement).parentElement?.children;
-  (buttons?.[next] as HTMLElement | undefined)?.focus();
+  const current = RESULT_TABS.findIndex((t) => t.id === pressed);
+  const next = RESULT_TABS[move(current, RESULT_TABS.length)]!.id;
+  selectResultTab(next);
+  resultTabButtons.value?.find((button) => button.id === `result-tab-${next}`)?.focus();
 }
 
 // F-BOOK-02: a book no source knows is created by the reader and shelved as "Not started".
@@ -284,6 +287,7 @@ onBeforeUnmount(() => {
           <button
             v-for="t in RESULT_TABS"
             :id="`result-tab-${t.id}`"
+            ref="resultTabButtons"
             :key="t.id"
             type="button"
             role="tab"
@@ -292,7 +296,7 @@ onBeforeUnmount(() => {
             :aria-controls="`result-panel-${t.id}`"
             :tabindex="resultTab === t.id ? 0 : -1"
             @click="selectResultTab(t.id)"
-            @keydown="onResultTabKeydown"
+            @keydown="onResultTabKeydown($event, t.id)"
           >
             {{ t.label }}
             <span v-if="resultCounts[t.id] !== null" class="count">({{ resultCounts[t.id] }})</span>

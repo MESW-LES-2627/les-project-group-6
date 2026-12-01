@@ -27,7 +27,7 @@ const book = (id: string, title: string): ApiBook => ({
   coverUrl: null,
 });
 
-async function mountView(path = '/explore') {
+async function mountView(path = '/explore', options: { attachTo?: HTMLElement } = {}) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -37,7 +37,10 @@ async function mountView(path = '/explore') {
     ],
   });
   await router.push(path);
-  const wrapper = mount({ template: '<RouterView />' }, { global: { plugins: [router] } });
+  const wrapper = mount(
+    { template: '<RouterView />' },
+    { global: { plugins: [router] }, attachTo: options.attachTo },
+  );
   await flushPromises();
   return { wrapper, router };
 }
@@ -414,24 +417,52 @@ describe('ExploreView', () => {
       expect((wrapper.get('input[type="search"]').element as HTMLInputElement).value).toBe('pedro');
     });
 
-    it('moves between tabs with the arrow, Home and End keys', async () => {
-      const { wrapper, router } = await mountView('/explore?q=dune');
+    it('moves between tabs with the arrow, Home and End keys, moving focus', async () => {
+      const { wrapper, router } = await mountView('/explore?q=dune', {
+        attachTo: document.body,
+      });
       const press = async (label: 'Books' | 'Readers', key: string) => {
         await resultTab(wrapper, label).trigger('keydown', { key });
         await flushPromises();
       };
+      const focused = () => document.activeElement?.id;
 
       await press('Books', 'ArrowRight');
       expect(router.currentRoute.value.query.tab).toBe('readers');
+      expect(focused()).toBe('result-tab-readers');
       await press('Readers', 'ArrowRight');
       expect(router.currentRoute.value.query.tab).toBeUndefined();
+      expect(focused()).toBe('result-tab-books');
       await press('Books', 'ArrowLeft');
       expect(router.currentRoute.value.query.tab).toBe('readers');
+      expect(focused()).toBe('result-tab-readers');
       await press('Readers', 'Home');
       expect(router.currentRoute.value.query.tab).toBeUndefined();
+      expect(focused()).toBe('result-tab-books');
       await press('Books', 'End');
       expect(router.currentRoute.value.query.tab).toBe('readers');
+      expect(focused()).toBe('result-tab-readers');
       expect(api.searchBooks).toHaveBeenCalledTimes(1);
+      wrapper.unmount();
+    });
+
+    it('moves from the pressed tab even before the URL has caught up', async () => {
+      const { wrapper, router } = await mountView('/explore?q=dune', {
+        attachTo: document.body,
+      });
+      const keydown = (label: 'Books' | 'Readers') =>
+        resultTab(wrapper, label).element.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
+        );
+
+      // Two quick presses: the second lands on Readers before `?tab=readers` is applied.
+      keydown('Books');
+      keydown('Readers');
+      await flushPromises();
+
+      expect(router.currentRoute.value.query.tab).toBeUndefined();
+      expect(document.activeElement?.id).toBe('result-tab-books');
+      wrapper.unmount();
     });
 
     it('retries the same query on Enter and keeps the open tab', async () => {
