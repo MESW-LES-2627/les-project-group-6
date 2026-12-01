@@ -478,6 +478,7 @@ export const readingSessions = pgTable(
     durationSeconds: integer('duration_seconds').default(0).notNull(),
     countedMinutes: integer('counted_minutes').default(0).notNull(),
     pagesRead: integer('pages_read').default(0).notNull(),
+    startPage: integer('start_page'),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' })
       .default(sql`CURRENT_TIMESTAMP`)
       .notNull(),

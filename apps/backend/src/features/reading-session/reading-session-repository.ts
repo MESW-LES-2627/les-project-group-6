@@ -43,7 +43,7 @@ function toDomain(row: ReadingSessionRow): ReadingSession {
     endedAt: row.endedAt ? new Date(row.endedAt) : null,
     durationSeconds: row.durationSeconds,
     countedMinutes: row.countedMinutes,
-    startPage: null,
+    startPage: row.startPage,
     pagesRead: row.pagesRead,
   });
 }
@@ -58,6 +58,7 @@ function toRow(session: ReadingSession): typeof readingSessions.$inferInsert {
     durationSeconds: session.durationSeconds,
     countedMinutes: session.countedMinutes,
     pagesRead: session.pagesRead,
+    startPage: session.startPage,
   };
 }
 
