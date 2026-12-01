@@ -54,8 +54,10 @@ const query = computed(() => search.value.trim());
 /** The server's matches, best first; null shows the whole library. */
 const searchResults = ref<LibraryBook[] | null>(null);
 const searchError = ref<string | null>(null);
-/** The sort to go back to when the search is cleared. */
-let sortBeforeSearch: LibrarySort = 'recent';
+/** The sort to go back to when the search is cleared or fails. */
+const sortBeforeSearch = ref<LibrarySort>('recent');
+/** Best match was dropped because a search failed; a search that works selects it again. */
+let bestMatchDroppedByError = false;
 let latestSearch = 0;
 let inFlight: AbortController | undefined;
 let typingTimer: ReturnType<typeof setTimeout> | undefined;
@@ -69,10 +71,17 @@ async function runSearch(text: string) {
     if (id !== latestSearch) return;
     searchResults.value = items.map(mapApiLibraryItemToBook);
     searchError.value = null;
+    if (bestMatchDroppedByError && sort.value === sortBeforeSearch.value) sort.value = 'relevance';
+    bestMatchDroppedByError = false;
   } catch {
     if (id !== latestSearch) return;
     searchResults.value = null;
     searchError.value = 'We could not search your library. Showing all your books.';
+    // The whole library has no best-match order, so show it in the earlier sort.
+    if (sort.value === 'relevance') {
+      sort.value = sortBeforeSearch.value;
+      bestMatchDroppedByError = true;
+    }
   }
 }
 
@@ -82,18 +91,19 @@ function cancelSearch() {
   latestSearch++;
   searchResults.value = null;
   searchError.value = null;
+  bestMatchDroppedByError = false;
 }
 
 watch(query, (text, previous) => {
   clearTimeout(typingTimer);
   if (!text) {
     cancelSearch();
-    if (sort.value === 'relevance') sort.value = sortBeforeSearch;
+    if (sort.value === 'relevance') sort.value = sortBeforeSearch.value;
     return;
   }
   // Best match while searching, so a weak match never shows above the exact book.
   if (!previous) {
-    sortBeforeSearch = sort.value;
+    sortBeforeSearch.value = sort.value;
     sort.value = 'relevance';
   }
   typingTimer = setTimeout(() => void runSearch(text), SEARCH_DELAY_MS);
@@ -272,7 +282,10 @@ const books = computed(() => {
     return true;
   });
 
-  return sortBooks(filtered, sort.value);
+  // Only search results have a best-match order; until they arrive, keep the earlier sort.
+  const order =
+    sort.value === 'relevance' && !searchResults.value ? sortBeforeSearch.value : sort.value;
+  return sortBooks(filtered, order);
 });
 
 const totalCount = computed(() => rawBooks.value.length);

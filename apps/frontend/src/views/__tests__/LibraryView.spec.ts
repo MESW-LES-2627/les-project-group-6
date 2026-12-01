@@ -240,8 +240,27 @@ describe('LibraryView', () => {
       expect(titles(wrapper)).toEqual(['Emma']);
     });
 
-    it('keeps the whole library and says so when the search fails', async () => {
+    const alphabetical = (list: string[]) => [...list].sort((a, b) => a.localeCompare(b));
+
+    it('keeps the earlier sort until the first results arrive', async () => {
+      searchReturns(byId('midnight', 'emma'));
       const wrapper = await mountView();
+      await wrapper.get('select.field-input').setValue('title');
+
+      await input(wrapper).setValue('emma');
+      await flushPromises();
+
+      expect(sortSelect(wrapper).value).toBe('relevance');
+      expect(titles(wrapper)).toHaveLength(6);
+      expect(titles(wrapper)).toEqual(alphabetical(titles(wrapper)));
+
+      await wait(300);
+      expect(titles(wrapper)).toEqual(['The Midnight Library', 'Emma']);
+    });
+
+    it('keeps the whole library in the earlier sort and says so when the search fails', async () => {
+      const wrapper = await mountView();
+      await wrapper.get('select.field-input').setValue('title');
       api.getUserLibrary.mockRejectedValueOnce(new Error('offline'));
 
       await input(wrapper).setValue('emma');
@@ -250,7 +269,27 @@ describe('LibraryView', () => {
       expect(wrapper.get('.search-error').text()).toBe(
         'We could not search your library. Showing all your books.',
       );
-      expect(wrapper.findAll('article')).toHaveLength(6);
+      expect(sortSelect(wrapper).value).toBe('title');
+      expect(titles(wrapper)).toHaveLength(6);
+      expect(titles(wrapper)).toEqual(alphabetical(titles(wrapper)));
+    });
+
+    it('selects Best match again when a search works after a failure', async () => {
+      const wrapper = await mountView();
+      api.getUserLibrary
+        .mockRejectedValueOnce(new Error('offline'))
+        .mockResolvedValueOnce(byId('midnight', 'emma'));
+
+      await input(wrapper).setValue('emma');
+      await wait(300);
+      expect(sortSelect(wrapper).value).toBe('recent');
+
+      await input(wrapper).setValue('emm');
+      await wait(300);
+
+      expect(wrapper.find('.search-error').exists()).toBe(false);
+      expect(sortSelect(wrapper).value).toBe('relevance');
+      expect(titles(wrapper)).toEqual(['The Midnight Library', 'Emma']);
     });
   });
 
