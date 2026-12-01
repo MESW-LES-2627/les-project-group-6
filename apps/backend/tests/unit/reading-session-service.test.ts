@@ -1,10 +1,10 @@
-// @req F-READ-01 F-READ-04
+// @req F-READ-01 F-READ-04 F-GRP-04
 import { test, describe, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { Book, type BookId } from '../../src/features/book/book.js';
 import { ReadingStatus } from '../../src/features/reading-status/reading-status.js';
-import type { ReadingStatusService } from '../../src/features/reading-status/reading-status-service.js';
-import type { UserId } from '../../src/features/user/user.js';
+import { ReadingStatusService } from '../../src/features/reading-status/reading-status-service.js';
+import { UserId } from '../../src/features/user/user.js';
 import type { StreakService } from '../../src/features/user/streak-service.js';
 import {
   AnotherSessionActiveError,
@@ -15,10 +15,11 @@ import {
   NotSessionOwnerError,
   SessionAlreadyFinishedError,
 } from '../../src/features/reading-session/reading-session.js';
-import { NotFoundError } from '../../src/utils/errors.js';
+import { InvalidValueError, NotFoundError } from '../../src/utils/errors.js';
 import {
   InMemoryBookRepository,
   InMemoryReadingSessionRepository,
+  InMemoryReadingStatusRepository,
 } from '../helpers/in-memory-repositories.js';
 
 const USER_ID = 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11';
@@ -86,6 +87,7 @@ describe('ReadingSessionService', () => {
       books,
       () => now,
       {
+        currentPageOf: async () => 0,
         ensureInProgress: async (userId: UserId, bookId: BookId) => {
           ensuredUserId = userId.value;
           ensuredBookId = bookId.value;
@@ -273,6 +275,103 @@ describe('ReadingSessionService', () => {
       await observed.cancel({ id: session.id.value, userId: USER_ID });
 
       assert.deepStrictEqual(events, []);
+    });
+  });
+
+  describe('pages read (F-GRP-04)', () => {
+    let statuses: InMemoryReadingStatusRepository;
+    let library: ReadingStatusService;
+    let withLibrary: ReadingSessionService;
+
+    beforeEach(() => {
+      statuses = new InMemoryReadingStatusRepository();
+      library = new ReadingStatusService(statuses, books);
+      withLibrary = new ReadingSessionService(
+        new InMemoryReadingSessionRepository(),
+        books,
+        () => now,
+        library,
+      );
+    });
+
+    const onPage = (page: number) =>
+      library.set({
+        userId: USER_ID,
+        bookId: book.id.value,
+        status: 'in-progress',
+        currentPage: page,
+      });
+    const libraryPage = async () =>
+      (await statuses.findByUserAndBook(UserId.of(USER_ID), book.id))?.progress.page;
+
+    test('the session starts on the page the reader is on in the library', async () => {
+      await onPage(40);
+      const session = await withLibrary.start({ userId: USER_ID, bookId: book.id.value });
+      assert.strictEqual(session.startPage, 40);
+    });
+
+    test('a book new to the library starts on page 0', async () => {
+      const session = await withLibrary.start({ userId: USER_ID, bookId: book.id.value });
+      assert.strictEqual(session.startPage, 0);
+    });
+
+    test('finishing with an end page saves the pages and moves the library page', async () => {
+      await onPage(40);
+      const session = await withLibrary.start({ userId: USER_ID, bookId: book.id.value });
+      advance(20 * 60);
+      const finished = await withLibrary.finish({
+        id: session.id.value,
+        userId: USER_ID,
+        endPage: 70,
+      });
+
+      assert.strictEqual(finished.pagesRead, 30);
+      assert.strictEqual(await libraryPage(), 70);
+    });
+
+    test('finishing without an end page counts 0 pages and leaves the library alone', async () => {
+      await onPage(40);
+      const session = await withLibrary.start({ userId: USER_ID, bookId: book.id.value });
+      const finished = await withLibrary.finish({
+        id: session.id.value,
+        userId: USER_ID,
+        endPage: null,
+      });
+
+      assert.strictEqual(finished.pagesRead, 0);
+      assert.strictEqual(await libraryPage(), 40);
+    });
+
+    test('an end page below the start, above the book or not a whole number is rejected', async () => {
+      await onPage(40);
+      const session = await withLibrary.start({ userId: USER_ID, bookId: book.id.value });
+
+      for (const endPage of [39, 689, 12.5, 'x', -1]) {
+        await assert.rejects(
+          withLibrary.finish({ id: session.id.value, userId: USER_ID, endPage }),
+          InvalidValueError,
+          `end page ${String(endPage)}`,
+        );
+      }
+      assert.ok(await withLibrary.active(USER_ID), 'the session keeps running');
+      assert.strictEqual(await libraryPage(), 40);
+    });
+
+    test('a finished book keeps its page; the session still counts its pages', async () => {
+      await onPage(40);
+      const session = await withLibrary.start({ userId: USER_ID, bookId: book.id.value });
+      await library.set({ userId: USER_ID, bookId: book.id.value, status: 'finished' });
+      const finished = await withLibrary.finish({
+        id: session.id.value,
+        userId: USER_ID,
+        endPage: 100,
+      });
+
+      assert.strictEqual(finished.pagesRead, 60);
+      assert.strictEqual(
+        (await statuses.findByUserAndBook(UserId.of(USER_ID), book.id))?.status,
+        'finished',
+      );
     });
   });
 });

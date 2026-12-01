@@ -4,7 +4,7 @@ import type { IBookRepository } from '../book/book-repository.js';
 import { UserId } from '../user/user.js';
 import type { StreakService } from '../user/streak-service.js';
 import { progressCountsForStreak, type ReadingSnapshot } from '../user/streak-rules.js';
-import { ReadingState } from './reading-state.js';
+import { ReadingState, type PageProgress } from './reading-state.js';
 import { ReadingStatus, ReadingStatusId } from './reading-status.js';
 import type { IReadingStatusRepository } from './reading-status-repository.js';
 
@@ -132,6 +132,23 @@ export class ReadingStatusService {
     }
 
     return status;
+  }
+
+  /** The page the reader is on in this book; 0 when the book is not in their library. */
+  async currentPageOf(userId: UserId, bookId: BookId): Promise<number> {
+    const status = await this.readingStatuses.findByUserAndBook(userId, bookId);
+    return status?.progress.page ?? 0;
+  }
+
+  /**
+   * Moves the reader's page after a timed session. A book that no longer tracks
+   * progress (finished, did not finish) or is not in the library is left alone.
+   */
+  async recordPageReached(userId: UserId, bookId: BookId, progress: PageProgress): Promise<void> {
+    const status = await this.readingStatuses.findByUserAndBook(userId, bookId);
+    if (!status?.tracksProgress) return;
+    status.updateProgress(progress);
+    await this.readingStatuses.save(status);
   }
 
   /** Reading away from the app still counts: see `progressCountsForStreak` (F-READ-04). */
