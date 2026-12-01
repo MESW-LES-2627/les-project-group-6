@@ -20,10 +20,12 @@ A running record of project work and decisions for iteration 3, with the newest 
 | Area | State |
 |---|---|
 | Reading sessions (#188, F-READ-01) | Home/book actions continue the existing session; the timer reads it without a start request. 605 unit/component tests and 10 mocked desktop/mobile scenarios pass on `feat/188-continue-session` |
+| Group counting (#191, F-GRP-04) | Challenges and book clubs count only reading after joining; challenges score minutes, pages and books; streak metric removed. Backend 488 and frontend 626 tests pass on `docs/191-count-reading-after-joining` |
 
 ## Next steps
 
 - Run the live reading session browser test when the shared test fixtures are available.
+- #191: apply migration `0016_reading_session_start_page` to the shared database after merge (renumber it if another branch takes 0016 first), and run the e2e suite, which was not run locally.
 
 ## Log
 
@@ -41,3 +43,11 @@ A running record of project work and decisions for iteration 3, with the newest 
 ### 2026-12-01: Design for #191, count only reading done after joining
 
 - Groups will count only reading done after the member joined and inside the period, in the shared read contracts so challenges and book clubs both follow it. Pages and books metrics get scores, pages are recorded when a session stops (end page above the start page, confirmation when unchanged), books use `finished_on`, and the `streak` metric is removed (existing ones become minutes). *Rejected:* challenge-only rule, splitting sessions at the join time, a server `finished_at`, and a challenge streak without a per-day history. See the [design spec](../../superpowers/specs/2026-12-01-count-reading-after-joining-design.md). Implementation follows on branch `docs/191-count-reading-after-joining`.
+
+### 2026-12-01: Count only reading done after joining a group (#191, F-GRP-04)
+
+- Implemented the [design spec](../../superpowers/specs/2026-12-01-count-reading-after-joining-design.md) following the [plan](../../superpowers/plans/2026-12-01-count-reading-after-joining.md) on `docs/191-count-reading-after-joining`. A member counts from `max(joinedAt, period start)`, built once by [`memberWindows`](../../../apps/backend/src/features/group/member-window.ts); the shared read contracts take one window per reader (`countedMinutes`, new `pagesRead` in [`ReadingActivityQuery`](../../../apps/backend/src/features/reading-session/reading-activity-query.ts), new `booksFinished` in [`ReadingProgressQuery`](../../../apps/backend/src/features/reading-status/reading-progress-query.ts)), so challenges and book club rounds both follow it (`abf75ef`, `186185b`, `9ca7345`).
+- Challenges now score all three metrics through a `PerBookScore` Template Method base with `CountedMinutesScore`, `PagesReadScore` and `BooksFinishedScore` in [`standings-query.ts`](../../../apps/backend/src/features/challenge-group/standings-query.ts) (`bcd01a6`). The `streak` metric is gone from `WIN_METRICS` and the create form (`f149100`, `48dc033`).
+- Pages: a session stores `start_page` from the library at start; `PATCH /reading-sessions/:id/finish` takes an optional `endPage`, and [`ReadingSession.finish`](../../../apps/backend/src/features/reading-session/reading-session.ts) saves `pagesRead = endPage − startPage` and rejects a lower page (`da5efed`, `6e941db`). Migration [`0016_reading_session_start_page.sql`](../../../apps/backend/src/database/migrations/0016_reading_session_start_page.sql) adds the column and turns existing streak challenges into minutes (`eb548f6`). The session screen sends the end page, asks before stopping on the start page and shows an error under the page field for a lower page; the leaderboard shows pages and books with their unit (`e1ec319`, `6b244b4`). [Requirements](../../requirements/requirements.md) F-GRP-04/05 and the [API routes](../../architecture/api_routes.md) are updated (`3bb5456`).
+- **Small deviations from the spec.** The page count bound and the integer check stay in `Book.progressAt`/`PageProgress`, so `ReadingSession.finish` takes an already parsed page and only checks it against the start page. The windows are built as an `OR` of per-member conditions instead of a `VALUES` join (same result, simpler with Drizzle). The leaderboard mapping hard-coded "min", so it now shows "pages"/"books". The strategy tests are integration tests because the strategies read book titles from Postgres. The API also returns `startPage` and `pagesRead`, and the session screen compares against the server's `startPage`.
+- **Tests.** Backend 488 (was 457) pass on a local Postgres, plus lint, typecheck and build. Frontend 626 pass, plus lint, typecheck, Prettier and build. The Playwright e2e suite was not run (it writes to the shared database).

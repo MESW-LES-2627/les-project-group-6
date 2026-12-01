@@ -149,3 +149,20 @@ ok, so, i need you know to go to the https://github.com/orgs/MESW-LES-2627/proje
 
 #### Explanation of Changes
 Read the story on the project board and the code it touches, asked the author one question at a time about the open choices, and wrote [`2026-12-01-count-reading-after-joining-design.md`](../../superpowers/specs/2026-12-01-count-reading-after-joining-design.md) with the agreed decisions, the rejected options, the backend and frontend changes and the tests.
+
+### 2026-12-01: Implement #191, count only reading done after joining
+
+- **Date:** 2026-12-01
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** backend, database, frontend, testing, docs
+
+#### Prompt
+```text
+You are implementing one user story end to end in a university project repo. Story: GitHub issue #191 "Count only reading done after joining a group". The agreed design spec is docs/superpowers/specs/2026-12-01-count-reading-after-joining-design.md; it is the source of truth. Write an implementation plan, then execute it task by task with TDD and small conventional commits, verify backend and frontend test/lint/typecheck/format/build against a local database only, update the requirements and API routes docs and the iteration 3 logs, then push the branch.
+```
+
+#### Explanation of Changes
+Wrote the [implementation plan](../../superpowers/plans/2026-12-01-count-reading-after-joining.md) and implemented it with tests first: a `memberWindows` helper, per-reader windows in the reading activity and progress contracts, pages and books scoring strategies, book club rounds following the join rule, `start_page` on reading sessions with the end page rule in the entity, migration `0016` (column plus streak challenges to minutes), the `endPage` on the finish route, and the session screen, create form and leaderboard changes. Updated the requirements, API routes and table UML docs and the iteration 3 log. Small deviations from the spec are listed in the [iteration log](log.md).
+
