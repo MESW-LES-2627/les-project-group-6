@@ -2,7 +2,8 @@ import { Router } from 'express';
 import { toBookDto } from '../book/book-dto.js';
 import type { ExploreService } from './explore-service.js';
 
-// F-EXP-04: the two weekly lists of the Explore page. No activity is an empty list, not an error.
+// F-EXP-04: the Explore lists (most read this week, trending this month). No activity is an
+// empty list, not an error.
 export function exploreRoutes(explore: ExploreService): Router {
   const router = Router();
 
