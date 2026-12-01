@@ -198,14 +198,17 @@ describe('DrizzleReadingActivityQuery Integration', () => {
     await session(ANA, dune, '2026-11-02T10:00:00Z', 30);
     await session(ANA, emma, '2026-11-03T10:00:00Z', 45);
     await session(ANA, emma, '2026-11-09T10:00:00Z', 99);
-    const challenge = ChallengeGroup.create({
-      adminId: UserId.of(ANA),
-      name: GroupName.of('November'),
-      period: ChallengePeriod.of('2026-11-01', '2026-11-07'),
-      winMetric: WinMetric.of('minutes'),
-    });
+    const challenge = ChallengeGroup.create(
+      {
+        adminId: UserId.of(ANA),
+        name: GroupName.of('November'),
+        period: ChallengePeriod.of('2026-11-01', '2026-11-07'),
+        winMetric: WinMetric.of('minutes'),
+      },
+      new Date('2026-10-20T00:00:00Z'), // Ana joined before the challenge
+    );
 
-    const byUser = await new CountedMinutesScore(db).byBook(challenge, [ANA, BEN]);
+    const byUser = await new CountedMinutesScore(db).byBook(challenge);
 
     assert.deepEqual(byUser.get(ANA), [
       { bookId: emma.id.value, title: 'Emma', minutes: 45 },
