@@ -48,6 +48,7 @@ Out of scope:
 ### Ranking
 
 - `ReadingProgressQuery.mostAdded({ from, to, limit })`: unchanged signature; the SQL orders by `readers DESC` and uses `FETCH FIRST :limit ROWS WITH TIES` instead of `LIMIT`, so ties at the last place are all returned.
+- A hard ceiling caps that query at `limit × MOST_ADDED_CEILING_FACTOR` (20, so 200 rows): in a small deployment 10th place is often "1 reader", and without it every book added in 30 days would be loaded. Ties beyond the ceiling are cut arbitrarily.
 - `ExploreService`:
   - window: `TRENDING_WINDOW_MS = 30 days`, from `now − 30d` (inclusive) to `now` (exclusive);
   - loads the books with `findByIds` and sorts by readers DESC, then `publishedYear` DESC with `null` last, then title (`localeCompare`);

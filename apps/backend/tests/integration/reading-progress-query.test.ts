@@ -4,7 +4,10 @@ import assert from 'node:assert/strict';
 import { createDb } from '../../src/database/pool.js';
 import { DrizzleBookRepository } from '../../src/features/book/book-repository.js';
 import { Book } from '../../src/features/book/book.js';
-import { DrizzleReadingProgressQuery } from '../../src/features/reading-status/reading-progress-query.js';
+import {
+  DrizzleReadingProgressQuery,
+  MOST_ADDED_CEILING_FACTOR,
+} from '../../src/features/reading-status/reading-progress-query.js';
 import { DrizzleUserRepository } from '../../src/features/user/user-repository.js';
 import { Email, User, UserId, Username } from '../../src/features/user/user.js';
 import { createTestPool, truncateTables } from '../helpers/test-db.js';
@@ -106,5 +109,20 @@ describe('DrizzleReadingProgressQuery.mostAdded Integration', () => {
       [dune.id.value, circe.id.value].sort(),
     );
     assert.deepEqual(await progress.mostAdded({ from: FROM, to: TO, limit: 0 }), []);
+  });
+
+  test('cuts ties at a ceiling of 20 times the limit', async () => {
+    assert.equal(MOST_ADDED_CEILING_FACTOR, 20);
+    const books = new DrizzleBookRepository(db);
+    for (let i = 0; i < 22; i++) {
+      const book = Book.create({ title: `Tied ${i}` });
+      await books.save(book);
+      await added(ANA, book, '2026-11-02T10:00:00Z');
+    }
+
+    const rows = await progress.mostAdded({ from: FROM, to: TO, limit: 1 });
+
+    assert.equal(rows.length, 20);
+    assert.ok(rows.every((r) => r.readers === 1));
   });
 });
