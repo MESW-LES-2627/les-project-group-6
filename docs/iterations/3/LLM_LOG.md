@@ -133,3 +133,19 @@ ok, so, can we add this skill in the repo and add the line to the agents md? thi
 
 #### Explanation of Changes
 Compared group 8's screenshot workflow (Playwright in CI, before/after/diff PR comment) with Vercel's `before-and-after` agent skill and chose the skill. Reviewed the skill's files, copied them unchanged into `.claude/skills/before-and-after/` with the license, added a "Show visual changes in the pull request" section to `AGENTS.md`, git-ignored `captures/`, and updated the README and the iteration 2 log.
+
+### 2026-12-01: Design spec for #201, library fuzzy search
+
+- **Date:** 2026-12-01
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** docs, architecture
+
+#### Prompt
+```text
+ok, so, i need you know to go to the https://github.com/orgs/MESW-LES-2627/projects/23/views/11 and read the user stories that are assigned to me, (not the pet one) and create a spec implementation guide to each one with me. Gather information with me. When its done we will implement with subagents
+```
+
+#### Explanation of Changes
+Read the story on the project board and the code it touches, asked the author one question at a time about the open choices, and wrote [`2026-12-01-library-fuzzy-search-design.md`](../../superpowers/specs/2026-12-01-library-fuzzy-search-design.md) with the agreed decisions, the rejected options, the backend and frontend changes and the tests.
