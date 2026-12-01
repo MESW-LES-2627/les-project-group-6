@@ -63,7 +63,7 @@ export function withWordSimilarityThreshold<T>(
 export interface BookMatch {
   /** A subquery of the ids of the matching books, for `<book id> in (...)`. */
   ids: SQL;
-  /** Best first: ISBN, a title starting with the text, the closest title or author, then title. */
+  /** Best first: ISBN, a title starting with the text, the closest title or author, title, id. */
   order: SQL[];
 }
 
@@ -107,7 +107,8 @@ export function bookMatch(text: string): BookMatch {
         where ${bookAuthors.bookId} = ${books.id}), 0)
     ) desc`);
   }
-  order.push(sql`${books.title} asc`);
+  // The id keeps the order stable for editions with the same title.
+  order.push(sql`${books.title} asc`, sql`${books.id} asc`);
 
   return { ids: sql.join(branches, sql` union `), order };
 }

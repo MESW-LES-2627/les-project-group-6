@@ -123,6 +123,18 @@ describe('DrizzleLibraryQuery search', () => {
     for (const q of ['%', '_', '％', '＿']) assert.deepEqual(await search(q), []);
   });
 
+  test('orders books with the same title by id', async () => {
+    const editions: Book[] = [];
+    for (let i = 0; i < 6; i++) editions.push(await addBook('Dune'));
+    for (const edition of editions) await shelve(READER, edition);
+    const ids = editions.map((b) => b.id.value).sort();
+
+    assert.deepEqual(
+      (await search('dune')).map((item) => item.book.id),
+      ids,
+    );
+  });
+
   test('matches only prefixes of titles and author words under 3 characters', async () => {
     await shelve(READER, await addBook('Dune'));
     await shelve(READER, await addBook('The Dunes of Mars'));

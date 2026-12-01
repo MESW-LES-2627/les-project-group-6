@@ -264,6 +264,21 @@ describe('DrizzleBookRepository Integration', () => {
       ]);
     });
 
+    test('orders books with the same title by id', async () => {
+      const editions = Array.from({ length: 6 }, () => Book.create({ title: 'Dune' }));
+      for (const edition of editions) await repo.save(edition);
+      const ids = editions.map((b) => b.id.value).sort();
+
+      assert.deepEqual(
+        (await repo.search('dune', 20)).map((b) => b.id.value),
+        ids,
+      );
+      assert.deepEqual(
+        (await repo.search('du', 20)).map((b) => b.id.value),
+        ids,
+      );
+    });
+
     test('ranks title prefixes above weaker fuzzy matches, then by title', async () => {
       for (const title of ['The Dunes of Mars', 'Dune Messiah', 'Dune']) {
         await repo.save(Book.create({ title }));
