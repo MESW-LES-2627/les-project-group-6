@@ -68,6 +68,13 @@ describe('DrizzleLibraryQuery search', () => {
     assert.deepEqual(titles(await search('hary poter')), [STONE]);
   });
 
+  test('finds a title whose typo scores under the pg_trgm default of 0.6', async () => {
+    await shelve(READER, await addBook(STONE, ['J.K. Rowling']));
+
+    // word_similarity('hary potr', ...) is 0.583: only the 0.5 threshold lets it match.
+    assert.deepEqual(titles(await search('hary potr')), [STONE]);
+  });
+
   test("finds the reader's books by an author despite a missing letter", async () => {
     await shelve(READER, await addBook(STONE, ['J.K. Rowling']));
     await shelve(READER, await addBook(CHAMBER, ['J.K. Rowling']));
@@ -100,6 +107,14 @@ describe('DrizzleLibraryQuery search', () => {
     }
 
     assert.deepEqual(titles(await search('dune')), ['Dune', 'Dune Messiah', 'The Dunes of Mars']);
+  });
+
+  test('ranks the closest author above the alphabetical order', async () => {
+    await shelve(READER, await addBook('An Atlas', ['Rowlins']));
+    await shelve(READER, await addBook('Zebra Tales', ['J.K. Rowling']));
+
+    // word_similarity('rowling', ...) is 1 for "j.k. rowling" and 0.75 for "rowlins".
+    assert.deepEqual(titles(await search('rowling')), ['Zebra Tales', 'An Atlas']);
   });
 
   test('matches only prefixes of titles and author words under 3 characters', async () => {

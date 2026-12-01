@@ -201,6 +201,15 @@ describe('DrizzleBookRepository Integration', () => {
       ]);
     });
 
+    test('finds a title whose typo scores under the pg_trgm default of 0.6', async () => {
+      await repo.save(Book.create({ title: "Harry Potter and the Philosopher's Stone" }));
+
+      // word_similarity('hary potr', ...) is 0.583: only the 0.5 threshold lets it match.
+      assert.deepEqual(titles(await repo.search('hary potr', 20)), [
+        "Harry Potter and the Philosopher's Stone",
+      ]);
+    });
+
     test('finds a half-typed title', async () => {
       await repo.save(Book.create({ title: 'The Hobbit: There and Back Again' }));
 
