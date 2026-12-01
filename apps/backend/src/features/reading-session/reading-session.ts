@@ -1,7 +1,8 @@
 import crypto from 'node:crypto';
-import { BusinessRuleViolationError } from '../../utils/errors.js';
+import { BusinessRuleViolationError, InvalidValueError } from '../../utils/errors.js';
 import { Uuid } from '../../utils/uuid.js';
 import type { BookId } from '../book/book.js';
+import type { PageProgress } from '../reading-status/reading-state.js';
 import type { UserId } from '../user/user.js';
 
 /** A session left running longer than this only counts up to the cap. */
@@ -16,6 +17,12 @@ export class SessionAlreadyFinishedError extends BusinessRuleViolationError {
 export class NotSessionOwnerError extends BusinessRuleViolationError {
   constructor() {
     super('Only the reader who started the session can finish or cancel it');
+  }
+}
+
+export class EndPageBeforeStartError extends InvalidValueError {
+  constructor(endPage: number, startPage: number) {
+    super(`The end page (${endPage}) cannot be lower than the start page (${startPage})`);
   }
 }
 
@@ -39,6 +46,9 @@ export interface ReadingSessionState {
   endedAt: Date | null;
   durationSeconds: number;
   countedMinutes: number;
+  /** The page the reader was on when the timer started; null for sessions saved before it was recorded. */
+  startPage: number | null;
+  pagesRead: number;
 }
 
 // Aggregate root: one timed stretch of reading. The server clock is the only
@@ -51,6 +61,8 @@ export class ReadingSession {
   private _endedAt: Date | null;
   private _durationSeconds: number;
   private _countedMinutes: number;
+  readonly startPage: number | null;
+  private _pagesRead: number;
 
   private constructor(state: ReadingSessionState) {
     this.id = state.id;
@@ -60,10 +72,12 @@ export class ReadingSession {
     this._endedAt = state.endedAt;
     this._durationSeconds = state.durationSeconds;
     this._countedMinutes = state.countedMinutes;
+    this.startPage = state.startPage;
+    this._pagesRead = state.pagesRead;
   }
 
-  /** The reader starts the timer on a book. */
-  static start(userId: UserId, bookId: BookId, now: Date): ReadingSession {
+  /** The reader starts the timer on a book, on the page they are on in their library. */
+  static start(userId: UserId, bookId: BookId, now: Date, startPage = 0): ReadingSession {
     return new ReadingSession({
       id: ReadingSessionId.generate(),
       userId,
@@ -72,6 +86,8 @@ export class ReadingSession {
       endedAt: null,
       durationSeconds: 0,
       countedMinutes: 0,
+      startPage,
+      pagesRead: 0,
     });
   }
 
@@ -92,6 +108,10 @@ export class ReadingSession {
     return this._countedMinutes;
   }
 
+  get pagesRead(): number {
+    return this._pagesRead;
+  }
+
   get isActive(): boolean {
     return this._endedAt === null;
   }
@@ -102,11 +122,21 @@ export class ReadingSession {
     return Math.max(0, Math.floor((end.getTime() - this.startedAt.getTime()) / 1000));
   }
 
-  /** Stops the timer; the duration comes from the server clock, never the client. */
-  finish(by: UserId, now: Date): void {
+  /**
+   * Stops the timer; the duration comes from the server clock, never the client.
+   * `endPage` is the page the reader stopped on (already checked against the book's
+   * page count): the session read `endPage - startPage` pages, and a page below the
+   * start page is rejected. Without it, or for an old session with no start page,
+   * the session counts 0 pages.
+   */
+  finish(by: UserId, now: Date, endPage?: PageProgress): void {
     if (!this.userId.equals(by)) throw new NotSessionOwnerError();
     if (!this.isActive) throw new SessionAlreadyFinishedError();
+    if (endPage && this.startPage !== null && endPage.page < this.startPage) {
+      throw new EndPageBeforeStartError(endPage.page, this.startPage);
+    }
 
+    this._pagesRead = endPage && this.startPage !== null ? endPage.page - this.startPage : 0;
     this._durationSeconds = this.elapsedSecondsAt(now);
     this._countedMinutes = Math.floor(Math.min(this._durationSeconds, MAX_COUNTED_SECONDS) / 60);
     this._endedAt = now;
