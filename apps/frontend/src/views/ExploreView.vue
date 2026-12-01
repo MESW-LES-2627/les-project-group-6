@@ -27,9 +27,10 @@ type TabId = 'trending' | 'most-read';
 const TABS: { id: TabId; label: string; rankLabel: string; emptyText: string }[] = [
   {
     id: 'trending',
-    label: 'Trending',
+    // #197: trending counts the books added in the last 30 days.
+    label: 'Trending this month',
     rankLabel: '#1 Trending',
-    emptyText: 'No books added this week yet.',
+    emptyText: 'No books added this month yet.',
   },
   {
     id: 'most-read',
@@ -42,7 +43,7 @@ const TABS: { id: TabId; label: string; rankLabel: string; emptyText: string }[]
 const route = useRoute();
 const router = useRouter();
 
-// F-EXP-04: the two weekly lists.
+// F-EXP-04: the two lists (trending this month, most read this week).
 const overview = ref<ApiExplore | null>(null);
 const loading = ref(true);
 const loadError = ref(false);
@@ -63,7 +64,7 @@ async function loadOverview() {
 
 onMounted(loadOverview);
 
-// With nothing trending this week, the Trending tab shows random books to start with.
+// With nothing trending this month, the Trending tab shows random books to start with.
 const showingSuggestions = computed(
   () =>
     activeTab.value === 'trending' &&
@@ -331,7 +332,7 @@ onBeforeUnmount(() => {
       </div>
       <p v-else-if="cards.length === 0" class="muted state">{{ tab.emptyText }}</p>
       <p v-else-if="showingSuggestions" class="muted state suggestions-note">
-        Nothing is trending this week yet, so here are a few books to start with.
+        Nothing is trending this month yet, so here are a few books to start with.
       </p>
       <ul v-if="!loading && !loadError && cards.length > 0" class="cards">
         <li v-for="(card, index) in cards" :key="card.book.id">

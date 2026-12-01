@@ -12,8 +12,15 @@ const author = ref('');
 const pageCount = ref('');
 const isbn13 = ref('');
 const description = ref('');
+// A number input: Vue gives a number once the text parses, the raw text otherwise.
+const publishedYear = ref<number | string>('');
 const titleError = ref(false);
 const pagesError = ref(false);
+const yearError = ref(false);
+
+// #197: the year breaks ties in Trending; the API takes 1000 up to the current year.
+const MIN_YEAR = 1000;
+const currentYear = new Date().getFullYear();
 
 function submit() {
   const trimmedTitle = title.value.trim();
@@ -21,11 +28,16 @@ function submit() {
   const pages = pagesText ? Number(pagesText) : undefined;
   titleError.value = !trimmedTitle;
   pagesError.value = pages !== undefined && (!Number.isInteger(pages) || pages <= 0);
-  if (titleError.value || pagesError.value) return;
+  const yearText = String(publishedYear.value).trim();
+  const year = yearText ? Number(yearText) : undefined;
+  yearError.value =
+    year !== undefined && (!Number.isInteger(year) || year < MIN_YEAR || year > currentYear);
+  if (titleError.value || pagesError.value || yearError.value) return;
 
   const book: NewBookPayload = { title: trimmedTitle };
   const authorName = author.value.trim();
   if (authorName) book.authors = [authorName];
+  if (year !== undefined) book.publishedYear = year;
   if (pages !== undefined) book.pageCount = pages;
   if (isbn13.value.trim()) book.isbn13 = isbn13.value.trim();
   if (description.value.trim()) book.description = description.value.trim();
@@ -57,9 +69,29 @@ function submit() {
         </p>
       </div>
 
-      <div class="field">
-        <label for="add-book-author">Author · optional</label>
-        <input id="add-book-author" v-model="author" class="field-input" type="text" />
+      <div class="row">
+        <div class="field">
+          <label for="add-book-author">Author · optional</label>
+          <input id="add-book-author" v-model="author" class="field-input" type="text" />
+        </div>
+        <div class="field">
+          <label for="add-book-year">Year published · optional</label>
+          <input
+            id="add-book-year"
+            v-model="publishedYear"
+            class="field-input"
+            type="number"
+            inputmode="numeric"
+            step="1"
+            :min="MIN_YEAR"
+            :max="currentYear"
+            :aria-invalid="yearError"
+            aria-describedby="add-book-year-error"
+          />
+          <p v-if="yearError" id="add-book-year-error" class="error" role="alert">
+            Year must be a whole number from {{ MIN_YEAR }} to {{ currentYear }}
+          </p>
+        </div>
       </div>
 
       <div class="row">
