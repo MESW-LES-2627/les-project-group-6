@@ -369,6 +369,12 @@ export class InMemoryGroupInviteRepository implements IGroupInviteRepository {
       .map((invite) => ({ invite, groupName: '', groupKind: 'book-club', inviterName: '' }));
   }
 
+  async pendingForGroup(groupId: GroupId): Promise<GroupInvite[]> {
+    return [...this.invites.values()].filter(
+      (i) => i.groupId.equals(groupId) && i.status === 'pending',
+    );
+  }
+
   async save(invite: GroupInvite): Promise<void> {
     this.invites.set(invite.id.value, invite);
   }
@@ -426,6 +432,7 @@ export class InMemoryChatMessageRepository implements IChatMessageRepository {
       kind: message.kind,
       body: message.body,
       createdAt: message.createdAt,
+      editedAt: message.editedAt,
       deletedAt: message.deletedAt,
     });
     this.messages.push(stored);
@@ -444,6 +451,11 @@ export class InMemoryChatMessageRepository implements IChatMessageRepository {
     const older =
       cursor.before !== undefined ? inGroup.filter((m) => m.seq! < cursor.before!) : inGroup;
     return older.slice(-limit);
+  }
+
+  async markEdited(message: ChatMessage): Promise<void> {
+    const i = this.messages.findIndex((m) => m.id.equals(message.id));
+    this.messages[i] = message;
   }
 
   async markDeleted(message: ChatMessage): Promise<void> {

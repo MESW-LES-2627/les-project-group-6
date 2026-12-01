@@ -24,3 +24,112 @@
 
 ## Logs
 
+### 2026-11-24: Invite friends to an existing group, including pending invites
+
+- **Date:** 2026-11-24
+- **Author:** Nimot Imran
+- **Model:** DeepSeek V4.1 Flash Free
+- **Tool:** OpenCode
+- **Domain:** backend, frontend, testing, docs
+
+#### Prompt
+```text
+Implement inviting friends to an existing group (admin only), while ensuring invites work both during group creation and after creation.
+Scenario: group admin of an existing group invites friend Ana -> Ana receives a group invite.
+Scenario: if Ana is already a member or has a pending invite -> admin cannot invite her again.
+Scenario: a non-admin member must not see the invite option.
+Make sure both the invite while creating the group and an existing group invite is working.
+```
+
+#### Explanation of Changes
+Added `GET /groups/:id/invites` (admin only) through `IGroupInviteRepository.pendingForGroup`, `GroupInviteService.pendingForGroup` and `groupInviteRoutes`, so the invite list knows which friends already have an unanswered invite. `InviteFriends.vue` now loads friends and pending invites together and shows a pending friend as a disabled **Invited** row instead of letting the admin click and get a server error. Kept the existing creation-time invite flow in `CreateGroupView.vue` unchanged. Added backend unit and repository tests for the admin-only list, a component test for the disabled state, an API client case, and challenge-page tests for the admin invite, the pending-invite block and the non-admin view. The challenge creation test now also asserts that the selected friend is invited. Updated `docs/architecture/api_routes.md`, the iteration log and this LLM log.
+
+
+### 2026-11-24: Fix the empty invite list and the groups page after a failed request
+
+- **Date:** 2026-11-24
+- **Author:** Nimot Imran
+- **Model:** DeepSeek V4.1 Flash Free
+- **Tool:** OpenCode
+- **Domain:** frontend, testing, docs
+
+#### Prompt
+```text
+the group does not appear on the invited user's page, and there is no button to add user to existing group
+
+this is the message I got
+Admin & settings
+Invite friends
+All your friends are already here.
+```
+
+#### Explanation of Changes
+Found that `InviteFriends.vue` loaded friends and the admin-only pending-invite list with one `Promise.all`, so a failing pending request emptied the friend list and left the "All your friends are already here" message; `GroupsView.vue` used the same pattern for the reader's groups and invites, so a failing invite request hid the groups. Both now load the two requests independently, with separate empty states ("You have no friends to invite yet" with a link to Explore, or "All your friends are already in this group") and an error that replaces the empty state when friends cannot load. Added a component test for a failed pending request and a groups-page test for a failed invite request, and updated the book club error test. Updated the iteration log.
+
+### 2026-11-27: Continue a running reading session (#188)
+
+
+### 2026-11-25: Sender names in the group chat
+
+- **Date:** 2026-11-25
+- **Author:** Nimot Imran
+- **Model:** DeepSeek V4.1 Flash Free
+- **Tool:** OpenCode
+- **Date:** 2026-11-27
+- **Author:** Segun Adesanya
+- **Model:** GPT-6 (Codex)
+- **Tool:** Codex
+- **Domain:** frontend, testing, docs
+
+#### Prompt
+```text
+Implement this feature, 
+As a group member, I want to see the sender each message, so that I can follow the conversation.
+```
+
+#### Explanation of Changes
+Kept the existing sender-name rendering in `GroupChat.vue` and made it explicit: the author is resolved from the group's member list with the signed-in reader's own profile as a fallback, and a new `isMine` helper marks the reader's messages with a gold **You** pill and a tinted body. History loaded on open and live socket pushes share the same mapping, so both show names. Added three component tests (history names, live names, no name on system messages) and a new e2e spec `chat-sender.spec.ts` that sends a message, checks the name and the **You** mark, reloads to cover the history path, and hard-deletes its own message row in teardown. Documented the e2e cleanup in `e2e/README.md` and updated the iteration log and status row. No commit yet, as requested.
+
+### 2026-11-30: Edit and delete messages in the group chat
+
+- **Date:** 2026-11-30
+- **Author:** Nimot Imran
+- **Model:** DeepSeek V4.1 Flash Free
+- **Tool:** OpenCode
+- **Domain:** backend, database, frontend, testing, docs
+
+#### Prompt
+```text
+Implement message actions in the group chat, use should be able to edit and delete their message
+
+
+```
+
+#### Explanation of Changes
+Added a three-dot **Message actions** menu to `GroupChat.vue`, shown on the reader's own messages (and for the admin on any message, where it only offers Delete). Edit opens an inline field with Save and Cancel; a successful save marks the message "edited" next to its time, and Delete shows **Message deleted**. On the backend, `ChatMessage.editBy` allows only the author (not the admin) and rejects system or deleted messages, `ChatService.edit` stores before pushing `message:edited`, the new `PATCH /groups/:groupId/messages/:messageId` route serves it, and migration `0015_chat_message_edited_at.sql` adds `edited_at`, exposed as `editedAt` in the DTO. Updated the frontend API client, socket wrapper, types and the API route docs. Added unit, integration (not run locally: needs Postgres), component, socket and a new `chat-actions.spec.ts` e2e test that edits, reloads and deletes its own message, then hard-deletes the row in teardown. Frontend: 608 tests pass, typecheck, ESLint and Prettier pass; backend: 312 unit tests pass. Updated the iteration log and status row. No commit yet, as requested.
+
+
+
+Now lets work on issue #188
+
+Remember, this is iteration 3, so logs and co should be under dedicated folders for iteration 3, my log name is Segun Adesanya, just like it was in previous logs in previous iterations.
+```
+
+#### Explanation of Changes
+Updated Home and book details to continue a running session and made the timer restore the existing session before deciding whether a start request is needed. Added unit and component coverage and mocked desktop and mobile browser tests for continuation, refresh, and session creation. Recorded the work in iteration 3 and updated the documentation index and agent instructions to point to the current logs.
+
+### 2026-12-01: Before/after screenshots skill for pull requests
+
+- **Date:** 2026-12-01
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** tooling, docs
+
+#### Prompt
+```text
+ok, so, can we add this skill in the repo and add the line to the agents md? this will do what? add the changes to the pr description? after vs before?
+```
+
+#### Explanation of Changes
+Compared group 8's screenshot workflow (Playwright in CI, before/after/diff PR comment) with Vercel's `before-and-after` agent skill and chose the skill. Reviewed the skill's files, copied them unchanged into `.claude/skills/before-and-after/` with the license, added a "Show visual changes in the pull request" section to `AGENTS.md`, git-ignored `captures/`, and updated the README and the iteration 2 log.

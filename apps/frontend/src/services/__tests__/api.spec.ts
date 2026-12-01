@@ -381,6 +381,14 @@ const endpoints: Endpoint[] = [
     error: 'nope',
   },
   {
+    name: 'editGroupMessage',
+    call: () => api.editGroupMessage('g1', 'm1', 'new text'),
+    method: 'PATCH',
+    url: '/api/groups/g1/messages/m1',
+    body: { body: 'new text' },
+    error: 'nope',
+  },
+  {
     name: 'deleteGroupMessage',
     call: () => api.deleteGroupMessage('g1', 'm1'),
     method: 'DELETE',
@@ -497,6 +505,13 @@ const endpoints: Endpoint[] = [
     method: 'POST',
     url: '/api/groups/g1/invites',
     body: { inviteeId: 'u2' },
+    error: 'nope',
+  },
+  {
+    name: 'getGroupInvites',
+    call: () => api.getGroupInvites('g1'),
+    method: 'GET',
+    url: '/api/groups/g1/invites',
     error: 'nope',
   },
   {

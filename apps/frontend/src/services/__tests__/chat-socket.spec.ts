@@ -26,6 +26,7 @@ import { connectChatSocket, SERVER_DISCONNECT_RETRY_MS } from '../chat-socket';
 
 const handlers = () => ({
   onMessage: vi.fn<() => void>(),
+  onEdited: vi.fn<() => void>(),
   onDeleted: vi.fn<() => void>(),
   onJoined: vi.fn<() => void>(),
 });
@@ -94,7 +95,7 @@ describe('chat socket', () => {
     expect(h.onJoined).toHaveBeenCalledOnce();
   });
 
-  it('only forwards messages and deletions of its own group', () => {
+  it('only forwards messages, edits and deletions of its own group', () => {
     const h = handlers();
     connectChatSocket('group-1', h);
     const mine = { id: 'm1', groupId: 'group-1', seq: 1 };
@@ -102,10 +103,13 @@ describe('chat socket', () => {
 
     fake.listeners.get('message:new')!(mine);
     fake.listeners.get('message:new')!(other);
+    fake.listeners.get('message:edited')!(mine);
+    fake.listeners.get('message:edited')!(other);
     fake.listeners.get('message:deleted')!(mine);
     fake.listeners.get('message:deleted')!(other);
 
     expect(h.onMessage).toHaveBeenCalledExactlyOnceWith(mine);
+    expect(h.onEdited).toHaveBeenCalledExactlyOnceWith(mine);
     expect(h.onDeleted).toHaveBeenCalledExactlyOnceWith(mine);
   });
 });

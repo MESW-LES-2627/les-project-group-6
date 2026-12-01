@@ -49,6 +49,8 @@ export interface ChatMessage {
   seq?: number;
   /** Live chat only: the id the client generated, to match the server's copy */
   clientId?: string;
+  /** Live chat only: the author replaced the text */
+  edited?: boolean;
   deleted?: boolean;
   pending?: boolean;
   failed?: boolean;

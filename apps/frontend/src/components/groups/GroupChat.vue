@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 
 import MemberAvatar from '@/components/groups/MemberAvatar.vue';
 import {
   deleteGroupMessage,
+  editGroupMessage,
   getGroupMessages,
   sendGroupMessage,
   type ApiChatMessage,
@@ -27,15 +28,58 @@ const props = defineProps<{
 const items = ref<ChatMessage[]>(props.groupId ? [] : [...props.messages]);
 const draft = ref('');
 const error = ref('');
+/** Id of the message whose three-dot menu is open, if any. */
+const openMenuId = ref<string | null>(null);
+/** The menu opens upward when the message is too close to the bottom of the chat. */
+const menuUp = ref(false);
+/** Id of the message being edited in place, if any. */
+const editingId = ref<string | null>(null);
+const editDraft = ref('');
 const inputId = `chat-${props.label.replace(/\s+/g, '-').toLowerCase()}`;
 let lastSeq = 0;
 let socket: ChatSocket | null = null;
+
+// The messages scroll inside the chat. New messages stay in view while the reader is at
+// the bottom; if they scrolled up to read older ones, their position stays put and a
+// button offers the jump back to the newest message.
+const messagesEl = ref<HTMLElement | null>(null);
+const atBottom = ref(true);
+const hasNew = ref(false);
+const BOTTOM_THRESHOLD = 24;
+
+function nearBottom(el: HTMLElement): boolean {
+  return el.scrollHeight - el.scrollTop - el.clientHeight <= BOTTOM_THRESHOLD;
+}
+
+function scrollToNewest() {
+  const el = messagesEl.value;
+  if (!el) return;
+  el.scrollTop = el.scrollHeight;
+  atBottom.value = true;
+  hasNew.value = false;
+}
+
+function onScroll() {
+  const el = messagesEl.value;
+  if (!el) return;
+  atBottom.value = nearBottom(el);
+  if (atBottom.value) hasNew.value = false;
+}
+
+/** Scrolls after the DOM updates, but leaves a reader who scrolled up where they are. */
+async function settleScroll(stick: boolean) {
+  await nextTick();
+  if (stick || atBottom.value) scrollToNewest();
+  else hasNew.value = true;
+}
 
 function timeOf(date: Date): string {
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 }
 
 function authorOf(id: string): GroupMember {
+  // The reader's own profile is always known, even if the member list is incomplete.
+  if (id === props.me.id) return props.me;
   return (
     props.members?.find((m) => m.id === id) ?? {
       id,
@@ -46,20 +90,26 @@ function authorOf(id: string): GroupMember {
   );
 }
 
+/** F-GRP-02: every message says who sent it, and the reader's own are marked "You". */
+function isMine(message: ChatMessage): boolean {
+  return message.author?.id === props.me.id;
+}
+
 function toItem(message: ApiChatMessage): ChatMessage {
   return {
     id: message.id,
     seq: message.seq,
     clientId: message.clientId ?? undefined,
     author: message.authorId ? authorOf(message.authorId) : undefined,
-    text: message.body ?? 'This message was deleted',
+    text: message.body ?? 'Message deleted',
     time: timeOf(new Date(message.createdAt)),
+    edited: message.editedAt !== null,
     deleted: message.body === null,
   };
 }
 
 /** Adds or replaces a message from the server; pushes and fetches may overlap. */
-function upsert(message: ApiChatMessage) {
+function upsert(message: ApiChatMessage, stick = false) {
   lastSeq = Math.max(lastSeq, message.seq);
   const item = toItem(message);
   const index = items.value.findIndex(
@@ -69,11 +119,25 @@ function upsert(message: ApiChatMessage) {
   else items.value.push(item);
   // Messages still being sent have no seq yet and stay at the bottom.
   items.value.sort((a, b) => (a.seq ?? Infinity) - (b.seq ?? Infinity));
+  if (item.deleted && editingId.value === item.id) cancelEdit();
+  void settleScroll(stick);
 }
 
 function markDeleted(id: string) {
   const item = items.value.find((m) => m.id === id);
-  if (item) Object.assign(item, { deleted: true, text: 'This message was deleted' });
+  if (item) Object.assign(item, { deleted: true, text: 'Message deleted' });
+  if (editingId.value === id) cancelEdit();
+}
+
+function closeMenu() {
+  openMenuId.value = null;
+  menuUp.value = false;
+}
+
+function onEscape(event: KeyboardEvent) {
+  if (event.key !== 'Escape') return;
+  closeMenu();
+  editingId.value = null;
 }
 
 /** Fetches everything after the last message we have (all of the latest page at first). */
@@ -81,7 +145,7 @@ async function catchUp() {
   if (!props.groupId) return;
   try {
     const list = await getGroupMessages(props.groupId, lastSeq ? { after: lastSeq } : {});
-    list.forEach(upsert);
+    for (const message of list) upsert(message);
     error.value = '';
   } catch (e) {
     error.value = e instanceof Error ? e.message : 'Could not load messages';
@@ -89,16 +153,24 @@ async function catchUp() {
 }
 
 onMounted(() => {
+  void settleScroll(true);
+  document.addEventListener('click', closeMenu);
+  document.addEventListener('keydown', onEscape);
   if (!props.groupId) return;
   void catchUp();
   socket = connectChatSocket(props.groupId, {
-    onMessage: upsert,
+    onMessage: (message) => upsert(message),
+    onEdited: (message) => upsert(message),
     onDeleted: (event) => markDeleted(event.id),
     onJoined: () => void catchUp(),
   });
 });
 
-onBeforeUnmount(() => socket?.close());
+onBeforeUnmount(() => {
+  document.removeEventListener('click', closeMenu);
+  document.removeEventListener('keydown', onEscape);
+  socket?.close();
+});
 
 async function deliver(item: ChatMessage) {
   item.pending = true;
@@ -124,6 +196,7 @@ function send() {
       text,
       time: timeOf(new Date()),
     });
+    void settleScroll(true);
     return;
   }
 
@@ -135,7 +208,19 @@ function send() {
     text,
     time: timeOf(new Date()),
   });
+  void settleScroll(true);
   void deliver(items.value[items.value.length - 1]!);
+}
+
+/** F-GRP-02: only the author edits, and only a stored message that is still there. */
+function canEdit(message: ChatMessage): boolean {
+  return Boolean(
+    props.groupId &&
+    message.author &&
+    message.seq !== undefined &&
+    !message.deleted &&
+    message.author.id === props.me.id,
+  );
 }
 
 function canDelete(message: ChatMessage): boolean {
@@ -148,7 +233,53 @@ function canDelete(message: ChatMessage): boolean {
   );
 }
 
+/** The three-dot menu appears when there is at least one action to offer. */
+function canAct(message: ChatMessage): boolean {
+  return canEdit(message) || canDelete(message);
+}
+
+function toggleMenu(id: string, event: MouseEvent) {
+  if (openMenuId.value === id) {
+    closeMenu();
+    return;
+  }
+  openMenuId.value = id;
+  // The chat clips anything outside its scroll box: open upward when the menu would
+  // otherwise run past the bottom edge, and downward when there is room below.
+  const button = event.currentTarget as HTMLElement | null;
+  const container = messagesEl.value;
+  const roomBelow =
+    button && container
+      ? container.getBoundingClientRect().bottom - button.getBoundingClientRect().bottom
+      : 0;
+  menuUp.value = roomBelow < 110;
+}
+
+function startEdit(message: ChatMessage) {
+  editingId.value = message.id;
+  editDraft.value = message.text;
+  closeMenu();
+}
+
+function cancelEdit() {
+  editingId.value = null;
+  editDraft.value = '';
+}
+
+async function saveEdit(message: ChatMessage) {
+  const text = editDraft.value.trim();
+  if (!text) return;
+  try {
+    upsert(await editGroupMessage(props.groupId!, message.id, text));
+    editingId.value = null;
+    error.value = '';
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : 'Could not edit the message';
+  }
+}
+
 async function remove(message: ChatMessage) {
+  closeMenu();
   try {
     await deleteGroupMessage(props.groupId!, message.id);
     markDeleted(message.id);
@@ -160,47 +291,132 @@ async function remove(message: ChatMessage) {
 
 <template>
   <div class="chat">
-    <ul class="messages" aria-live="polite">
-      <li v-for="message in items" :key="message.id">
-        <p v-if="!message.author" class="system">
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M5 21V4h11l-1.5 4L16 12H5" />
-          </svg>
-          <span>System · {{ message.text }}</span>
-        </p>
-        <div v-else class="message">
-          <MemberAvatar :initials="message.author.initials" />
-          <div class="body">
-            <p class="author">
-              <span class="name">{{ message.author.name }}</span>
-              <span class="time">{{ message.time }}</span>
-              <span v-if="message.tag" class="tag">{{ message.tag }}</span>
-            </p>
-            <p :class="['text', { deleted: message.deleted }]">{{ message.text }}</p>
-            <p v-if="message.pending || message.failed || canDelete(message)" class="status">
-              <span v-if="message.pending">Sending…</span>
-              <template v-if="message.failed">
-                <span>Not sent.</span>
-                <button type="button" class="link" @click="deliver(message)">Retry</button>
-              </template>
-              <button v-if="canDelete(message)" type="button" class="link" @click="remove(message)">
-                Delete
-              </button>
-            </p>
+    <div class="messages-wrap">
+      <ul
+        ref="messagesEl"
+        class="messages"
+        aria-live="polite"
+        aria-label="Conversation"
+        tabindex="0"
+        @scroll.passive="onScroll"
+      >
+        <li v-for="message in items" :key="message.id">
+          <p v-if="!message.author" class="system">
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M5 21V4h11l-1.5 4L16 12H5" />
+            </svg>
+            <span>System · {{ message.text }}</span>
+          </p>
+          <div v-else :class="['message', { mine: isMine(message) }]">
+            <MemberAvatar :initials="message.author.initials" />
+            <div class="body">
+              <p class="author">
+                <span class="name">{{ message.author.name }}</span>
+                <span v-if="isMine(message)" class="you">You</span>
+                <span class="time">{{ message.time }}</span>
+                <span v-if="message.edited && !message.deleted" class="edited">edited</span>
+                <span v-if="message.tag" class="tag">{{ message.tag }}</span>
+                <span v-if="canAct(message)" class="menu-wrap" @click.stop>
+                  <button
+                    type="button"
+                    class="menu-button"
+                    aria-label="Message actions"
+                    aria-haspopup="menu"
+                    :aria-expanded="openMenuId === message.id"
+                    @click="toggleMenu(message.id, $event)"
+                  >
+                    <svg
+                      width="16"
+                      height="16"
+                      viewBox="0 0 24 24"
+                      fill="currentColor"
+                      aria-hidden="true"
+                    >
+                      <circle cx="5" cy="12" r="1.8" />
+                      <circle cx="12" cy="12" r="1.8" />
+                      <circle cx="19" cy="12" r="1.8" />
+                    </svg>
+                  </button>
+                  <span
+                    v-if="openMenuId === message.id"
+                    :class="['menu', { up: menuUp }]"
+                    role="menu"
+                  >
+                    <button
+                      v-if="canEdit(message)"
+                      type="button"
+                      role="menuitem"
+                      class="menu-item"
+                      @click="startEdit(message)"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      v-if="canDelete(message)"
+                      type="button"
+                      role="menuitem"
+                      class="menu-item danger"
+                      @click="remove(message)"
+                    >
+                      Delete
+                    </button>
+                  </span>
+                </span>
+              </p>
+              <form
+                v-if="editingId === message.id"
+                class="edit-form"
+                @submit.prevent="saveEdit(message)"
+              >
+                <input
+                  v-model="editDraft"
+                  class="field-input"
+                  type="text"
+                  aria-label="Edit message"
+                />
+                <button type="submit" class="button" :disabled="!editDraft.trim()">Save</button>
+                <button type="button" class="link" @click="cancelEdit">Cancel</button>
+              </form>
+              <p v-else :class="['text', { deleted: message.deleted }]">{{ message.text }}</p>
+              <p v-if="message.pending || message.failed" class="status">
+                <span v-if="message.pending">Sending…</span>
+                <template v-if="message.failed">
+                  <span>Not sent.</span>
+                  <button type="button" class="link" @click="deliver(message)">Retry</button>
+                </template>
+              </p>
+            </div>
           </div>
-        </div>
-      </li>
-    </ul>
+        </li>
+      </ul>
+
+      <button v-if="hasNew" type="button" class="new-messages" @click="scrollToNewest">
+        <svg
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M12 5v14M5 12l7 7 7-7" />
+        </svg>
+        New messages
+      </button>
+    </div>
 
     <p v-if="error" class="error" role="alert">{{ error }}</p>
 
@@ -219,13 +435,50 @@ async function remove(message: ChatMessage) {
 </template>
 
 <style scoped>
+.messages-wrap {
+  position: relative;
+}
+
+/* The conversation scrolls inside the chat instead of stretching the page. */
 .messages {
   display: flex;
   flex-direction: column;
   gap: 22px;
+  max-height: min(50vh, 38rem);
   margin: 0;
   padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   list-style: none;
+  scrollbar-gutter: stable;
+}
+
+.messages:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.new-messages {
+  position: absolute;
+  bottom: var(--space-3);
+  left: 50%;
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-menu);
+  color: var(--color-primary);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  cursor: pointer;
+  transform: translateX(-50%);
+}
+
+.new-messages:hover {
+  background: var(--color-surface-hover);
 }
 
 .system {
@@ -267,6 +520,27 @@ async function remove(message: ChatMessage) {
   font-weight: 600;
 }
 
+/* F-GRP-02: the reader's own messages are tinted and carry a "You" pill. */
+.message.mine .body {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+}
+
+.message.mine .name {
+  color: var(--color-primary);
+}
+
+.you {
+  padding: 1px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--color-accent);
+  color: var(--color-dark-brown);
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
 .time {
   color: var(--color-text-muted);
 }
@@ -277,6 +551,93 @@ async function remove(message: ChatMessage) {
   background: var(--color-surface-muted);
   color: var(--color-text-muted);
   font-size: var(--font-size-caption);
+}
+
+.edited {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+}
+
+/* The three-dot menu stays out of the way until the reader points at the message. */
+.menu-wrap {
+  position: relative;
+  margin-left: auto;
+}
+
+.menu-button {
+  display: inline-flex;
+  padding: 2px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  opacity: 0;
+}
+
+.message:hover .menu-button,
+.menu-button:focus-visible,
+.menu-button[aria-expanded='true'] {
+  opacity: 1;
+}
+
+/* There is no hover on a touch screen, so the menu must be visible to be found. */
+@media (hover: none) {
+  .menu-button {
+    opacity: 1;
+  }
+}
+
+.menu-button:hover {
+  background: var(--color-surface-hover);
+}
+
+.menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 20;
+  display: flex;
+  min-width: 8rem;
+  flex-direction: column;
+  padding: var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-menu);
+}
+
+.menu-item {
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.menu-item:hover,
+.menu-item:focus-visible {
+  background: var(--color-surface-hover);
+}
+
+.menu-item.danger {
+  color: var(--color-error);
+}
+
+/* Near the bottom of the scroll box there is no room below, so the menu flips up. */
+.menu.up {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
+
+.edit-form {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  margin-top: var(--space-1);
 }
 
 .text {

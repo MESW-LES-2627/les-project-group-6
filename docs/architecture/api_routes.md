@@ -135,6 +135,7 @@ Tags are private to the reader. They are created on first use, stored in lower c
 | Method | Path | Description |
 |---|---|---|
 | POST | `/groups/:id/invites` | Invites a friend (`inviteeId`) to a group (challenge or book club). |
+| GET | `/groups/:id/invites` | Lists a group's pending invites, so the admin's invite list can mark them. Admin only. |
 | GET | `/me/group-invites` | Lists the reader's pending group invites. |
 | POST | `/group-invites/:id/accept` | Accepts an invite: joins the group, posts "X joined the group" in the chat, and a book club adds its round book to the library. |
 | POST | `/group-invites/:id/decline` | Declines an invite. |
@@ -147,18 +148,19 @@ Tags are private to the reader. They are created on first use, stored in lower c
 
 ### Group chat, REST part (`features/group-chat/chat-routes.ts`, ADR-0006)
 
-REST is the source of truth for the chat: messages are sent, read and deleted here. Only group members may use these routes (`403` otherwise).
+REST is the source of truth for the chat: messages are sent, read, edited and deleted here. Only group members may use these routes (`403` otherwise).
 
 | Method | Path | Description |
 |---|---|---|
 | POST | `/groups/:groupId/messages` | Sends a text message (`clientId`, `body`); `201` when new, `200` when a retry with the same `clientId` returns the stored one. |
 | GET | `/groups/:groupId/messages?after=&before=&limit=` | Returns a page of history ordered by `seq`; `after` or `before` (not both), `limit` 1–100, default 50. |
+| PATCH | `/groups/:groupId/messages/:messageId` | Replaces the text (`body`) of the author's own message; only the author may edit, never another member or an admin. `200` with the updated message. |
 | DELETE | `/groups/:groupId/messages/:messageId` | Deletes a message (author or group admin); the body is no longer served. |
 
 Message shape (REST responses and socket events):
 
 ```ts
-{ id, seq, groupId, kind, authorId, clientId, body /* null once deleted */, createdAt, deletedAt }
+{ id, seq, groupId, kind, authorId, clientId, body /* null once deleted */, createdAt, editedAt /* null when never edited */, deletedAt }
 ```
 
 ## Group chat WebSocket (Socket.IO)
@@ -184,6 +186,7 @@ The chat uses **Socket.IO** on the same host and port as the HTTP API. The socke
 | Event | Payload | Description |
 |---|---|---|
 | `message:new` | message (shape above) | A message was stored in the group: a member's text or a system message such as "X joined the group". |
+| `message:edited` | message (shape above) | The author replaced a message's text; `editedAt` is set and every member sees the new text marked "edited". |
 | `message:deleted` | `{ id, groupId, seq }` | A message in the group was deleted; the client hides its text. |
 
 ### Flow
@@ -191,7 +194,7 @@ The chat uses **Socket.IO** on the same host and port as the HTTP API. The socke
 1. The page loads the history with `GET /groups/:groupId/messages`.
 2. It opens the socket and emits `group:join`. Rooms are lost when the connection drops, so the client joins again on every `connect`.
 3. After each successful join, the client fetches what it missed with `GET ...?after=<last seq>`.
-4. New messages and deletions arrive as `message:new` / `message:deleted`. The client dedupes by `id` and `clientId` (its own sends) and orders by `seq`.
+4. New messages, edits and deletions arrive as `message:new` / `message:edited` / `message:deleted`. The client dedupes by `id` and `clientId` (its own sends) and orders by `seq`; an edit replaces the stored item with the same `id`.
 
 ## Frontend routes (Vue Router)
 
