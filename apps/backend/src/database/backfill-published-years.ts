@@ -3,6 +3,7 @@ import { env } from '../config/env.js';
 import { OpenLibraryCatalog } from '../features/book/open-library-catalog.js';
 import { backfillPublishedYears } from '../features/book/published-year-backfill.js';
 import { DrizzlePublishedYearRepository } from '../features/book/published-year-repository.js';
+import { databaseTarget } from './database-target.js';
 import { createDb, createPool } from './pool.js';
 
 // `pnpm db:backfill-years`: fills books.published_year (#197) from Open Library, by ISBN-13,
@@ -10,8 +11,10 @@ import { createDb, createPool } from './pool.js';
 // migration that adds the column; running it again only touches books still without a year.
 
 async function backfill(): Promise<void> {
-  console.log('📚 Looking up publication years on Open Library ...');
-  const pool = createPool();
+  // No fallback to the local default: the target must be chosen on purpose.
+  const target = databaseTarget(process.env.DATABASE_URL);
+  console.log(`📚 Filling publication years in ${target} from Open Library ...`);
+  const pool = createPool(process.env.DATABASE_URL);
   try {
     const counts = await backfillPublishedYears(
       new DrizzlePublishedYearRepository(createDb(pool)),
@@ -20,6 +23,10 @@ async function backfill(): Promise<void> {
     console.log(
       `✅ updated: ${counts.updated}, not found: ${counts.notFound}, skipped: ${counts.skipped}`,
     );
+    if (counts.stoppedEarly) {
+      console.warn('⚠️ Stopped early after repeated Open Library failures; run it again later.');
+      process.exitCode = 1;
+    }
   } finally {
     await pool.end();
   }
