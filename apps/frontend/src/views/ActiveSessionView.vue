@@ -29,6 +29,8 @@ const props = defineProps<{ bookId: string }>();
 const RULES = [
   'The server keeps the clock; the time cannot be typed in',
   'Only finished sessions count towards streaks and groups',
+  'Groups count only reading done after you joined them',
+  'Pages count from your start page to the page you stop on',
   'One active session at a time',
   'Cancelling a session discards its time',
 ];
@@ -38,6 +40,8 @@ const book = ref<LibraryBook | null>(null);
 const serverSession = ref<ApiReadingSession | null>(null);
 const groups = ref<SessionGroup[]>([]);
 const sessionError = ref<string | null>(null);
+/** Shown under the page field when the end page is below the start page. */
+const pageError = ref<string | null>(null);
 const busy = ref(false);
 const loading = ref(true);
 /** The finished session, shown as a summary before leaving the page (#49). */
@@ -53,7 +57,8 @@ const session = computed(() => {
     bookId: book.value.id,
     startedAtLabel: `Started at ${time}`,
     startTimeLabel: time,
-    startPage: book.value.currentPage,
+    // The server's start page is what the pages read are counted from.
+    startPage: serverSession.value.startPage ?? book.value.currentPage,
     elapsedSeconds: serverSession.value.elapsedSeconds,
     groups: groups.value,
   };
@@ -106,6 +111,7 @@ const eligibleGroupsLabel = computed(() => {
 });
 
 function updateFromPage() {
+  pageError.value = null;
   if (!book.value) return;
   const page = Math.min(book.value.pages, Math.max(0, Math.round(Number(currentPage.value) || 0)));
   currentPage.value = page;
@@ -113,17 +119,36 @@ function updateFromPage() {
 }
 
 function updateFromPercentage() {
+  pageError.value = null;
   if (!book.value) return;
   const percent = Math.min(100, Math.max(0, Math.round(Number(percentage.value) || 0)));
   percentage.value = percent;
   currentPage.value = Math.round((percent / 100) * book.value.pages);
 }
 
+/**
+ * Stops the session on the page in the field (F-GRP-04): the server counts the pages
+ * from the start page. A lower page is refused here; the same page asks first,
+ * because the session then counts 0 pages.
+ */
 async function stopSession() {
-  if (!serverSession.value) return;
+  if (!serverSession.value || !session.value) return;
+  const endPage = currentPage.value;
+  const { startPage } = session.value;
+
+  if (endPage < startPage) {
+    pageError.value = `Your page cannot be lower than the page you started on (${startPage}).`;
+    return;
+  }
+  if (
+    endPage === startPage &&
+    !window.confirm('Finish without updating your page? This session will count 0 pages.')
+  ) {
+    return;
+  }
 
   await whileBusy(async () => {
-    finished.value = await finishReadingSession(serverSession.value!.id);
+    finished.value = await finishReadingSession(serverSession.value!.id, endPage);
   });
 }
 
@@ -228,8 +253,13 @@ async function whileBusy(action: () => Promise<void>) {
                     min="0"
                     :max="book.pages"
                     inputmode="numeric"
+                    :aria-invalid="pageError ? 'true' : undefined"
+                    :aria-describedby="pageError ? 'page-error' : undefined"
                     @input="updateFromPage"
                   />
+                  <span v-if="pageError" id="page-error" class="page-error" role="alert">
+                    {{ pageError }}
+                  </span>
                 </label>
 
                 <label class="page-field">
@@ -355,6 +385,14 @@ async function whileBusy(action: () => Promise<void>) {
   margin: 16px 0 0;
   color: #6f1d1b;
   font-size: 0.875rem;
+}
+
+.page-error {
+  display: block;
+  margin-top: 6px;
+  color: #6f1d1b;
+  font-size: 0.625rem;
+  line-height: 1.35;
 }
 
 .session-view {
