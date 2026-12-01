@@ -166,3 +166,19 @@ You are implementing one user story end to end in a university project repo. Sto
 #### Explanation of Changes
 Wrote the [implementation plan](../../superpowers/plans/2026-12-01-count-reading-after-joining.md) and implemented it with tests first: a `memberWindows` helper, per-reader windows in the reading activity and progress contracts, pages and books scoring strategies, book club rounds following the join rule, `start_page` on reading sessions with the end page rule in the entity, migration `0016` (column plus streak challenges to minutes), the `endPage` on the finish route, and the session screen, create form and leaderboard changes. Updated the requirements, API routes and table UML docs and the iteration 3 log. Small deviations from the spec are listed in the [iteration log](log.md).
 
+### 2026-12-01: Review fixes for #191
+
+- **Date:** 2026-12-01
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** backend, frontend, testing
+
+#### Prompt
+```text
+An independent review of your #191 branch found nothing critical. Please fix these in the same worktree, TDD, small conventional commits: the timer freezes when a stop is refused; books without a page count cap the page at 1; the continue-session e2e meets the new confirm; a failure after the session is saved returns 500; re-reading a finished book; the library page moves backwards; check order and endPage error wording; a wrong comment; pre-migration sessions; tests for an unchanged end page and joining after the period end.
+```
+
+#### Explanation of Changes
+Fixed each review point with a test first: the timer no longer stops itself, the page field carries an unknown page count, post-save steps are best-effort, finished books are re-read from page 0, the library page only moves forward, owner and finished checks run before the end page check, pre-migration sessions skip the page checks, and the e2e accepts the prompt. Details and commits are in the [iteration log](log.md).
+
