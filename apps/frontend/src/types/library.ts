@@ -66,7 +66,8 @@ export interface Library {
   tags: TagSummary[];
 }
 
-export type LibrarySort = 'recent' | 'title' | 'author';
+/** `relevance` (Best match) keeps the server's order of a library search. */
+export type LibrarySort = 'relevance' | 'recent' | 'title' | 'author';
 
 /** Edition facts the catalogue knows; publisher, year and genres are not stored yet. */
 export interface BookEdition {
