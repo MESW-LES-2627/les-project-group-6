@@ -3,6 +3,7 @@ import { BookId } from '../book/book.js';
 import type { IBookRepository } from '../book/book-repository.js';
 import type { IFriendRepository } from '../friend/friend-repository.js';
 import type { IReadingStatusRepository } from '../reading-status/reading-status-repository.js';
+import { CanViewProfile } from '../user/profile-visibility.js';
 import { UserId } from '../user/user.js';
 import type { IUserRepository } from '../user/user-repository.js';
 import { Rating, Review, ReviewComment, ReviewNotAllowedError } from './review.js';
@@ -64,11 +65,13 @@ export class ReviewService {
     const owner = await this.users.findById(ownerId);
     if (!owner) throw new NotFoundError('User');
 
-    const allowed =
-      ownerId.equals(viewer) ||
-      owner.profileVisibility === 'public' ||
-      (await this.friends.areFriends(ownerId, viewer));
-    if (!allowed) throw new ForbiddenError('This profile is private');
+    const access = new CanViewProfile(owner.id, owner.profileVisibility);
+    const isFriend = access.needsFriendship(viewer)
+      ? await this.friends.areFriends(ownerId, viewer)
+      : false;
+    if (!access.isSatisfiedBy(viewer, isFriend)) {
+      throw new ForbiddenError('This profile is private');
+    }
 
     return this.query.forUser(ownerId);
   }
