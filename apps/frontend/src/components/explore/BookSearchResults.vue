@@ -40,7 +40,13 @@ const isOwned = (book: LibraryBook) => props.ownedIds.includes(book.id);
 
     <p v-if="loading" class="muted state">Searching…</p>
     <p v-else-if="error" class="muted state">Search is unavailable right now.</p>
-    <p v-else-if="books.length === 0" class="muted state">No books match "{{ query }}".</p>
+    <div v-else-if="books.length === 0" class="empty">
+      <p class="muted state">No books match "{{ query }}".</p>
+      <!-- F-BOOK-02: with nothing found, adding the book is the next step, so it is a real button -->
+      <button type="button" class="button add-missing" @click="emit('add')">
+        Add this book to the catalog
+      </button>
+    </div>
     <ul v-else class="rows">
       <li v-for="book in books" :key="book.id" class="row">
         <div class="thumb"><BookCoverImage :src="book.detailCover" :title="book.title" /></div>
@@ -72,7 +78,7 @@ const isOwned = (book: LibraryBook) => props.ownedIds.includes(book.id);
       </li>
     </ul>
 
-    <p v-if="!loading" class="muted add-hint">
+    <p v-if="!loading && (error || books.length > 0)" class="muted add-hint">
       Not the book you're looking for?
       <button type="button" class="link-button" @click="emit('add')">Add this book</button>
     </p>
@@ -126,6 +132,10 @@ const isOwned = (book: LibraryBook) => props.ownedIds.includes(book.id);
 
 .result-add {
   flex: none;
+}
+
+.add-missing {
+  margin-top: var(--space-3);
 }
 
 .add-hint {

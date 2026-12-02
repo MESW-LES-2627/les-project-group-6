@@ -83,4 +83,25 @@ describe('BookSearchResults', () => {
     expect(add.attributes('disabled')).toBeDefined();
     expect(add.text()).toBe('Adding…');
   });
+
+  it('offers a prominent add action when nothing matches', async () => {
+    const wrapper = mountResults({ books: [] });
+    const add = wrapper.get('.add-missing');
+
+    expect(wrapper.text()).toContain('No books match "Dune".');
+    expect(add.text()).toBe('Add this book to the catalog');
+    expect(add.classes()).toContain('button');
+    expect(wrapper.find('.add-hint').exists()).toBe(false);
+
+    await add.trigger('click');
+    expect(wrapper.emitted('add')).toHaveLength(1);
+  });
+
+  it('keeps the small add link under a list of results', async () => {
+    const wrapper = mountResults();
+
+    expect(wrapper.find('.add-missing').exists()).toBe(false);
+    await wrapper.get('.add-hint .link-button').trigger('click');
+    expect(wrapper.emitted('add')).toHaveLength(1);
+  });
 });

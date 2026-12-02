@@ -99,10 +99,7 @@ describe('AddBookModal', () => {
     const wrapper = mountModal();
 
     await search(wrapper, 'Middlemarch');
-    await wrapper
-      .findAll('.link-button')
-      .find((b) => b.text() === 'Add this book')!
-      .trigger('click');
+    await wrapper.get('.add-missing').trigger('click');
 
     const title = wrapper.get('#add-book-title-input').element as HTMLInputElement;
     expect(title.value).toBe('Middlemarch');
