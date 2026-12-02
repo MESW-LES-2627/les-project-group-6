@@ -58,7 +58,7 @@ There is no `DELETE /book/:id`: other readers' statuses, reviews and sessions de
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/me/library?status=` | Lists the reader's books with their reading status, `folderIds` and `tagIds`, optionally filtered by status. |
+| GET | `/me/library?status=&q=` | Lists the reader's books with their reading status, `folderIds` and `tagIds`, optionally filtered by status. `q` (title, author or ISBN, trimmed and cut to 100 characters) keeps only the books that match with the same rules as `GET /book?q=` (typos, accents, ISBN prefix), best match first; blank returns the whole library (#201). |
 
 ### Library folders (`features/library-folder/library-folder-routes.ts`, F-LIB-03)
 
