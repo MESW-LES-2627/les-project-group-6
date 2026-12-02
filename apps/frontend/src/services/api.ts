@@ -273,9 +273,23 @@ export async function getHealth(): Promise<string> {
   return body.status;
 }
 
-export async function getUserLibrary(statusFilter?: ReadingStatus): Promise<ApiLibraryItem[]> {
-  const query = statusFilter ? `?status=${encodeURIComponent(statusFilter)}` : '';
-  const response = await apiFetch(`/me/library${query}`);
+export interface LibraryRequest {
+  status?: ReadingStatus;
+  /** F-LIB-01: title, author or ISBN; the server matches it like book search, best first. */
+  q?: string;
+  /** Cancels the request, for example when a newer search starts. */
+  signal?: AbortSignal;
+}
+
+export async function getUserLibrary(request: LibraryRequest = {}): Promise<ApiLibraryItem[]> {
+  const { status, q, signal } = request;
+  const text = q?.trim();
+  const params = [
+    status ? `status=${encodeURIComponent(status)}` : '',
+    text ? `q=${encodeURIComponent(text)}` : '',
+  ].filter(Boolean);
+  const query = params.length > 0 ? `?${params.join('&')}` : '';
+  const response = await apiFetch(`/me/library${query}`, { signal });
 
   if (!response.ok) {
     throw new Error(`Failed to load user library: HTTP ${response.status}`);

@@ -1,4 +1,4 @@
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import {
   books,
@@ -8,6 +8,7 @@ import {
   readingStatus,
   userTags,
 } from '../../database/schema.js';
+import { bookMatch, withWordSimilarityThreshold } from '../../database/text-search.js';
 import { authorNamesByBook } from '../book/book-authors-query.js';
 import type { ReadingStatusType } from '../reading-status/reading-state.js';
 import type { UserId } from '../user/user.js';
@@ -41,30 +42,54 @@ export interface LibraryItemView {
   tagIds: string[];
 }
 
-export interface LibraryQuery {
-  forUser(userId: UserId, status?: ReadingStatusType): Promise<LibraryItemView[]>;
+export interface LibraryFilter {
+  status?: ReadingStatusType;
+  /**
+   * F-LIB-01: title, author or ISBN, matched with the rules of book search (F-EXP-01),
+   * best match first. Blank means the whole library.
+   */
+  q?: string;
 }
+
+export interface LibraryQuery {
+  forUser(userId: UserId, filter?: LibraryFilter): Promise<LibraryItemView[]>;
+}
+
+/** Same cap as book search: longer text adds nothing but cost. */
+const MAX_QUERY_LENGTH = 100;
+
+type Executor = Pick<NodePgDatabase, 'select'>;
 
 export class DrizzleLibraryQuery implements LibraryQuery {
   constructor(private readonly db: NodePgDatabase) {}
 
-  async forUser(userId: UserId, status?: ReadingStatusType): Promise<LibraryItemView[]> {
-    const conditions = [eq(readingStatus.userId, userId.value)];
+  async forUser(userId: UserId, { status, q }: LibraryFilter = {}): Promise<LibraryItemView[]> {
+    const conditions: SQL[] = [eq(readingStatus.userId, userId.value)];
     if (status) conditions.push(eq(readingStatus.status, status));
+    const text = (q ?? '').trim().slice(0, MAX_QUERY_LENGTH);
+    const match = text ? bookMatch(text) : null;
+    if (match) conditions.push(sql`${readingStatus.bookId} in (${match.ids})`);
 
-    const rows = await this.db
-      .select({
-        id: readingStatus.id,
-        status: readingStatus.status,
-        currentPage: readingStatus.currentPage,
-        startedOn: readingStatus.startedOn,
-        finishedOn: readingStatus.finishedOn,
-        updatedAt: readingStatus.updatedAt,
-        book: books,
-      })
-      .from(readingStatus)
-      .innerJoin(books, eq(readingStatus.bookId, books.id))
-      .where(and(...conditions));
+    const select = (db: Executor) => {
+      const query = db
+        .select({
+          id: readingStatus.id,
+          status: readingStatus.status,
+          currentPage: readingStatus.currentPage,
+          startedOn: readingStatus.startedOn,
+          finishedOn: readingStatus.finishedOn,
+          updatedAt: readingStatus.updatedAt,
+          book: books,
+        })
+        .from(readingStatus)
+        .innerJoin(books, eq(readingStatus.bookId, books.id))
+        .where(and(...conditions))
+        .$dynamic();
+      return match ? query.orderBy(...match.order) : query;
+    };
+    const rows = match
+      ? await withWordSimilarityThreshold(this.db, (tx) => select(tx))
+      : await select(this.db);
 
     const bookIds = rows.map((row) => row.book.id);
     const folderIdsByBook = await this.folderIdsByBook(userId, bookIds);

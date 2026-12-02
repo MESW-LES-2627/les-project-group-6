@@ -134,6 +134,86 @@ ok, so, can we add this skill in the repo and add the line to the agents md? thi
 #### Explanation of Changes
 Compared group 8's screenshot workflow (Playwright in CI, before/after/diff PR comment) with Vercel's `before-and-after` agent skill and chose the skill. Reviewed the skill's files, copied them unchanged into `.claude/skills/before-and-after/` with the license, added a "Show visual changes in the pull request" section to `AGENTS.md`, git-ignored `captures/`, and updated the README and the iteration 2 log.
 
+### 2026-12-01: Design spec for #201, library fuzzy search
+
+- **Date:** 2026-12-01
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** docs, architecture
+
+#### Prompt
+```text
+ok, so, i need you know to go to the https://github.com/orgs/MESW-LES-2627/projects/23/views/11 and read the user stories that are assigned to me, (not the pet one) and create a spec implementation guide to each one with me. Gather information with me. When its done we will implement with subagents
+```
+
+#### Explanation of Changes
+Read the story on the project board and the code it touches, asked the author one question at a time about the open choices, and wrote [`2026-12-01-library-fuzzy-search-design.md`](../../superpowers/specs/2026-12-01-library-fuzzy-search-design.md) with the agreed decisions, the rejected options, the backend and frontend changes and the tests.
+
+### 2026-12-01: Implement #201, library fuzzy search
+
+- **Date:** 2026-12-01
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** backend, frontend, database, testing, docs
+
+#### Prompt
+```text
+Implement user story #201 "Fuzzy search in my library" end to end following the approved spec docs/superpowers/specs/2026-12-01-library-fuzzy-search-design.md: write an implementation plan, then execute it task by task with TDD and small conventional commits, keep book search behaviour identical (restoring the "hary poter" test), run every backend test against a local database only, verify tests, lint, typecheck, format and build, update the API routes doc and the iteration 3 logs, and push the branch.
+```
+
+#### Explanation of Changes
+Wrote the [implementation plan](../../superpowers/plans/2026-12-01-library-fuzzy-search.md) and carried it out with TDD. Moved the `pg_trgm` matching rules and a shared `bookMatch` builder to `apps/backend/src/database/text-search.ts`, used by book search and by the new `LibraryQuery.forUser(userId, { status, q })`. `GET /me/library` now reads `?q=`. On the frontend, `getUserLibrary` takes `{ status, q, signal }` and `LibraryView` searches on the server 300 ms after typing, with a **Best match** sort and an error fallback to the whole library. Added the backend integration tests and the frontend view, util and API tests. Updated `docs/architecture/api_routes.md`, the backend README and the iteration 3 log.
+
+### 2026-12-01: Design spec for #195, single search bar in Explore
+
+- **Date:** 2026-12-01
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** docs, architecture
+
+#### Prompt
+```text
+ok, so, i need you know to go to the https://github.com/orgs/MESW-LES-2627/projects/23/views/11 and read the user stories that are assigned to me, (not the pet one) and create a spec implementation guide to each one with me. Gather information with me. When its done we will implement with subagents
+```
+
+#### Explanation of Changes
+Read the story on the project board and the code it touches, asked the author one question at a time about the open choices, and wrote [`2026-12-01-explore-single-search-design.md`](../../superpowers/specs/2026-12-01-explore-single-search-design.md) with the agreed decisions, the rejected options, the backend and frontend changes and the tests.
+
+### 2026-12-01: Implement #195, single search bar in Explore
+
+- **Date:** 2026-12-01
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** frontend, testing, docs
+
+#### Prompt
+```text
+You are implementing one user story end to end (GitHub issue #195 "Use a single search bar in Explore"). The agreed design spec is docs/superpowers/specs/2026-12-01-explore-single-search-design.md; it is the source of truth. Write an implementation plan to docs/superpowers/plans/2026-12-01-explore-single-search.md, then execute it task by task with TDD and small conventional commits. Frontend only. Verify test, lint, typecheck, format:check and build-only; update the e2e test but do not run it. Add the iteration 3 log entries and push the branch.
+```
+
+#### Explanation of Changes
+Wrote the [implementation plan](../../superpowers/plans/2026-12-01-explore-single-search.md) and implemented it with TDD: new search bar copy, one parallel `Promise.allSettled` search for books and readers in `ExploreView.vue`, **Books (n)** / **Readers (n)** tabs with `?tab=readers` and keyboard support, the `?uq=` to `?q=` rewrite, removal of `UserSearchBar.vue`, a missing `@req` tag, and the updated Explore e2e test. Frontend tests went from 617 to 623; lint, typecheck, Prettier and build pass.
+
+### 2026-12-01: Review fixes for #195, single search bar in Explore
+
+- **Date:** 2026-12-01
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** frontend, testing
+
+#### Prompt
+```text
+An independent review of your #195 branch found no critical issues. Please fix these in the same worktree, TDD, small conventional commits: per-tab loading instead of one shared flag; no count on a tab whose search failed; Enter on the same query keeps the tab and re-runs the search; keyboard tabs move from the pressed tab and focus via template refs; a test for searches aborted by a newer query; update the stale comment in UserSearchResults.vue.
+```
+
+#### Explanation of Changes
+Applied the six review points to `ExploreView.vue` and `UserSearchResults.vue` with a failing test first for each behaviour change: a `runSearch(q)` that settles each tab independently, `countOf` hiding the count on failure, retry on Enter, keyboard handling from the pressed tab with `useTemplateRef`, and focus and abort tests. Frontend tests went from 623 to 628.
+
 ### 2026-12-01: Design spec for #197, trending order
 
 - **Date:** 2026-12-01
@@ -192,4 +272,3 @@ checks and push.
 
 #### Explanation of Changes
 Added the `MOST_ADDED_CEILING_FACTOR` ceiling with an integration test, the 1 s pause and early stop in the backfill with fake-catalogue tests, a `databaseTarget` helper that refuses a missing `DATABASE_URL` and hides the password, the UTC year and digit-only year field in `AddBookForm`, and the doc updates in the spec, API routes, README and iteration log.
-

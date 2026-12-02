@@ -54,7 +54,7 @@ Then open <http://localhost:3000/health>, which returns `{ "status": "ok", "db":
 | `DELETE` | `/reading-status?bookId=`                         | Deletes the reader's entry for that book (`204` or `404`) |
 | `PUT`    | `/library/:bookId`                                | Adds or updates the book in the reader's library with status, page and dates (`200 OK`) |
 | `DELETE` | `/library/:bookId`                                | Removes the book from the reader's library (`204` or `404`); `DELETE /me/library/:bookId` does the same |
-| `GET`    | `/me/library`                                     | Returns the reader's library with progress, dates, `folderIds` and `tagIds`, supports `?status=` (`200 OK`) |
+| `GET`    | `/me/library`                                     | Returns the reader's library with progress, dates, `folderIds` and `tagIds`, supports `?status=` and `?q=` (title, author or ISBN, typo-tolerant like `GET /book?q=`, best match first) (`200 OK`) |
 | `GET`    | `/me/library/folders`                             | Lists the reader's private folders with their book count (`200 OK`) |
 | `POST`   | `/me/library/folders`                             | Creates a folder (`name`); duplicate names ignoring case answer `409 FOLDER_NAME_TAKEN` (`201`) |
 | `PATCH`  | `/me/library/folders/:folderId`                   | Renames one of the reader's folders (`200`; `404` for another reader's, `409` for a duplicate name) |
@@ -183,6 +183,7 @@ apps/backend/
 │   │   ├── schema.ts      # Tables for the query builder (source of the migrations)
 │   │   ├── schema.sql     # PostgreSQL database schema matching UML specification
 │   │   ├── seed/          # seed-data.ts (readers, books, groups...), populate.ts (writes them), supabase-admin.ts (creates the logins)
+│   │   ├── text-search.ts # pg_trgm matching rules shared by book search and library search
 │   │   └── pool.ts, migrate.ts, seed.ts, backfill-published-years.ts, health-check.ts
 │   ├── app.ts             # createApp(): middleware, the API router and the error handler
 │   └── server.ts          # entry point: builds the repositories and starts the HTTP server
