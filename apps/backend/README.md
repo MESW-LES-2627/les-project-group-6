@@ -118,6 +118,7 @@ Run them inside `apps/backend`, or from the root with `pnpm --filter @bookmarked
 | `db:generate` | Generates SQL migrations from schema using `drizzle-kit`               |
 | `db:migrate`  | Applies pending migrations to the database                             |
 | `db:seed`     | Creates confirmed seed logins in Supabase and fills the database (see [Seed data](#seed-data)) |
+| `db:backfill-years` | Fills `books.published_year` from Open Library for books without one; run once per environment (#197) |
 | `db:studio`   | Opens Drizzle Studio local database viewer                             |
 
 CI runs lint, format check, typecheck, test and build on every pull request (see [`.github/workflows/backend-ci.yml`](../../.github/workflows/backend-ci.yml)).
@@ -183,7 +184,7 @@ apps/backend/
 │   │   ├── schema.sql     # PostgreSQL database schema matching UML specification
 │   │   ├── seed/          # seed-data.ts (readers, books, groups...), populate.ts (writes them), supabase-admin.ts (creates the logins)
 │   │   ├── text-search.ts # pg_trgm matching rules shared by book search and library search
-│   │   └── pool.ts, migrate.ts, seed.ts, health-check.ts
+│   │   └── pool.ts, migrate.ts, seed.ts, backfill-published-years.ts, health-check.ts
 │   ├── app.ts             # createApp(): middleware, the API router and the error handler
 │   └── server.ts          # entry point: builds the repositories and starts the HTTP server
 ├── tests/

@@ -1,4 +1,4 @@
-// @req F-EXP-01 F-BOOK-01 F-BOOK-02
+// @req F-EXP-01 F-BOOK-01 F-BOOK-02 F-EXP-04
 import { test, describe, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../../src/app.js';
@@ -115,6 +115,39 @@ describe('Book API Endpoints', () => {
       const response = await fetch(`${baseUrl}/book/${book.id.value}`, { headers: auth });
       const data = (await response.json()) as { authors: string[] };
       assert.deepStrictEqual(data.authors, []);
+    });
+  });
+
+  test('POST /book saves the year published', async () => {
+    await withApp(app, async (baseUrl) => {
+      const response = await fetch(`${baseUrl}/book`, {
+        method: 'POST',
+        headers: json,
+        body: JSON.stringify({ title: 'Dune', publishedYear: 1965 }),
+      });
+
+      assert.strictEqual(response.status, 201);
+      const data = (await response.json()) as { id: string; publishedYear: number | null };
+      assert.strictEqual(data.publishedYear, 1965);
+      const saved = await bookRepository.findById(BookId.of(data.id));
+      assert.strictEqual(saved?.publishedYear, 1965);
+    });
+  });
+
+  test('POST /book returns 400 for a year before 1000, after this year or not a number', async () => {
+    const nextYear = new Date().getUTCFullYear() + 1;
+    await withApp(app, async (baseUrl) => {
+      for (const publishedYear of [999, nextYear, 'abc']) {
+        const response = await fetch(`${baseUrl}/book`, {
+          method: 'POST',
+          headers: json,
+          body: JSON.stringify({ title: 'Dune', publishedYear }),
+        });
+
+        assert.strictEqual(response.status, 400, `year ${publishedYear}`);
+        const data = (await response.json()) as { error: string };
+        assert.match(data.error, /Year published/);
+      }
     });
   });
 

@@ -17,18 +17,18 @@ import { InMemoryBookRepository } from '../helpers/in-memory-repositories.js';
 const NOW = new Date('2026-11-11T12:00:00Z');
 
 function setup(minutes: BookMinutes[], readers: BookReaders[]) {
-  const windows: RankingWindow[] = [];
+  const windows: { read: RankingWindow[]; added: RankingWindow[] } = { read: [], added: [] };
   const activity: ReadingActivityQuery = {
     countedMinutes: async () => [],
     topBooks: async (window) => {
-      windows.push(window);
+      windows.read.push(window);
       return minutes;
     },
   };
   const progress: ReadingProgressQuery = {
     progressOf: async () => [],
     mostAdded: async (window) => {
-      windows.push(window);
+      windows.added.push(window);
       return readers;
     },
   };
@@ -38,20 +38,74 @@ function setup(minutes: BookMinutes[], readers: BookReaders[]) {
 }
 
 describe('ExploreService', () => {
-  test('asks both rankings for the last 7 days, 10 books each', async () => {
+  test('asks most read for the last 7 days and trending for the last 30 days', async () => {
     const { service, windows } = setup([], []);
 
     await service.overview();
 
-    assert.equal(windows.length, 2);
-    for (const window of windows) {
-      assert.deepEqual(window, { from: new Date('2026-11-04T12:00:00Z'), to: NOW, limit: 10 });
-    }
+    assert.deepEqual(windows.read, [
+      { from: new Date('2026-11-04T12:00:00Z'), to: NOW, limit: 10 },
+    ]);
+    // Additions older than 30 days fall outside the window, so they are not counted.
+    assert.deepEqual(windows.added, [
+      { from: new Date('2026-10-12T12:00:00Z'), to: NOW, limit: 10 },
+    ]);
   });
 
-  test('keeps the ranking, orders ties by title and drops missing books', async () => {
-    const dune = Book.create({ title: 'Dune' });
-    const emma = Book.create({ title: 'Emma' });
+  test('ranks trending by readers, then newest year, then no year, then title', async () => {
+    const dune = Book.create({ title: 'Dune', publishedYear: 1965 });
+    const emma = Book.create({ title: 'Emma', publishedYear: 1815 });
+    const circe = Book.create({ title: 'Circe', publishedYear: 2018 });
+    const beloved = Book.create({ title: 'Beloved' });
+    const anonymous = Book.create({ title: 'Anonymous' });
+    const { service, books } = setup(
+      [],
+      [
+        { bookId: emma.id.value, readers: 3 },
+        { bookId: beloved.id.value, readers: 3 },
+        { bookId: anonymous.id.value, readers: 3 },
+        { bookId: circe.id.value, readers: 3 },
+        { bookId: dune.id.value, readers: 10 },
+        { bookId: 'f0000000-0000-4000-8000-000000000000', readers: 20 },
+      ],
+    );
+    for (const book of [dune, emma, circe, beloved, anonymous]) await books.save(book);
+
+    const { trending } = await service.overview();
+
+    assert.deepEqual(
+      trending.map((r) => [r.book.title.value, r.score]),
+      [
+        ['Dune', 10],
+        ['Circe', 3],
+        ['Emma', 3],
+        ['Anonymous', 3],
+        ['Beloved', 3],
+      ],
+    );
+  });
+
+  test('keeps 10 trending books when more are tied at the last place', async () => {
+    const tied = Array.from({ length: 12 }, (_, i) =>
+      Book.create({ title: `Book ${String(i).padStart(2, '0')}`, publishedYear: 2000 + i }),
+    );
+    const { service, books } = setup(
+      [],
+      tied.map((book) => ({ bookId: book.id.value, readers: 1 })),
+    );
+    for (const book of tied) await books.save(book);
+
+    const { trending } = await service.overview();
+
+    assert.deepEqual(
+      trending.map((r) => r.book.publishedYear),
+      [2011, 2010, 2009, 2008, 2007, 2006, 2005, 2004, 2003, 2002],
+    );
+  });
+
+  test('orders most read ties by title and drops missing books', async () => {
+    const dune = Book.create({ title: 'Dune', publishedYear: 1965 });
+    const emma = Book.create({ title: 'Emma', publishedYear: 1815 });
     const circe = Book.create({ title: 'Circe' });
     const { service, books } = setup(
       [
@@ -60,13 +114,13 @@ describe('ExploreService', () => {
         { bookId: circe.id.value, minutes: 10 },
         { bookId: 'f0000000-0000-4000-8000-000000000000', minutes: 5 },
       ],
-      [{ bookId: circe.id.value, readers: 3 }],
+      [],
     );
     await books.save(dune);
     await books.save(emma);
     await books.save(circe);
 
-    const { mostReadThisWeek, trending } = await service.overview();
+    const { mostReadThisWeek } = await service.overview();
 
     assert.deepEqual(
       mostReadThisWeek.map((r) => [r.book.title.value, r.score]),
@@ -75,10 +129,6 @@ describe('ExploreService', () => {
         ['Emma', 30],
         ['Circe', 10],
       ],
-    );
-    assert.deepEqual(
-      trending.map((r) => [r.book.title.value, r.score]),
-      [['Circe', 3]],
     );
   });
 

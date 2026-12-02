@@ -163,6 +163,8 @@ export interface ApiBook {
   isbn13: string | null;
   pageCount: number;
   coverUrl: string | null;
+  /** Year of first publication, when known (#197). */
+  publishedYear?: number | null;
   isCommunityAdded?: boolean;
   createdAt?: string;
 }
@@ -885,6 +887,8 @@ export interface NewBookPayload {
   authors?: string[];
   isbn13?: string;
   pageCount?: number;
+  /** Year of first publication, 1000 up to the current year. */
+  publishedYear?: number;
   description?: string;
 }
 

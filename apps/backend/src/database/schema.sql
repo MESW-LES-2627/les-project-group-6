@@ -52,6 +52,7 @@ CREATE TABLE books (
     isbn13 VARCHAR(13) UNIQUE,
     page_count INTEGER,
     cover_url TEXT,
+    published_year SMALLINT,
     is_community_added BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );

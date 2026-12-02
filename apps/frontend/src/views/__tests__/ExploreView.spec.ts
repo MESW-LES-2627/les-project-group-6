@@ -82,6 +82,7 @@ describe('ExploreView', () => {
     expect(wrapper.findAll('.cards h3').map((h) => h.text())).toEqual(['Circe', 'Emma']);
     expect(wrapper.text()).toContain('3 readers added it');
     expect(wrapper.text()).toContain('1 reader added it');
+    expect(wrapper.get('.page-tab.active').text()).toBe('Trending this month');
     expect(wrapper.get('.tag-highlight').text()).toBe('#1 Trending');
     expect(wrapper.get('.cards a').attributes('href')).toBe('/library/b1');
 
@@ -100,7 +101,7 @@ describe('ExploreView', () => {
     });
     const { wrapper } = await mountView();
 
-    expect(wrapper.text()).toContain('Nothing is trending this week yet');
+    expect(wrapper.text()).toContain('Nothing is trending this month yet');
     expect(wrapper.findAll('.cards h3').map((h) => h.text())).toEqual(['Middlemarch', 'Beloved']);
     expect(wrapper.text()).toContain('A pick to start with');
     expect(wrapper.find('.tag-highlight').exists()).toBe(false);
@@ -114,7 +115,7 @@ describe('ExploreView', () => {
     api.getExplore.mockResolvedValue({ trending: [], mostReadThisWeek: [], suggestions: [] });
     const { wrapper } = await mountView();
 
-    expect(wrapper.text()).toContain('No books added this week yet.');
+    expect(wrapper.text()).toContain('No books added this month yet.');
     await tab(wrapper, 'Most read this week').trigger('click');
     expect(wrapper.text()).toContain('No reading logged this week yet.');
   });

@@ -213,3 +213,62 @@ An independent review of your #195 branch found no critical issues. Please fix t
 
 #### Explanation of Changes
 Applied the six review points to `ExploreView.vue` and `UserSearchResults.vue` with a failing test first for each behaviour change: a `runSearch(q)` that settles each tab independently, `countOf` hiding the count on failure, retry on Enter, keyboard handling from the pressed tab with `useTemplateRef`, and focus and abort tests. Frontend tests went from 623 to 628.
+
+### 2026-12-01: Design spec for #197, trending order
+
+- **Date:** 2026-12-01
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** docs, architecture
+
+#### Prompt
+```text
+ok, so, i need you know to go to the https://github.com/orgs/MESW-LES-2627/projects/23/views/11 and read the user stories that are assigned to me, (not the pet one) and create a spec implementation guide to each one with me. Gather information with me. When its done we will implement with subagents
+```
+
+#### Explanation of Changes
+Read the story on the project board and the code it touches, asked the author one question at a time about the open choices, and wrote [`2026-12-01-trending-order-design.md`](../../superpowers/specs/2026-12-01-trending-order-design.md) with the agreed decisions, the rejected options, the backend and frontend changes and the tests.
+
+### 2026-12-01: Implementation of #197, trending order
+
+- **Date:** 2026-12-01
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** database, backend, frontend, testing, docs
+
+#### Prompt
+```text
+Implement GitHub issue #197 "Sort trending books by additions and recency" end to end in the
+worktree on branch docs/197-trending-order, following the approved design spec
+docs/superpowers/specs/2026-12-01-trending-order-design.md. Write an implementation plan in
+docs/superpowers/plans first, then execute it task by task with TDD and small conventional
+commits. Run every backend test and database command against the local test database only.
+Verify tests, lint, typecheck, format and build for both apps, update the API routes doc,
+the README deploy section and the iteration logs, then push the branch.
+```
+
+#### Explanation of Changes
+Wrote the [implementation plan](../../superpowers/plans/2026-12-01-trending-order.md) and implemented it: migration `0016` with `books.published_year`, the `PublishedYear` value object, the year in the repository, DTOs, `POST /book` and the Open Library import, `WITH TIES` in `mostAdded`, the 30-day window and tie-break in `ExploreService`, the `db:backfill-years` script with fakes in its tests, the **Year published** field and the **Trending this month** tab. Updated the API routes doc, both READMEs and the iteration log.
+
+### 2026-12-01: Review fixes for #197, trending order
+
+- **Date:** 2026-12-01
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** backend, frontend, testing, docs
+
+#### Prompt
+```text
+An independent review of the #197 branch found nothing blocking. Fix with TDD and small
+commits: cap the WITH TIES query at limit*20 and document it in the spec; make the backfill
+refuse to run without DATABASE_URL and log the target host and database; pause 1000 ms and
+stop after 5 failures in a row; use the UTC year in the add-book form; make the year a text
+field with digit validation; document that publishedYear must be a JSON number. Re-run all
+checks and push.
+```
+
+#### Explanation of Changes
+Added the `MOST_ADDED_CEILING_FACTOR` ceiling with an integration test, the 1 s pause and early stop in the backfill with fake-catalogue tests, a `databaseTarget` helper that refuses a missing `DATABASE_URL` and hides the password, the UTC year and digit-only year field in `AddBookForm`, and the doc updates in the spec, API routes, README and iteration log.
