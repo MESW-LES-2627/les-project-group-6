@@ -71,6 +71,7 @@ export class BookService {
         isbn13: found.isbn13,
         pageCount: found.pageCount,
         coverUrl: found.coverUrl,
+        publishedYear: found.publishedYear,
         isCommunityAdded: false,
         authors: found.authors,
       });

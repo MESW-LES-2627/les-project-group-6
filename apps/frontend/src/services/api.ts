@@ -164,6 +164,8 @@ export interface ApiBook {
   /** Null when the catalogue does not know it. */
   pageCount: number | null;
   coverUrl: string | null;
+  /** Year of first publication, when known (#197). */
+  publishedYear?: number | null;
   isCommunityAdded?: boolean;
   createdAt?: string;
 }
@@ -273,9 +275,23 @@ export async function getHealth(): Promise<string> {
   return body.status;
 }
 
-export async function getUserLibrary(statusFilter?: ReadingStatus): Promise<ApiLibraryItem[]> {
-  const query = statusFilter ? `?status=${encodeURIComponent(statusFilter)}` : '';
-  const response = await apiFetch(`/me/library${query}`);
+export interface LibraryRequest {
+  status?: ReadingStatus;
+  /** F-LIB-01: title, author or ISBN; the server matches it like book search, best first. */
+  q?: string;
+  /** Cancels the request, for example when a newer search starts. */
+  signal?: AbortSignal;
+}
+
+export async function getUserLibrary(request: LibraryRequest = {}): Promise<ApiLibraryItem[]> {
+  const { status, q, signal } = request;
+  const text = q?.trim();
+  const params = [
+    status ? `status=${encodeURIComponent(status)}` : '',
+    text ? `q=${encodeURIComponent(text)}` : '',
+  ].filter(Boolean);
+  const query = params.length > 0 ? `?${params.join('&')}` : '';
+  const response = await apiFetch(`/me/library${query}`, { signal });
 
   if (!response.ok) {
     throw new Error(`Failed to load user library: HTTP ${response.status}`);
@@ -895,6 +911,8 @@ export interface NewBookPayload {
   authors?: string[];
   isbn13?: string;
   pageCount?: number;
+  /** Year of first publication, 1000 up to the current year. */
+  publishedYear?: number;
   description?: string;
 }
 

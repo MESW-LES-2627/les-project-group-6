@@ -1,5 +1,5 @@
 {
-  "id": "ae2e63e1-6c89-4d96-ad9c-329be309ad31",
+  "id": "52c5898f-14af-44fa-8d8f-af52c51e3f39",
   "prevId": "962ef911-441c-49cf-a126-e5d4c6ca34e9",
   "version": "7",
   "dialect": "postgresql",
@@ -612,6 +612,12 @@
         "cover_url": {
           "name": "cover_url",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "published_year": {
+          "name": "published_year",
+          "type": "smallint",
           "primaryKey": false,
           "notNull": false
         },
@@ -2187,12 +2193,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": 0
-        },
-        "start_page": {
-          "name": "start_page",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
         },
         "created_at": {
           "name": "created_at",
