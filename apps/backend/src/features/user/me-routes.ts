@@ -86,17 +86,10 @@ export function meRoutes(
 
   router.get('/me/streak', authenticated, withUser, async (_req, res) => {
     const user = currentUser(res);
-    const status = StreakService.statusOf(user, new Date());
-    const days = streaks ? await streaks.getStreakCalendar(user.id) : [];
-    res.status(200).json({
-      current: status.currentStreak,
-      longest: status.longestStreak,
-      readToday: status.readToday,
-      lastReadDate: status.lastReadDate,
-      streakType: status.streakType,
-      freezesLeft: 0,
-      days,
-    });
+    const summary = streaks
+      ? await streaks.summaryFor(user)
+      : StreakService.summaryOf(user, new Date(), []);
+    res.status(200).json(summary);
   });
 
   router.patch('/me', authenticated, withUser, async (req, res) => {

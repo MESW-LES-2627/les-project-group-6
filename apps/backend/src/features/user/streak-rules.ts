@@ -1,7 +1,7 @@
 import type { ReadingStatusType } from '../reading-status/reading-state.js';
 
-/** A timed session counts for the streak once it reaches this many counted minutes. */
-export const MIN_STREAK_SESSION_MINUTES = 5;
+/** A day counts for the streak once the reader's timed sessions that day add up to this many counted minutes. */
+export const MIN_STREAK_DAY_MINUTES = 5;
 
 /** Logging progress counts for the streak once the page moves forward by this many pages. */
 export const MIN_STREAK_PAGES = 5;
@@ -12,9 +12,12 @@ export interface ReadingSnapshot {
   page: number;
 }
 
-/** A finished timed session counts as reading when it lasted at least 5 minutes. */
-export function sessionCountsForStreak(countedMinutes: number): boolean {
-  return countedMinutes >= MIN_STREAK_SESSION_MINUTES;
+/**
+ * A day counts as reading when the counted minutes of the sessions that ended on it add up
+ * to at least 5, so two short sessions count like one long one (F-READ-04).
+ */
+export function dayMinutesCountForStreak(totalMinutes: number): boolean {
+  return totalMinutes >= MIN_STREAK_DAY_MINUTES;
 }
 
 /**

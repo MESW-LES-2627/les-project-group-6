@@ -25,7 +25,7 @@ import {
   users,
   userTags,
 } from '../schema.js';
-import { MIN_STREAK_SESSION_MINUTES } from '../../features/user/streak-rules.js';
+import { dayMinutesCountForStreak } from '../../features/user/streak-rules.js';
 import { Email, User, UserId, Username } from '../../features/user/user.js';
 import {
   BOOKS,
@@ -83,10 +83,15 @@ function streakFromSessions(
     username: Username.of(reader.username),
     displayName: reader.displayName,
   });
-  const daysAgo = SESSIONS.filter(
-    ([key, , , minutes]) => key === reader.key && minutes >= MIN_STREAK_SESSION_MINUTES,
-  ).map(([, , days]) => days);
-  for (const days of [...new Set(daysAgo)].sort((a, b) => b - a)) {
+  // A day counts once the reader's sessions that day add up to 5+ minutes.
+  const minutesByDaysAgo = new Map<number, number>();
+  for (const [key, , days, minutes] of SESSIONS) {
+    if (key === reader.key) minutesByDaysAgo.set(days, (minutesByDaysAgo.get(days) ?? 0) + minutes);
+  }
+  const daysAgo = [...minutesByDaysAgo]
+    .filter(([, minutes]) => dayMinutesCountForStreak(minutes))
+    .map(([days]) => days);
+  for (const days of daysAgo.sort((a, b) => b - a)) {
     user.recordReadingDay(clock.date(-days));
   }
   return {

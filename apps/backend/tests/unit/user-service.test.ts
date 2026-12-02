@@ -3,6 +3,8 @@ import { beforeEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { AuthIdentity } from '../../src/features/auth/auth-provider.js';
 import { Friendship } from '../../src/features/friend/friend.js';
+import type { LibraryItemView } from '../../src/features/library/library-query.js';
+import { StreakService } from '../../src/features/user/streak-service.js';
 import { UserService } from '../../src/features/user/user-service.js';
 import {
   Email,
@@ -226,8 +228,7 @@ describe('UserService', () => {
       assert.equal(profile.isSelf, false);
       assert.equal(profile.isVisible, false);
       assert.equal(profile.friendshipStatus, 'none');
-      assert.equal(profile.currentStreak, 0);
-      assert.equal(profile.longestStreak, 0);
+      assert.equal(profile.streak, null);
       assert.equal(profile.totalMinutes, 0);
       assert.equal(profile.sessionsCount, 0);
     });
@@ -279,12 +280,86 @@ describe('UserService', () => {
         new UserService(users, friends, sessions, () => new Date(`${day}T12:00:00Z`));
 
       const alive = await onDay('2026-11-17').getProfileByUsername('target_user', target.id.value);
-      assert.equal(alive.currentStreak, 2);
-      assert.equal(alive.longestStreak, 2);
+      assert.equal(alive.streak?.current, 2);
+      assert.equal(alive.streak?.longest, 2);
 
       const broken = await onDay('2026-11-18').getProfileByUsername('target_user', target.id.value);
-      assert.equal(broken.currentStreak, 0);
-      assert.equal(broken.longestStreak, 2);
+      assert.equal(broken.streak?.current, 0);
+      assert.equal(broken.streak?.longest, 2);
+    });
+
+    // #193: another reader's profile shows the same streak and calendar as their own Home.
+    test('a visible profile has the same streak summary as GET /me/streak', async () => {
+      const viewer = await seed('viewer_user');
+      const target = await seed('target_user', 'public');
+      target.recordReadingDay('2026-11-15');
+      target.recordReadingDay('2026-11-16');
+      await users.save(target);
+      const at = () => new Date('2026-11-16T20:00:00Z');
+      const streaks = new StreakService(users, sessions, at);
+
+      const profile = await new UserService(
+        users,
+        friends,
+        sessions,
+        at,
+        streaks,
+      ).getProfileByUsername('target_user', viewer.id.value);
+
+      assert.deepStrictEqual(profile.streak, await streaks.summaryFor(target));
+      assert.equal(profile.streak?.current, 2);
+      assert.deepStrictEqual(
+        profile.streak?.days.filter((d) => d.read).map((d) => d.date),
+        ['2026-11-15', '2026-11-16'],
+      );
+    });
+
+    test('a visible profile shows books in progress and finished, without folders or tags', async () => {
+      const viewer = await seed('viewer_user');
+      await seed('target_user', 'public');
+      await seed('hidden_user', 'private');
+      const item = (id: string, status: LibraryItemView['status']): LibraryItemView => ({
+        id,
+        book: {
+          id: `book-${id}`,
+          title: `Book ${id}`,
+          authors: ['An Author'],
+          description: null,
+          isbn13: null,
+          pageCount: 300,
+          coverUrl: null,
+          isCommunityAdded: false,
+          createdAt: '2026-11-01T00:00:00.000Z',
+        },
+        status,
+        currentPage: 10,
+        startedOn: null,
+        finishedOn: null,
+        updatedAt: '2026-11-20T00:00:00.000Z',
+        folderIds: ['private-folder'],
+        tagIds: ['private-tag'],
+      });
+      const library = {
+        forUser: async () => [
+          item('1', 'in-progress'),
+          item('2', 'finished'),
+          item('3', 'not-started'),
+          item('4', 'did-not-finish'),
+        ],
+      };
+      const withBooks = new UserService(users, friends, sessions, undefined, undefined, library);
+
+      const visible = await withBooks.getProfileByUsername('target_user', viewer.id.value);
+      assert.deepEqual(
+        visible.books?.map((b) => [b.status, b.folderIds, b.tagIds]),
+        [
+          ['in-progress', [], []],
+          ['finished', [], []],
+        ],
+      );
+
+      const hidden = await withBooks.getProfileByUsername('hidden_user', viewer.id.value);
+      assert.equal(hidden.books, null);
     });
 
     test('ignores @ prefix and handles case-insensitivity', async () => {

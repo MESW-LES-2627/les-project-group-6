@@ -494,7 +494,7 @@ Feature: Anti-cheat
 **Rules**
 
 1. A day counts toward the streak when the user, that day (in their timezone):
-    - finishes a session of at least **5 counted minutes**; or
+    - finishes sessions that add up to at least **5 counted minutes** that day (one session or several shorter ones); or
     - moves a book that is **in progress** forward by at least **5 pages**; or
     - moves a book from **in progress** to **finished**.
 
