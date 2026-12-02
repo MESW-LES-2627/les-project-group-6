@@ -2,6 +2,7 @@ import type { Clock } from '../../utils/clock.js';
 import { BusinessRuleViolationError, NotFoundError } from '../../utils/errors.js';
 import { BookId } from '../book/book.js';
 import type { IBookRepository } from '../book/book-repository.js';
+import type { PageProgress } from '../reading-status/reading-state.js';
 import type { ReadingStatusService } from '../reading-status/reading-status-service.js';
 import { UserId } from '../user/user.js';
 import type { StreakService } from '../user/streak-service.js';
@@ -28,6 +29,8 @@ export interface CancelReadingSessionCommand {
 export interface FinishReadingSessionCommand {
   id: unknown;
   userId: unknown;
+  /** The page the reader stopped on; missing or null counts 0 pages. */
+  endPage?: unknown;
 }
 
 /** Domain event: a reader stopped a session and its minutes were saved. */
@@ -76,7 +79,8 @@ export class ReadingSessionService {
         throw new AnotherSessionActiveError();
       }
 
-      const session = ReadingSession.start(userId, bookId, this.now());
+      const startPage = (await this.readingStatuses?.sessionStartPage(userId, bookId)) ?? 0;
+      const session = ReadingSession.start(userId, bookId, this.now(), startPage);
       await sessions.save(session);
       return session;
     });
@@ -85,16 +89,34 @@ export class ReadingSessionService {
     return session;
   }
 
-  /** Stops the timer and records the minutes measured by the server. */
+  /**
+   * Stops the timer and records the minutes measured by the server and, when the
+   * reader gives the page they stopped on, the pages read (F-GRP-04). The page is
+   * checked against the book, and the reader's library moves to it.
+   */
   async finish(command: FinishReadingSessionCommand): Promise<ReadingSession> {
     const session = await this.sessions.findById(ReadingSessionId.of(command.id));
     if (!session) throw new NotFoundError('Reading session');
 
-    session.finish(UserId.of(command.userId), this.now());
+    const reader = UserId.of(command.userId);
+    // 403/409 before 400: whether the reader may stop it is checked before the page.
+    session.requireCanFinish(reader);
+    const endPage = await this.endPageOf(session, command.endPage);
+    session.finish(reader, this.now(), endPage);
     await this.sessions.save(session);
+
+    // The session is saved: what follows must not turn a committed finish into an
+    // error, or a retry would get 409. Each step is best-effort and logged.
+    if (endPage) {
+      await this.bestEffort('library page', () =>
+        this.readingStatuses?.recordPageReached(session.userId, session.bookId, endPage),
+      );
+    }
     // F-READ-04: only sessions of 5+ minutes count for the streak.
     if (sessionCountsForStreak(session.countedMinutes)) {
-      await this.streakService?.recordReadToday(session.userId, session.endedAt ?? undefined);
+      await this.bestEffort('streak', () =>
+        this.streakService?.recordReadToday(session.userId, session.endedAt ?? undefined),
+      );
     }
     // Published once, after the session is saved.
     const event: SessionCompleted = {
@@ -105,7 +127,9 @@ export class ReadingSessionService {
       endedAt: session.endedAt ?? this.now(),
       countedMinutes: session.countedMinutes,
     };
-    for (const listener of this.listeners) await listener.sessionCompleted(event);
+    for (const listener of this.listeners) {
+      await this.bestEffort('SessionCompleted listener', () => listener.sessionCompleted(event));
+    }
     return session;
   }
 
@@ -128,5 +152,24 @@ export class ReadingSessionService {
 
   elapsedSeconds(session: ReadingSession): number {
     return session.elapsedSecondsAt(this.now());
+  }
+
+  /** The end page as progress in the session's book: a whole number within its page count. */
+  private async endPageOf(
+    session: ReadingSession,
+    raw: unknown,
+  ): Promise<PageProgress | undefined> {
+    if (raw === undefined || raw === null) return undefined;
+    const book = await this.books.findById(session.bookId);
+    if (!book) throw new NotFoundError('Book');
+    return book.progressAt(raw, 'endPage');
+  }
+
+  private async bestEffort(step: string, work: () => Promise<unknown> | undefined): Promise<void> {
+    try {
+      await work();
+    } catch (error) {
+      console.error(`Reading session finished, but the ${step} step failed:`, error);
+    }
   }
 }

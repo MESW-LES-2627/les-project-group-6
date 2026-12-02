@@ -207,7 +207,7 @@ export class Book {
   }
 
   /** The reader's progress in this book, bounded by its page count when known. */
-  progressAt(page: unknown): PageProgress {
-    return PageProgress.of(page, this.pageCount);
+  progressAt(page: unknown, field?: string): PageProgress {
+    return PageProgress.of(page, this.pageCount, field);
   }
 }

@@ -20,6 +20,7 @@ function setup(minutes: BookMinutes[], readers: BookReaders[]) {
   const windows: { read: RankingWindow[]; added: RankingWindow[] } = { read: [], added: [] };
   const activity: ReadingActivityQuery = {
     countedMinutes: async () => [],
+    pagesRead: async () => [],
     topBooks: async (window) => {
       windows.read.push(window);
       return minutes;
@@ -27,6 +28,7 @@ function setup(minutes: BookMinutes[], readers: BookReaders[]) {
   };
   const progress: ReadingProgressQuery = {
     progressOf: async () => [],
+    booksFinished: async () => [],
     mostAdded: async (window) => {
       windows.added.push(window);
       return readers;

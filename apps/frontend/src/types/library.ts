@@ -13,7 +13,10 @@ export interface LibraryBook {
   /** Portrait cover for the detail page; falls back to `cover`. */
   detailCover?: string;
   status: ReadingStatus;
+  /** Page count for display; at least 1, even when the catalogue does not know it. */
   pages: number;
+  /** The book's real page count; null when unknown, so progress has no upper bound. */
+  pageCount?: number | null;
   /** Page the reader stopped at; 0 for a book that is not started. */
   currentPage: number;
   /** Not served by the API yet; the genre filter only lists genres that books have. */

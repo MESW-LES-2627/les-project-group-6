@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, isNotNull, lt, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, isNotNull, lt, or, sql, type SQL } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { readingSessions } from '../../database/schema.js';
 
@@ -7,6 +7,13 @@ export interface MinutesRead {
   userId: string;
   bookId: string;
   minutes: number;
+}
+
+/** Pages one reader read in one book, recorded when their sessions stopped. */
+export interface PagesRead {
+  userId: string;
+  bookId: string;
+  pages: number;
 }
 
 /** Counted minutes all readers read in one book. */
@@ -24,11 +31,17 @@ export interface RankingWindow {
   limit: number;
 }
 
-export interface ActivityWindow {
-  userIds: readonly string[];
+/** When one reader's sessions start to count. */
+export interface ReaderWindow {
+  userId: string;
   /** Inclusive. */
   from: Date;
-  /** Exclusive. */
+}
+
+export interface ActivityWindow {
+  /** One start per reader: a group member counts from when they joined (F-GRP-04). */
+  windows: readonly ReaderWindow[];
+  /** Exclusive, the same for every reader. */
   to: Date;
   /** Only this book, when given. */
   bookId?: string;
@@ -42,9 +55,16 @@ export interface ActivityWindow {
 export interface ReadingActivityQuery {
   /**
    * Counted minutes per reader and book. A session counts once it has ended, and
-   * on the day it ended: it must end inside [from, to). Running sessions do not count.
+   * in full when it ended: it must end inside [reader's from, to), even if it
+   * started earlier. Running sessions do not count.
    */
   countedMinutes(window: ActivityWindow): Promise<MinutesRead[]>;
+
+  /**
+   * Pages read per reader and book, from the same sessions as `countedMinutes`.
+   * Books with no pages are left out.
+   */
+  pagesRead(window: ActivityWindow): Promise<PagesRead[]>;
 
   /**
    * Books ranked by the counted minutes of all readers, with the same rule as
@@ -57,7 +77,7 @@ export class DrizzleReadingActivityQuery implements ReadingActivityQuery {
   constructor(private readonly db: NodePgDatabase) {}
 
   async countedMinutes(window: ActivityWindow): Promise<MinutesRead[]> {
-    if (window.userIds.length === 0) return [];
+    if (window.windows.length === 0) return [];
     return this.db
       .select({
         userId: readingSessions.userId,
@@ -65,16 +85,22 @@ export class DrizzleReadingActivityQuery implements ReadingActivityQuery {
         minutes: sql<number>`coalesce(sum(${readingSessions.countedMinutes}), 0)::int`,
       })
       .from(readingSessions)
-      .where(
-        and(
-          inArray(readingSessions.userId, [...window.userIds]),
-          window.bookId ? eq(readingSessions.bookId, window.bookId) : undefined,
-          isNotNull(readingSessions.endedAt),
-          gte(readingSessions.endedAt, window.from.toISOString()),
-          lt(readingSessions.endedAt, window.to.toISOString()),
-        ),
-      )
+      .where(endedInWindows(window))
       .groupBy(readingSessions.userId, readingSessions.bookId);
+  }
+
+  async pagesRead(window: ActivityWindow): Promise<PagesRead[]> {
+    if (window.windows.length === 0) return [];
+    return this.db
+      .select({
+        userId: readingSessions.userId,
+        bookId: readingSessions.bookId,
+        pages: sql<number>`sum(${readingSessions.pagesRead})::int`,
+      })
+      .from(readingSessions)
+      .where(endedInWindows(window))
+      .groupBy(readingSessions.userId, readingSessions.bookId)
+      .having(sql`sum(${readingSessions.pagesRead}) > 0`);
   }
 
   async topBooks(window: RankingWindow): Promise<BookMinutes[]> {
@@ -95,4 +121,21 @@ export class DrizzleReadingActivityQuery implements ReadingActivityQuery {
       .orderBy(desc(minutes), asc(readingSessions.bookId))
       .limit(window.limit);
   }
+}
+
+/** Finished sessions of the window's readers that ended inside each reader's own window. */
+function endedInWindows(window: ActivityWindow): SQL | undefined {
+  return and(
+    or(
+      ...window.windows.map((w) =>
+        and(
+          eq(readingSessions.userId, w.userId),
+          gte(readingSessions.endedAt, w.from.toISOString()),
+        ),
+      ),
+    ),
+    window.bookId ? eq(readingSessions.bookId, window.bookId) : undefined,
+    isNotNull(readingSessions.endedAt),
+    lt(readingSessions.endedAt, window.to.toISOString()),
+  );
 }

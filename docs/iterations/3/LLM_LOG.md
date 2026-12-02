@@ -272,3 +272,52 @@ checks and push.
 
 #### Explanation of Changes
 Added the `MOST_ADDED_CEILING_FACTOR` ceiling with an integration test, the 1 s pause and early stop in the backfill with fake-catalogue tests, a `databaseTarget` helper that refuses a missing `DATABASE_URL` and hides the password, the UTC year and digit-only year field in `AddBookForm`, and the doc updates in the spec, API routes, README and iteration log.
+
+### 2026-12-01: Design spec for #191, count only reading done after joining
+
+- **Date:** 2026-12-01
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** docs, architecture
+
+#### Prompt
+```text
+ok, so, i need you know to go to the https://github.com/orgs/MESW-LES-2627/projects/23/views/11 and read the user stories that are assigned to me, (not the pet one) and create a spec implementation guide to each one with me. Gather information with me. When its done we will implement with subagents
+```
+
+#### Explanation of Changes
+Read the story on the project board and the code it touches, asked the author one question at a time about the open choices, and wrote [`2026-12-01-count-reading-after-joining-design.md`](../../superpowers/specs/2026-12-01-count-reading-after-joining-design.md) with the agreed decisions, the rejected options, the backend and frontend changes and the tests.
+
+### 2026-12-01: Implement #191, count only reading done after joining
+
+- **Date:** 2026-12-01
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** backend, database, frontend, testing, docs
+
+#### Prompt
+```text
+You are implementing one user story end to end in a university project repo. Story: GitHub issue #191 "Count only reading done after joining a group". The agreed design spec is docs/superpowers/specs/2026-12-01-count-reading-after-joining-design.md; it is the source of truth. Write an implementation plan, then execute it task by task with TDD and small conventional commits, verify backend and frontend test/lint/typecheck/format/build against a local database only, update the requirements and API routes docs and the iteration 3 logs, then push the branch.
+```
+
+#### Explanation of Changes
+Wrote the [implementation plan](../../superpowers/plans/2026-12-01-count-reading-after-joining.md) and implemented it with tests first: a `memberWindows` helper, per-reader windows in the reading activity and progress contracts, pages and books scoring strategies, book club rounds following the join rule, `start_page` on reading sessions with the end page rule in the entity, migration `0016` (column plus streak challenges to minutes), the `endPage` on the finish route, and the session screen, create form and leaderboard changes. Updated the requirements, API routes and table UML docs and the iteration 3 log. Small deviations from the spec are listed in the [iteration log](log.md).
+
+### 2026-12-01: Review fixes for #191
+
+- **Date:** 2026-12-01
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** backend, frontend, testing
+
+#### Prompt
+```text
+An independent review of your #191 branch found nothing critical. Please fix these in the same worktree, TDD, small conventional commits: the timer freezes when a stop is refused; books without a page count cap the page at 1; the continue-session e2e meets the new confirm; a failure after the session is saved returns 500; re-reading a finished book; the library page moves backwards; check order and endPage error wording; a wrong comment; pre-migration sessions; tests for an unchanged end page and joining after the period end.
+```
+
+#### Explanation of Changes
+Fixed each review point with a test first: the timer no longer stops itself, the page field carries an unknown page count, post-save steps are best-effort, finished books are re-read from page 0, the library page only moves forward, owner and finished checks run before the end page check, pre-migration sessions skip the page checks, and the e2e accepts the prompt. Details and commits are in the [iteration log](log.md).
+

@@ -64,7 +64,7 @@ A quick list of everything the product does. Each item points to its detailed bu
 - Each group has a chat with support for images and videos. [F-GRP-02]
 - Each group has a leaderboard. Timer minutes go to the group leaderboard and to the profile. [F-GRP-03]
 - **Challenge:** members run reading sessions to earn points. Whoever reads the most wins. The creator chooses the duration. During the challenge, each session must be linked to the book the user is reading. [F-GRP-04]
-    - The win metric can be customized: most minutes, most pages, most books finished, or longest streak. [F-GRP-05]
+    - The win metric can be customized: most minutes, most pages or most books finished. Only reading done after a member joined counts. [F-GRP-05]
     - Optional: team vs team. [F-GRP-06]
 - **Book club:** one book is selected for the whole club, with a goal and a deadline, e.g. "read book X in 1 month". Every session on that book adds points to the group. If everyone finishes the book by the deadline, the round is completed. [F-GRP-07]
     - Members can propose books and vote on the next one before the creator selects it. Proposals can be anonymous or not. [F-GRP-08]
@@ -751,15 +751,19 @@ Groups come in two categories: **Challenge** (compete) and **Book Club** (read o
 
 **Rules**
 
-1. The creator sets the **start date**, **duration** (e.g. 1 week, 1 month, custom), the **win metric** (F-GRP-05, default: minutes) and **anti-cheat** (F-READ-03).
+1. The creator sets the **start date**, **duration** (e.g. 1 week, 1 month, custom), the **win metric** (**minutes**, **pages** or **books**, see F-GRP-05, default: minutes) and **anti-cheat** (F-READ-03).
 2. During the challenge, every session must be linked to a book the user is reading. Any book can count.
-3. Only counted minutes from sessions inside the challenge period count.
-4. When the challenge ends:
+3. Only reading inside the challenge period counts.
+4. **Only reading done after the member joined counts.** Each member counts from the later of their join time and the start of the period, so a newcomer starts at 0 and does not bring their history. A session counts in full when it ends inside that window, even if it started before. Leaving and joining again starts a new window. The same rule applies to book club rounds (F-GRP-07).
+    - **Minutes:** counted minutes of sessions that ended in the window.
+    - **Pages:** pages read in those sessions, recorded when the session stops (end page minus start page). The end page cannot be lower than the start page or above the book's page count; stopping on the start page asks for confirmation and counts 0 pages.
+    - **Books:** books marked Finished with a finish date from the day the member joined (or the start date) to the end date.
+5. When the challenge ends:
     - The leaderboard is frozen.
     - The member in first place wins. Ties: all tied members win. **[Proposed default]**
     - The winner's "challenges won" count increases, and badges are checked.
     - A result message is posted in the chat and the feed.
-5. A finished challenge can be restarted with the same members and settings ("rematch").
+6. A finished challenge can be restarted with the same members and settings ("rematch").
 
 **Lifecycle**
 
@@ -800,9 +804,10 @@ Feature: Challenge
 | Metric | Winner is the member with… |
 | --- | --- |
 | Most minutes (default) | the most counted minutes |
-| Most pages | the most pages logged (requires page tracking) |
+| Most pages | the most pages read in reading sessions (end page minus start page) |
 | Most books finished | the most books marked Finished during the challenge |
-| Longest streak | the longest daily streak within the challenge period |
+
+The longest streak metric was removed in iteration 3 (#191): a challenge streak needs a per-day reading history that does not exist. Existing streak challenges rank by minutes.
 
 #### F-GRP-06 — Team vs team challenge · Could
 

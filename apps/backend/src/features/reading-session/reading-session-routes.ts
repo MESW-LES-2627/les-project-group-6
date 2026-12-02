@@ -13,7 +13,11 @@ export function readingSessionRoutes(sessions: ReadingSessionService): Router {
   });
 
   router.patch('/reading-sessions/:id/finish', async (req, res) => {
-    const session = await sessions.finish({ id: req.params.id, userId: currentUserId(res) });
+    const session = await sessions.finish({
+      id: req.params.id,
+      userId: currentUserId(res),
+      endPage: req.body?.endPage,
+    });
     res.status(200).json(toReadingSessionDto(session, session.durationSeconds));
   });
 

@@ -1,8 +1,10 @@
-// @req F-READ-01
+// @req F-READ-01 F-GRP-04
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { BookId } from '../../src/features/book/book.js';
+import { PageProgress } from '../../src/features/reading-status/reading-state.js';
 import {
+  EndPageBeforeStartError,
   MAX_COUNTED_SECONDS,
   NotSessionOwnerError,
   ReadingSession,
@@ -47,5 +49,57 @@ describe('ReadingSession', () => {
   test('only the reader who started it can finish it', () => {
     const session = ReadingSession.start(UserId.generate(), BookId.generate(), START);
     assert.throws(() => session.finish(UserId.generate(), after(60)), NotSessionOwnerError);
+  });
+
+  describe('pages read', () => {
+    const reader = UserId.generate();
+
+    test('a new session remembers the page it started on, 0 by default', () => {
+      assert.equal(ReadingSession.start(reader, BookId.generate(), START, 40).startPage, 40);
+      assert.equal(ReadingSession.start(reader, BookId.generate(), START).startPage, 0);
+    });
+
+    test('pages read is the end page minus the start page', () => {
+      const session = ReadingSession.start(reader, BookId.generate(), START, 40);
+      session.finish(reader, after(60), PageProgress.of(70));
+      assert.equal(session.pagesRead, 30);
+    });
+
+    test('no end page, or the same page, counts 0 pages', () => {
+      const without = ReadingSession.start(reader, BookId.generate(), START, 40);
+      without.finish(reader, after(60));
+      assert.equal(without.pagesRead, 0);
+
+      const same = ReadingSession.start(reader, BookId.generate(), START, 40);
+      same.finish(reader, after(60), PageProgress.of(40));
+      assert.equal(same.pagesRead, 0);
+      assert.equal(same.isActive, false);
+    });
+
+    test('an end page below the start page is rejected and the session keeps running', () => {
+      const session = ReadingSession.start(reader, BookId.generate(), START, 40);
+      assert.throws(
+        () => session.finish(reader, after(60), PageProgress.of(39)),
+        EndPageBeforeStartError,
+      );
+      assert.equal(session.isActive, true);
+      assert.equal(session.pagesRead, 0);
+    });
+
+    test('a session started before pages were recorded counts 0 pages', () => {
+      const session = ReadingSession.reconstitute({
+        id: ReadingSession.start(reader, BookId.generate(), START).id,
+        userId: reader,
+        bookId: BookId.generate(),
+        startedAt: START,
+        endedAt: null,
+        durationSeconds: 0,
+        countedMinutes: 0,
+        startPage: null,
+        pagesRead: 0,
+      });
+      session.finish(reader, after(60), PageProgress.of(120));
+      assert.equal(session.pagesRead, 0);
+    });
   });
 });

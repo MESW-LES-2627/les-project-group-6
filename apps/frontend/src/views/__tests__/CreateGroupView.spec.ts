@@ -1,4 +1,4 @@
-// @req F-GRP-01
+// @req F-GRP-01 F-GRP-04
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -246,6 +246,16 @@ describe('CreateGroupView', () => {
     expect(inviteToGroup.mock.calls.map((c) => c[1]).sort()).toEqual([MAYA.id, JONAH.id].sort());
   });
 
+  it('offers minutes, pages and books as win metrics, without streak', () => {
+    const wrapper = mountView();
+    expect(wrapper.findAll('#metric option').map((o) => o.text())).toEqual([
+      'Minutes',
+      'Pages',
+      'Books',
+    ]);
+    expect(wrapper.findAll('.chip').map((b) => b.text())).toEqual(['Minutes', 'Pages', 'Books']);
+  });
+
   it('updates the preview from the challenge period, metric shortcut and fair-play rules', async () => {
     const wrapper = mountView();
     const preview = wrapper.get('.glance');
@@ -259,10 +269,10 @@ describe('CreateGroupView', () => {
     await wrapper.get('#duration').setValue('7');
     expect(preview.text()).toContain('1–7 December 2026');
 
-    const streak = wrapper.findAll('.chip').find((b) => b.text() === 'Streak')!;
-    await streak.trigger('click');
-    expect(streak.attributes('aria-pressed')).toBe('true');
-    expect(preview.text()).toContain('Winner: longest daily streak');
+    const books = wrapper.findAll('.chip').find((b) => b.text() === 'Books')!;
+    await books.trigger('click');
+    expect(books.attributes('aria-pressed')).toBe('true');
+    expect(preview.text()).toContain('Winner: most books finished');
 
     const toggle = (label: string) => wrapper.get(`[role="switch"][aria-label="${label}"]`);
     await toggle('Simple timer').trigger('click');

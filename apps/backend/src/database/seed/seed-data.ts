@@ -448,7 +448,7 @@ export interface SeedChallenge {
   /** Days from today: negative is in the past. */
   startInDays: number;
   durationDays: number;
-  metric: 'minutes' | 'pages' | 'books' | 'streak';
+  metric: 'minutes' | 'pages' | 'books';
 }
 
 export const CHALLENGES: SeedChallenge[] = [

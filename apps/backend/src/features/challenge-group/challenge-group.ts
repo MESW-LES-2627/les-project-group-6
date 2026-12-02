@@ -3,7 +3,8 @@ import { InvalidValueError } from '../../utils/errors.js';
 import type { UserId } from '../user/user.js';
 import { GroupId, type GroupName, type Membership } from '../group/group.js';
 
-export const WIN_METRICS = ['minutes', 'pages', 'books', 'streak'] as const;
+// #191: no streak; a challenge streak would need a per-day reading history.
+export const WIN_METRICS = ['minutes', 'pages', 'books'] as const;
 export type WinMetricType = (typeof WIN_METRICS)[number];
 
 export class InvalidWinMetricError extends InvalidValueError {

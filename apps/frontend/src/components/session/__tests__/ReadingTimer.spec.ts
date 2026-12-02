@@ -32,6 +32,19 @@ describe('ReadingTimer', () => {
     wrapper.unmount();
   });
 
+  it('keeps ticking after stop: the page decides whether the session ends', async () => {
+    vi.useFakeTimers();
+    const wrapper = mount(ReadingTimer, { props: { initialSeconds: 60 } });
+
+    await wrapper.get('.timer-button--stop').trigger('click');
+    vi.advanceTimersByTime(2000);
+    await wrapper.vm.$nextTick();
+
+    expect(wrapper.emitted('stop')).toHaveLength(1);
+    expect(wrapper.get('.timer-time').text()).toBe('00:01:02');
+    wrapper.unmount();
+  });
+
   it('emits cancel when the session is cancelled', async () => {
     const wrapper = mount(ReadingTimer, { props: { autoStart: false } });
 

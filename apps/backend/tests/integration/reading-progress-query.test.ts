@@ -1,4 +1,4 @@
-// @req F-EXP-04
+// @req F-EXP-04 F-GRP-04
 import { test, describe, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createDb } from '../../src/database/pool.js';
@@ -19,7 +19,7 @@ const CAL = 'c3eebc99-9c0b-4ef8-bb6d-6bb9bd380a33';
 const FROM = new Date('2026-10-09T00:00:00Z');
 const TO = new Date('2026-11-08T00:00:00Z');
 
-describe('DrizzleReadingProgressQuery.mostAdded Integration', () => {
+describe('DrizzleReadingProgressQuery Integration', () => {
   const pool = createTestPool();
   const db = createDb(pool);
   const progress = new DrizzleReadingProgressQuery(db);
@@ -34,6 +34,16 @@ describe('DrizzleReadingProgressQuery.mostAdded Integration', () => {
       [userId, book.id.value, createdAt],
     );
   };
+
+  const finished = async (userId: string, book: Book, finishedOn: string): Promise<void> => {
+    await pool.query(
+      `INSERT INTO reading_status (user_id, book_id, status, finished_on)
+       VALUES ($1, $2, 'finished', $3)`,
+      [userId, book.id.value, finishedOn],
+    );
+  };
+  const sorted = <T extends { userId: string; bookId: string }>(rows: T[]): T[] =>
+    [...rows].sort((a, b) => (a.userId + a.bookId).localeCompare(b.userId + b.bookId));
 
   beforeEach(async () => {
     await truncateTables(pool, ['users', 'books', 'reading_status']);
@@ -124,5 +134,46 @@ describe('DrizzleReadingProgressQuery.mostAdded Integration', () => {
 
     assert.equal(rows.length, 20);
     assert.ok(rows.every((r) => r.readers === 1));
+  });
+
+  test('booksFinished counts a book finished on the join day and ignores the day before', async () => {
+    await finished(ANA, dune, '2026-11-03'); // the day Ana joined
+    await finished(ANA, emma, '2026-11-02'); // the day before
+    await finished(BEN, emma, '2026-11-07'); // last day of the period
+    await finished(CAL, dune, '2026-11-08'); // after the period
+    await pool.query(
+      `INSERT INTO reading_status (user_id, book_id, status, finished_on)
+       VALUES ($1, $2, 'did-not-finish', '2026-11-04')`,
+      [CAL, emma.id.value],
+    );
+
+    const books = await progress.booksFinished({
+      windows: [
+        { userId: ANA, from: new Date('2026-11-03T18:00:00Z') },
+        { userId: BEN, from: FROM },
+        { userId: CAL, from: FROM },
+      ],
+      endDate: '2026-11-07',
+    });
+
+    assert.deepEqual(
+      sorted(books),
+      sorted([
+        { userId: ANA, bookId: dune.id.value },
+        { userId: BEN, bookId: emma.id.value },
+      ]),
+    );
+  });
+
+  test('booksFinished is empty without readers and ignores readers outside the windows', async () => {
+    await finished(BEN, emma, '2026-11-04');
+    assert.deepEqual(await progress.booksFinished({ windows: [], endDate: '2026-11-07' }), []);
+    assert.deepEqual(
+      await progress.booksFinished({
+        windows: [{ userId: ANA, from: FROM }],
+        endDate: '2026-11-07',
+      }),
+      [],
+    );
   });
 });

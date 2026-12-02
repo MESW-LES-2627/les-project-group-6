@@ -120,6 +120,13 @@
       "when": 1796165266372,
       "tag": "0016_book_published_year",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796255869791,
+      "tag": "0017_reading_session_start_page",
+      "breakpoints": true
     }
   ]
 }

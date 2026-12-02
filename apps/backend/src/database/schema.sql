@@ -320,6 +320,8 @@ CREATE TABLE reading_sessions (
     duration_seconds INTEGER NOT NULL DEFAULT 0,
     counted_minutes INTEGER NOT NULL DEFAULT 0,
     pages_read INTEGER NOT NULL DEFAULT 0,
+    -- Page the reader was on when the session started; NULL for sessions from before it was recorded.
+    start_page INTEGER,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 

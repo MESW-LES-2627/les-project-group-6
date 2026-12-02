@@ -162,6 +162,8 @@ test('Home continues the running session without a POST, then finishing restores
   await page.getByRole('link', { name: 'Continue session', exact: true }).click();
   await expect(page.locator('.timer-time')).toContainText('00:02:');
   expect(calls.starts).toEqual([]);
+  // The page is unchanged, so the screen asks before saving a session with 0 pages (#191).
+  page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Stop & save session', exact: true }).click();
   await expect(page.locator('.summary-duration')).toBeVisible();
   expect(calls.finishes).toEqual([SESSION]);

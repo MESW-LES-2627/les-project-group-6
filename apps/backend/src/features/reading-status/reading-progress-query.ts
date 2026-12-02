@@ -1,7 +1,8 @@
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, lte, or, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { readingStatus } from '../../database/schema.js';
-import type { RankingWindow } from '../reading-session/reading-activity-query.js';
+import { isoDay } from '../../utils/calendar.js';
+import type { RankingWindow, ReaderWindow } from '../reading-session/reading-activity-query.js';
 
 /**
  * `mostAdded` returns the books tied at the last place, but never more than this many times
@@ -15,6 +16,19 @@ export interface ReaderProgress {
   userId: string;
   currentPage: number;
   finished: boolean;
+}
+
+/** A book one reader finished. */
+export interface FinishedBook {
+  userId: string;
+  bookId: string;
+}
+
+export interface FinishedWindow {
+  /** One start per reader; the reader's finish day must be on or after the day of `from`. */
+  windows: readonly ReaderWindow[];
+  /** Last day that counts, inclusive, as `YYYY-MM-DD`. */
+  endDate: string;
 }
 
 /** How many readers added one book to their library. */
@@ -39,6 +53,13 @@ export interface ReadingProgressQuery {
    * breaks the ties.
    */
   mostAdded(window: RankingWindow): Promise<BookReaders[]>;
+
+  /**
+   * Books each reader finished inside their own window, by the `finished_on` day the
+   * reader gave (UTC calendar days, both ends inclusive). A book finished on the day
+   * the reader joined counts.
+   */
+  booksFinished(window: FinishedWindow): Promise<FinishedBook[]>;
 }
 
 export class DrizzleReadingProgressQuery implements ReadingProgressQuery {
@@ -80,5 +101,26 @@ export class DrizzleReadingProgressQuery implements ReadingProgressQuery {
       order by "readers" desc
       limit ${ceiling}`);
     return result.rows.map((row) => ({ bookId: row.bookId, readers: row.readers }));
+  }
+
+  async booksFinished(window: FinishedWindow): Promise<FinishedBook[]> {
+    if (window.windows.length === 0) return [];
+    return this.db
+      .select({ userId: readingStatus.userId, bookId: readingStatus.bookId })
+      .from(readingStatus)
+      .where(
+        and(
+          eq(readingStatus.status, 'finished'),
+          or(
+            ...window.windows.map((w) =>
+              and(
+                eq(readingStatus.userId, w.userId),
+                gte(readingStatus.finishedOn, isoDay(w.from)),
+              ),
+            ),
+          ),
+          lte(readingStatus.finishedOn, window.endDate),
+        ),
+      );
   }
 }
