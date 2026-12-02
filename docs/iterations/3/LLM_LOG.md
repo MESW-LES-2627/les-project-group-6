@@ -182,3 +182,20 @@ An independent review of your #195 branch found no critical issues. Please fix t
 #### Explanation of Changes
 Applied the six review points to `ExploreView.vue` and `UserSearchResults.vue` with a failing test first for each behaviour change: a `runSearch(q)` that settles each tab independently, `countOf` hiding the count on failure, retry on Enter, keyboard handling from the pressed tab with `useTemplateRef`, and focus and abort tests. Frontend tests went from 623 to 628.
 
+### 2026-12-02: Make "Add book to catalog" easy to find (#196)
+
+- **Date:** 2026-12-02
+- **Author:** Vasco Gonçalves
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** frontend, testing
+
+#### Prompt
+```text
+The idea is to improve on the visibility of adding a new book to a catalog. For it we should maintain the option to always be able to directly add a book from the explore page, a button on the main appearance to add a book. Also we should be able to have a button to create a book from a search that resulted on no results.:
+```
+(after asking how to start on issue #196, "Make 'Add book to catalog' easy to find", on a branch stacked on #195)
+
+#### Explanation of Changes
+Added an always-visible "Add book" entry under the Explore search bar, moved the add form out of the Books tab so it opens without a search, and turned the empty-search link into an "Add this book to the catalog" button in `BookSearchResults.vue`. Updated the tests that clicked the old link and added unit and e2e tests tagged F-BOOK-02. Frontend tests went from 628 to 633.
+
