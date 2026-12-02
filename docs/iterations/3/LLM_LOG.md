@@ -117,3 +117,19 @@ Remember, this is iteration 3, so logs and co should be under dedicated folders 
 
 #### Explanation of Changes
 Updated Home and book details to continue a running session and made the timer restore the existing session before deciding whether a start request is needed. Added unit and component coverage and mocked desktop and mobile browser tests for continuation, refresh, and session creation. Recorded the work in iteration 3 and updated the documentation index and agent instructions to point to the current logs.
+
+### 2026-12-01: Before/after screenshots skill for pull requests
+
+- **Date:** 2026-12-01
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** tooling, docs
+
+#### Prompt
+```text
+ok, so, can we add this skill in the repo and add the line to the agents md? this will do what? add the changes to the pr description? after vs before?
+```
+
+#### Explanation of Changes
+Compared group 8's screenshot workflow (Playwright in CI, before/after/diff PR comment) with Vercel's `before-and-after` agent skill and chose the skill. Reviewed the skill's files, copied them unchanged into `.claude/skills/before-and-after/` with the license, added a "Show visual changes in the pull request" section to `AGENTS.md`, git-ignored `captures/`, and updated the README and the iteration 2 log.

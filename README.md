@@ -213,6 +213,7 @@ A pull request must be green before review. Run `make check` locally to run the 
 Configuration and instructions for AI coding agents working on this repository.
 
 - `.claude/skills/oop-ddd-review/SKILL.md`: reviews `apps/backend` for raw OOP, DDD and design-pattern usage (no ORM-driven design, rich domain model, value objects, aggregates, layering) and recommends which OOP/DDD/GoF pattern to add or substitute.
+- `.claude/skills/before-and-after/`: adds before/after screenshots of a pull request's visual changes to its description (copied unchanged from [vercel-labs/before-and-after](https://github.com/vercel-labs/before-and-after) at `8306d34`, PolyForm Shield license in the folder). See "Show visual changes in the pull request" in `AGENTS.md`. Screenshots go to `captures/` (git-ignored).
 
 ## Getting started
 
