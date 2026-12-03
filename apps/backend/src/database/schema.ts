@@ -399,6 +399,8 @@ export const groupBooks = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' })
       .default(sql`CURRENT_TIMESTAMP`)
       .notNull(),
+    // When the admin answered; reading in an approved book counts from then on (#178).
+    answeredAt: timestamp('answered_at', { withTimezone: true, mode: 'string' }),
   },
   (table) => [
     foreignKey({

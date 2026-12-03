@@ -183,6 +183,8 @@ CREATE TABLE group_books (
     status VARCHAR(20) NOT NULL DEFAULT 'requested'
         CHECK (status IN ('requested', 'approved', 'rejected')),
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    -- When the admin answered; reading in an approved book counts from then on.
+    answered_at TIMESTAMPTZ,
     PRIMARY KEY (group_id, book_id),
     FOREIGN KEY (group_id, requested_by) REFERENCES member(group_id, user_id) ON DELETE CASCADE
 );
