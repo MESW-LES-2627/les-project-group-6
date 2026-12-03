@@ -5,12 +5,14 @@ import { RouterLink } from 'vue-router';
 import MemberAvatar from '@/components/groups/MemberAvatar.vue';
 import PageSkeleton from '@/components/layout/PageSkeleton.vue';
 import BookCoverImage from '@/components/library/BookCoverImage.vue';
+import SessionCard from '@/components/session/SessionCard.vue';
 import { mockHome } from '@/mocks/home';
 import {
   acceptFriendRequest,
   answerInvite,
   declineFriendRequest,
   getActiveReadingSession,
+  getBook,
   getChallengeGroup,
   getExplore,
   getFriendRequests,
@@ -19,6 +21,7 @@ import {
   getUserBookClubs,
   getUserGroups,
   getUserLibrary,
+  type ApiLibraryItem,
   type ApiStreak,
   type ApiReadingSession,
 } from '@/services/api';
@@ -29,6 +32,7 @@ import type {
   ClubSummary,
   HomeFriendRequest,
   HomeInvitation,
+  HomeSession,
   TrendingBook,
 } from '@/types/home';
 import {
@@ -38,6 +42,7 @@ import {
   toChallengeSummary,
   toClubSummary,
   toFriendRequest,
+  toHomeSession,
   toInvitation,
   toTrending,
 } from '@/utils/home';
@@ -65,6 +70,8 @@ type Load = 'loading' | 'ready' | 'error';
 
 const bedside = ref<BedsideBook | null>(null);
 const activeSession = ref<ApiReadingSession | null>(null);
+/** The running session's card (#226); null when no session is running. */
+const sessionCard = ref<HomeSession | null>(null);
 const libraryEmpty = ref(false);
 const bedsideState = ref<Load>('loading');
 
@@ -90,9 +97,18 @@ async function loadBedside() {
     bedside.value = pickBedside(library, active, myClubs);
     libraryEmpty.value = library.length === 0;
     bedsideState.value = 'ready';
+    if (active) void loadSessionCard(active, library);
   } catch {
     bedsideState.value = 'error';
   }
+}
+
+// A session can run on a book that is no longer on the shelf: fetch it then, and still
+// show the card without details if that fails.
+async function loadSessionCard(active: ApiReadingSession, library: ApiLibraryItem[]) {
+  const shelved = library.find((item) => item.book.id === active.bookId)?.book;
+  const book = shelved ?? (await getBook(active.bookId).catch(() => null));
+  sessionCard.value = toHomeSession(active, book);
 }
 
 async function loadGroups() {
@@ -226,6 +242,8 @@ async function respondToInvite(invite: HomeInvitation, accept: boolean) {
       </h1>
       <p class="greeting-line">{{ dateLine }}</p>
     </header>
+
+    <SessionCard v-if="sessionCard" :session="sessionCard" />
 
     <section
       class="bedside"

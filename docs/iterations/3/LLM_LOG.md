@@ -383,6 +383,22 @@ An independent review of your #191 branch found nothing critical. Please fix the
 #### Explanation of Changes
 Fixed each review point with a test first: the timer no longer stops itself, the page field carries an unknown page count, post-save steps are best-effort, finished books are re-read from page 0, the library page only moves forward, owner and finished checks run before the end page check, pre-migration sessions skip the page checks, and the e2e accepts the prompt. Details and commits are in the [iteration log](log.md).
 
+### 2026-12-03: Reading session card on Home (#226)
+
+- **Date:** 2026-12-03
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** frontend, testing
+
+#### Prompt
+```text
+https://github.com/orgs/MESW-LES-2627/projects/23/views/11?pane=issue&itemId=326907109&issue=MESW-LES-2627%7Cles-project-group-6%7C226 implement, you can reuse the component styles we have. After implement, run locally because I want to see in localhost before
+```
+
+#### Explanation of Changes
+Added a `SessionCard` component and shows it on Home while a reading session runs: cover, title, author, an Active mark and a ticking running time, linking to the existing session. Loads the book when it is not on the shelf, shares a new `formatClock` helper with the session timer, and adds component, view, unit and mocked e2e tests. Only the active scenarios are built because pause does not exist yet. Details are in the [iteration log](log.md).
+
 ### 2026-12-03: Drop unused database tables and columns
 
 - **Date:** 2026-12-03

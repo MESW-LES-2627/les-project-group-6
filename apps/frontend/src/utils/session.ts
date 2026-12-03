@@ -7,3 +7,11 @@ export function formatDuration(seconds: number): string {
   if (hours === 0) return `${minutes} min`;
   return `${hours} h ${String(minutes).padStart(2, '0')} min`;
 }
+
+/** A running clock: `00:02:05`. Used by the session timer and the Home session card. */
+export function formatClock(seconds: number): string {
+  const total = Math.max(0, Math.floor(seconds));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  return [hours, minutes, total % 60].map((part) => String(part).padStart(2, '0')).join(':');
+}

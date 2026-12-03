@@ -2,6 +2,7 @@ import {
   authorLine,
   mapApiGroupToChallengeDetail,
   mapApiGroupToSummary,
+  type ApiBook,
   type ApiBookClub,
   type ApiChallengeGroupDetail,
   type ApiExplore,
@@ -16,6 +17,7 @@ import type {
   ClubSummary,
   HomeFriendRequest,
   HomeInvitation,
+  HomeSession,
   TrendingBook,
 } from '@/types/home';
 import { formatLongDate } from '@/utils/groups';
@@ -59,6 +61,20 @@ export function pickBedside(
     currentPage: item.currentPage,
     club: club?.name ?? null,
     sessionRunning: active?.bookId === item.book.id,
+  };
+}
+
+/**
+ * The running session for the Home card. `book` is null when its details could not be
+ * loaded: the card still shows, so the reader can always get back to the session.
+ */
+export function toHomeSession(active: ApiReadingSession, book: ApiBook | null): HomeSession {
+  return {
+    bookId: active.bookId,
+    title: book?.title ?? 'Your current book',
+    author: book ? authorLine(book.authors) : '',
+    cover: book?.coverUrl ?? '',
+    elapsedSeconds: active.elapsedSeconds,
   };
 }
 
