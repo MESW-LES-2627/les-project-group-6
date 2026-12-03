@@ -27,6 +27,7 @@ A running record of project work and decisions for iteration 3, with the newest 
 | Explore search (#195, F-EXP-01, F-SOC-02) | One search bar finds books and readers, shown in **Books (n)** and **Readers (n)** tabs. 628 frontend tests pass on `docs/195-explore-single-search`; e2e updated but not run |
 | Explore trending (#197, F-EXP-04) | **Trending this month**: additions in 30 days, ties by newest `published_year`, no year last, then title. Year from Open Library, the add-book form and a backfill script. 481 backend and 621 frontend tests pass on `docs/197-trending-order` after the review fixes |
 | Group counting (#191, F-GRP-04) | Challenges and book clubs count only reading after joining; challenges score minutes, pages and books; streak metric removed. Backend 495 and frontend 631 tests pass on `docs/191-count-reading-after-joining` after the review fixes |
+| Database schema | Migration `0018` drops 12 tables and 8 columns the app never used; 22 tables remain. Backend 541 tests pass on a migrated local Postgres. On `chore/drop-unused-schema` (`f9cb5e5`) |
 
 ## Next steps
 
@@ -36,6 +37,7 @@ A running record of project work and decisions for iteration 3, with the newest 
 - Make the backend tests safe by default: [`test-db.ts`](../../../apps/backend/tests/helpers/test-db.ts) falls back to `DATABASE_URL`, then to `bookmarked_dev`, and `pnpm test` does not load `.env`, so a local run truncates the dev database. Default to `bookmarked_test` (migrated) or refuse a database whose name lacks `test`.
 - Run `pnpm --filter @bookmarked/backend db:backfill-years` once on staging and once on production (#197); migration `0016` is on production since `a78f22b` and on the shared database.
 - Migrate the shared database automatically (for example a `db:migrate` step in [`e2e.yml`](../../../.github/workflows/e2e.yml)), so a new migration on `main` no longer breaks E2E until someone applies it by hand.
+- Before migration `0018` reaches staging, production and the shared E2E database, check that its 12 dropped tables are empty there. The app never wrote to them, but a drop cannot be undone. Until the shared database is migrated, E2E still works: the code no longer writes the dropped columns, and they are all nullable or have a default.
 
 ## Log
 
@@ -147,3 +149,13 @@ A running record of project work and decisions for iteration 3, with the newest 
 - E2E on `main` had failed since #211: its whole-row test passed a panel-rooted locator to `has`, which Playwright matches inside each row, so the row was never found. It also checked `cursor` on the row, but the pointer comes from the title link's `::after`, which covers the row. The test now finds the row by its own link and checks that the point over the cover belongs to that link.
 - After #227, the book page and Explore search also failed: E2E runs `main` against the shared database, and no workflow migrates it (production CD only migrates the production database). Migrations `0016` and `0017` were applied to it by hand with `pnpm --filter @bookmarked/backend db:migrate`.
 - E2E on `fix/e2e-explore-row-locator`: 22 passed.
+
+### 2026-12-03: Drop the tables and columns the app never uses
+
+- Branch `chore/drop-unused-schema`. Searched the backend for every table and column in [`schema.ts`](../../../apps/backend/src/database/schema.ts), both the Drizzle objects and raw SQL. Migration [`0018_drop_unused_schema.sql`](../../../apps/backend/src/database/migrations/0018_drop_unused_schema.sql) removes what nothing reads or writes (`f9cb5e5`):
+  - **12 tables** left over from the first UML: `genres`, `book_genres`, `categories`, `challenge_status`, `leaderboards`, `leaderboard_entries`, `conversations`, `posts` (the chat is `group_messages`, ADR-0006), `group_sessions`, `member_sessions`, `reading_goals` and `notifications`.
+  - **8 columns:** `challenges.target_genre_id`, `target_category_id` and `target_author_id`; `book_clubs.current_book_id` (written, never read; the current round already has the book); `lists.group_id` and `lists.visibility` (no group lists exist, and every folder was saved as `private`); `list_books.added_at` and `book_tags.added_at`.
+- `lists.user_id` is now `NOT NULL`, so the `chk_list_owner` check is gone and the folder-name index is no longer partial. The folder repository drops its `group_id IS NULL` filters. The book club repository and the seed stop writing `current_book_id` and `visibility`.
+- **Decision: drop `reading_goals` and `notifications` too**, although F-READ-05 and #200 are planned. They are guesses from the first UML; each feature adds a table designed for it when it is built. *Rejected:* keeping the two tables until then.
+- The generated SQL dropped the tables with `CASCADE` before the `challenges` foreign keys, which would fail on `DROP CONSTRAINT`, so the migration drops the keys first. [`schema.sql`](../../../apps/backend/src/database/schema.sql) mirrors it and now also has `user_tags`, `book_tags` and the folder-name index, which it had been missing since `0011`/`0012`. [`table_UML.md`](../../architecture/table_UML.md) is the target model, not the live schema, so it is unchanged.
+- **Checked on a throwaway Postgres 17:** migrations `0000`–`0017`, then the seed, then `0018`. Every kept table keeps its rows, 22 tables remain, and all still have RLS on. `schema.sql` loaded on its own gives the same 127 columns (types and nullability). `drizzle-kit generate` finds no drift. Backend: 541 tests pass, plus typecheck, ESLint and Prettier.

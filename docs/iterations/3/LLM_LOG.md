@@ -383,3 +383,18 @@ An independent review of your #191 branch found nothing critical. Please fix the
 #### Explanation of Changes
 Fixed each review point with a test first: the timer no longer stops itself, the page field carries an unknown page count, post-save steps are best-effort, finished books are re-read from page 0, the library page only moves forward, owner and finished checks run before the end page check, pre-migration sessions skip the page checks, and the e2e accepts the prompt. Details and commits are in the [iteration log](log.md).
 
+### 2026-12-03: Drop unused database tables and columns
+
+- **Date:** 2026-12-03
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** database, backend
+
+#### Prompt
+```text
+Can you look at my database schema and clean or remove the tables / columns that are not being used by the app?
+```
+
+#### Explanation of Changes
+Searched the backend for every table and column in the schema, then asked which ones to drop. The answer was to drop everything unused, including `reading_goals` and `notifications`. Generated migration `0018_drop_unused_schema` (12 tables, 8 columns) and fixed its statement order by hand. Updated `schema.ts`, `schema.sql`, the folder and book club repositories and the seed. Checked the migration on a throwaway Postgres with seeded data and ran the backend tests. Details are in the [iteration log](log.md).
