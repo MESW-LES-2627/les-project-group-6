@@ -45,6 +45,8 @@ export interface ClubSummary {
 export interface HomeFriendRequest {
   id: string;
   name: string;
+  /** Who sent it, for the link to their profile; null when the account is gone */
+  username: string | null;
 }
 
 /** A pending invite to a challenge or book club. */

@@ -295,6 +295,17 @@ describe('HomeView', () => {
     expect(wrapper.text()).not.toContain('wants to be friends');
   });
 
+  it("links a friend request to the requester's profile, keeping its buttons", async () => {
+    const wrapper = await mountView();
+    const link = wrapper.get('a.request-name');
+
+    expect(link.text()).toBe('Sofia Chen');
+    expect(link.attributes('href')).toBe('/users/sofiachen');
+    expect(link.element.closest('.clickable-card')).not.toBeNull();
+    const actions = wrapper.findAll('.request .card-action').map((b) => b.text());
+    expect(actions).toEqual(['Accept', 'Decline']);
+  });
+
   it('declines a friend request and keeps the group invitation', async () => {
     const wrapper = await mountView();
     const declines = () => wrapper.findAll('button').filter((b) => b.text() === 'Decline');

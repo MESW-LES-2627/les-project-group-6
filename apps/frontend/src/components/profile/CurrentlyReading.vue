@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { RouterLink } from 'vue-router';
+
 import BookCover from './BookCover.vue';
 import type { ReadingProgress } from '@/types/profile';
 
@@ -19,11 +21,14 @@ function percent({ page, pages }: ReadingProgress): number {
 
     <div v-if="items.length > 0" class="grid">
       <article v-for="item in items" :key="item.book.id" class="item">
-        <a class="book-link cover" href="#">
+        <RouterLink
+          class="book-link cover"
+          :to="{ name: 'book-detail', params: { bookId: item.book.id } }"
+        >
           <BookCover :book="item.book" />
           <span class="book-tooltip">{{ item.book.title }} · {{ item.book.author }}</span>
           <span class="sr-only">{{ item.book.title }}</span>
-        </a>
+        </RouterLink>
         <div class="body">
           <h3 class="title">{{ item.book.title }}</h3>
           <p class="muted author">{{ item.book.author }}</p>
@@ -38,7 +43,11 @@ function percent({ page, pages }: ReadingProgress): number {
               :value="item.page"
               :aria-label="`Progress in ${item.book.title}: page ${item.page} of ${item.pages}`"
             ></progress>
-            <a v-if="!reader" href="#" class="button continue">
+            <RouterLink
+              v-if="!reader"
+              class="button continue"
+              :to="{ name: 'active-session', params: { bookId: item.book.id } }"
+            >
               Continue<span class="sr-only"> {{ item.book.title }}</span>
               <svg
                 width="16"
@@ -54,7 +63,7 @@ function percent({ page, pages }: ReadingProgress): number {
                 <path d="M5 12h14" />
                 <path d="m13 6 6 6-6 6" />
               </svg>
-            </a>
+            </RouterLink>
           </div>
         </div>
       </article>
@@ -68,7 +77,7 @@ function percent({ page, pages }: ReadingProgress): number {
       <div class="empty-cover" aria-hidden="true"></div>
       <div>
         <p class="empty-text">Pick a book from your library</p>
-        <a href="#" class="button">Open library</a>
+        <RouterLink :to="{ name: 'library' }" class="button">Open library</RouterLink>
       </div>
     </div>
   </section>

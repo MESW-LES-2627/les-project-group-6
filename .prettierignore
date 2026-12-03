@@ -7,3 +7,5 @@ pnpm-lock.yaml
 docs/
 **/dist-ssr/
 **/e2e/.auth/
+# Vendored skill, kept identical to upstream (vercel-labs/before-and-after)
+.claude/skills/before-and-after/
