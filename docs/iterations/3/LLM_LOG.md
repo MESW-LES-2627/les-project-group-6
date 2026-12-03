@@ -453,3 +453,87 @@ Implement this part for now, the group part will come after.
 #### Explanation of Changes
 Added the `group_books` table (migration 0019) with a composite foreign key to `member`; filtered reader-added books out of book search, Explore lists and suggestions; made `POST /book` shelve the new book as "Not started" and refuse the ISBN of another reader's private book; deleted a reader-added book when its last reader removes it, unless a book club uses it. Added integration and unit tests.
 
+### 2026-12-03: Ask the admin to count an added book in a challenge (#178)
+
+- **Date:** 2026-12-03
+- **Author:** Vasco Gonçalves
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** backend, frontend, testing
+
+#### Prompt
+```text
+For the request a book to be allowed we are going to do the following:
+
+- In the right pannel we will have an "Request book allowed" for a normal user in the group to, from the community books that he has that, he hasnt read yet and that he did not request before, to request allowence to count for the challange.
+- In the right pannel, for the administrator, a part where the book requests are listed and he can see only the name of the book, author and description that the user input, nothing more and a reject or accept button for each.
+
+To count for the leaderboards, the functions that count them, before accepting need to check if it is a community book and if it is allowed for that user.
+```
+
+#### Explanation of Changes
+Added the `group-book` backend feature (domain rules, repository, service and five routes on `group_books`) and a `GroupBookRequests` panel in the challenge page's right column: members request their not-started added books, the admin accepts or rejects them seeing only title, authors and description. The standings now count a reader-added book only for the member whose request was accepted in that group. Added API, unit and component tests. Details are in the [iteration log](log.md).
+
+### 2026-12-03: Who an accepted added book counts for (#178)
+
+- **Date:** 2026-12-03
+- **Author:** Vasco Gonçalves
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** backend, frontend, testing, docs
+
+#### Prompt
+```text
+1. The book is only accepted for that person because its private to him and allowed by the admin, but info on that book should be ommited for tohers
+2. The admins request are accepted automatically
+3. That is intended
+4. First of all, a book is only requested one time, if it was rejected one time it wont be requestable, as not read yet I meant that it wasnt finished, a book can count for pages and minutes if in the middle. For the full book follow the current logic in what books fit the description.
+
+Fix these and then we will move on
+```
+
+#### Explanation of Changes
+An accepted book no longer opens for the group's other members, and the leaderboard names it only to its reader (others see "Private book"). The admin's own requests are accepted at once, and the panel shows the admin both lists. Any added book not finished can be asked for. Rewrote F-BOOK-02 rules 6–7 and their scenarios, and updated the tests. Details are in the [iteration log](log.md).
+
+### 2026-12-03: Accepted added books show their title to the group (#178)
+
+- **Date:** 2026-12-03
+- **Author:** Vasco Gonçalves
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** backend, frontend, testing, docs
+
+#### Prompt
+```text
+Now for the requirements. A book is only accepted for a challange after the aproval of the admins. For the other users the info on the book can stay only the surface like title, never clickable to access the book page
+```
+
+#### Explanation of Changes
+Rewrote F-BOOK-02 rule 7 and its scenario: an added book counts only after the admin accepts it, and the group then sees its title as plain text, never a link to its page. Removed the "Private book" masking from the standings so the title shows to every member, kept the book page "not found" for them, and added a leaderboard test that book titles are never links. Details are in the [iteration log](log.md).
+
+### 2026-12-03: Book request status, counting from acceptance, ISBN check (#178)
+
+- **Date:** 2026-12-03
+- **Author:** Vasco Gonçalves
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** database, backend, frontend, testing, docs
+
+#### Prompt
+```text
+The gaps:
+
+1. In the same place where the user requests, it has the status of its recent requests for that challange
+2. 
+3. Yes, those requests are deleted once he leaves the group and they can be requested again when he turns back
+4. What do you mean the leaderboard being updated, what is supposed to appear there, the leaderboard should only be started to coutn after it is accepted
+5. A book stays tied to a user only by the reading status set on the library, the book should be deleted if that member removes it from the library
+6. The book added to a club can never be a community one 
+7. Makes sense.
+8. Make it a valid one
+9. Then remove the add to library
+```
+
+#### Explanation of Changes
+Added the member's request status list to the challenge panel; made an accepted book count only from the acceptance (new `answered_at` column, migration `0020`, and reader windows limited to one book); added migration `0021` to delete reader-added books no reader has; validated the ISBN-13 in the add-book form and showed the server's `ISBN_TAKEN` on the ISBN field; removed the extra `addToLibrary` call after adding a book. Updated F-BOOK-02 and the tests. Details are in the [iteration log](log.md).
+

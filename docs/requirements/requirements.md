@@ -261,12 +261,12 @@ Feature: Home
 **Rules**
 
 1. When a search returns no result, the user sees an "Add this book" option.
-2. Required: title. Optional: author, genre, page count, ISBN, cover image.
+2. Required: title. Optional: author, genre, page count, ISBN, cover image. An ISBN must be a valid ISBN-13 (13 digits, hyphens or spaces allowed, valid check digit); if another book already has it, the form says so on the ISBN field.
 3. With no cover uploaded, the book gets a **default cover** showing its title.
 4. A user-added book is immediately usable by its creator (library, sessions, groups).
-5. A user-added book is **private to its creator**: other users do not find it in search, Explore lists or by its link (its page answers "not found"). It never becomes public; there is no app-level approval. *(Decided 2026-12-03, #178.)*
-6. The creator can **ask a group admin to approve** the book for one of their groups. Once approved, that group's members can see the book's details in the group. The book stays hidden everywhere else.
-7. Reading a private book still counts in a group (minutes, pages). Until the book is approved for that group, other members see the reading time but not the book's details.
+5. A user-added book is **private to its creator**: other users do not find it in search, Explore lists or by its link (its page answers "not found"). It never becomes public; there is no app-level approval. It is tied to its creator only by being in their library: removing it from the library deletes the book, with its reading sessions. *(Decided 2026-12-03, #178.)*
+6. In a challenge, a member can **ask the admin to let one of their added books count**. They can ask for a book they have not finished, once per challenge; a rejected book cannot be asked for again. The admin sees only the title, authors and description the creator typed in, and accepts or rejects it. The admin's own added books count as soon as the admin adds them. Next to the request button, the member sees each of their requests in that challenge and where it stands (waiting, counts, rejected). Leaving the challenge deletes the member's requests there; after being invited back, they can ask again. Book clubs only use catalogue books, never added ones.
+7. Reading an added book counts in a challenge (minutes, pages, finished books) **only for its creator and only from the moment the admin accepts it** there: sessions that end after the acceptance, and the book if it is finished on or after that day. Reading done before, even inside the challenge, never counts. Once accepted, the other members see only its **title** on the leaderboard, as plain text that never opens the book page; its page and other details stay hidden from them (the page answers "not found").
 8. Before creating it, the system warns if a book with a very similar title and author already exists, to avoid duplicates.
 
 **Acceptance scenarios**
@@ -291,17 +291,24 @@ Feature: Add a missing book
     Then the book is not listed
     And the book page answers "not found"
 
-  Scenario: Share an added book with a group
-    Given I added "The Lost Notebook" and I am a member of the group "Night Readers"
-    When I ask the group admin to approve it for "Night Readers" and the admin approves
-    Then the members of "Night Readers" can see the book's details in the group
-    But users outside the group still cannot find it
+  Scenario: Ask for an added book to count in a challenge
+    Given I added "The Lost Notebook", have not finished it, and I am a member of the challenge "Night Readers"
+    When I ask for it to count and the admin accepts
+    Then my reading in "The Lost Notebook" from then on counts on the leaderboard
+    And my request shows "Counts" next to it
+    And the other members see its title there, as plain text
+    But they cannot open the book's page
 
-  Scenario: Reading a private book still counts in groups
-    Given I am in a group ranked by minutes and "The Lost Notebook" is not approved for it
+  Scenario: An added book does not count until accepted
+    Given I am in a challenge ranked by minutes and "The Lost Notebook" is not accepted there
     When I read "The Lost Notebook" for 30 minutes
-    Then my 30 minutes count on the leaderboard
-    But the other members do not see the book's details
+    Then those 30 minutes do not count on the leaderboard
+    And they still do not count after the admin accepts the book
+
+  Scenario: The admin's own added book
+    Given I am the admin of "Night Readers" and I added "My Diary"
+    When I add it to the challenge
+    Then it counts for me at once, with no request to answer
 ```
 
 #### F-BOOK-03 — Find a book by ISBN · Should
