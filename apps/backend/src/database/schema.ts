@@ -112,7 +112,6 @@ export const authors = pgTable(
   ],
 );
 
-
 export const readingStatus = pgTable(
   'reading_status',
   {
@@ -235,7 +234,6 @@ export const bookClubs = pgTable(
   ],
 );
 
-
 export const bookClubRounds = pgTable(
   'book_club_rounds',
   {
@@ -291,10 +289,6 @@ export const challenges = pgTable(
   ],
 );
 
-
-
-
-
 export const readingSessions = pgTable(
   'reading_sessions',
   {
@@ -325,10 +319,6 @@ export const readingSessions = pgTable(
   ],
 );
 
-
-
-
-
 export const bookAuthors = pgTable(
   'book_authors',
   {
@@ -349,7 +339,6 @@ export const bookAuthors = pgTable(
     primaryKey({ columns: [table.bookId, table.authorId], name: 'book_authors_pkey' }),
   ],
 );
-
 
 export const listBooks = pgTable(
   'list_books',
@@ -396,7 +385,6 @@ export const member = pgTable(
     primaryKey({ columns: [table.groupId, table.userId], name: 'member_pkey' }),
   ],
 );
-
 
 // Group chat (ADR-0006). `seq` orders messages and is the catch-up cursor;
 // (author_id, client_id) makes a retried send idempotent.
