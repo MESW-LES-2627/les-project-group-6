@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { currentUserId } from '../../middleware/auth.js';
 import type { BookService } from './book-service.js';
 import { toBookDto } from './book-dto.js';
 
@@ -7,10 +8,12 @@ import { toBookDto } from './book-dto.js';
 export function bookRoutes(books: BookService): Router {
   const router = Router();
 
+  // F-BOOK-02, #178: the book is private to the reader and lands in their library.
   router.post('/book', async (req, res) => {
     const { title, description, isbn13, pageCount, coverUrl, publishedYear, authors } =
       req.body ?? {};
-    const book = await books.register(
+    const book = await books.addMissingBook(
+      currentUserId(res),
       {
         title,
         description,
@@ -19,8 +22,6 @@ export function bookRoutes(books: BookService): Router {
         coverUrl,
         // Optional; the Book checks it is a whole number from 1000 to this year (#197).
         publishedYear: publishedYear ?? null,
-        // A book added through the API always comes from a reader, never from the catalogue.
-        isCommunityAdded: true,
       },
       toAuthorNames(authors),
     );
@@ -40,7 +41,8 @@ export function bookRoutes(books: BookService): Router {
   });
 
   // There is no DELETE /book/:id: other readers' statuses, reviews and sessions
-  // cascade from the book, and no reader owns the shared catalogue.
+  // cascade from the book, and no reader owns the shared catalogue. A reader-added book
+  // is deleted when its last reader removes it from their library (#178).
 
   return router;
 }

@@ -98,10 +98,15 @@ export class ReadingStatusService {
     return status;
   }
 
-  /** Removes a book from the reader's library. */
+  /**
+   * Removes a book from the reader's library. A reader-added book that is then in no
+   * library is deleted with it (#178): it was private to its readers.
+   */
   async remove(userId: unknown, bookId: unknown): Promise<void> {
-    const deleted = await this.readingStatuses.delete(UserId.of(userId), BookId.of(bookId));
+    const book = BookId.of(bookId);
+    const deleted = await this.readingStatuses.delete(UserId.of(userId), book);
     if (!deleted) throw new NotFoundError('Reading status');
+    await this.books.deleteIfUnshelvedCommunityBook(book);
   }
 
   /** Removes one of the reader's entries by its ID; another reader's entry is reported as not found. */
@@ -112,6 +117,7 @@ export class ReadingStatusService {
     }
     const deleted = await this.readingStatuses.deleteById(status.id);
     if (!deleted) throw new NotFoundError('Reading status');
+    await this.books.deleteIfUnshelvedCommunityBook(status.bookId);
   }
 
   /**

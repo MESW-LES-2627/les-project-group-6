@@ -159,7 +159,7 @@ export function apiRouter(deps: ApiDependencies = {}): Router {
   router.use(authenticated, withUser);
 
   if (bookRepository) {
-    router.use(bookRoutes(new BookService(bookRepository, bookCatalog)));
+    router.use(bookRoutes(new BookService(bookRepository, bookCatalog, readingStatusRepository)));
   }
 
   const readingStatuses =
