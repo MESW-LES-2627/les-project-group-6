@@ -7,7 +7,10 @@ import {
   InvalidPageProgressError,
   InvalidReadingTransitionError,
 } from '../../src/features/reading-status/reading-state.js';
-import { ProgressNotAllowedError } from '../../src/features/reading-status/reading-status.js';
+import {
+  ProgressNotAllowedError,
+  ReadingStatus,
+} from '../../src/features/reading-status/reading-status.js';
 import { UserId } from '../../src/features/user/user.js';
 import type { StreakService } from '../../src/features/user/streak-service.js';
 import { NotFoundError } from '../../src/utils/errors.js';
@@ -177,18 +180,37 @@ describe('ReadingStatusService', () => {
     test('removing a reader-added book deletes it once no reader has it (#178)', async () => {
       const notebook = Book.create({ title: 'The Lost Notebook', isCommunityAdded: true });
       await books.save(notebook);
-      await service.set({ userId: USER_ID, bookId: notebook.id.value, status: 'not-started' });
-      const other = await service.set({
-        userId: OTHER_USER_ID,
-        bookId: notebook.id.value,
-        status: 'not-started',
-      });
+      // Its creator has it, as POST /book shelves it (BookService.addMissingBook).
+      await statuses.save(ReadingStatus.create(UserId.of(USER_ID), notebook.id));
+      // Another reader with it too, as a member of a group it is approved for would be.
+      const other = ReadingStatus.create(UserId.of(OTHER_USER_ID), notebook.id);
+      await statuses.save(other);
 
       await service.remove(USER_ID, notebook.id.value);
       assert.ok(await books.findById(notebook.id), 'kept while another reader has it');
 
       await service.removeById(OTHER_USER_ID, other.id.value);
       assert.strictEqual(await books.findById(notebook.id), null);
+    });
+
+    test("cannot shelve another reader's private book by its id, only one approved for a group", async () => {
+      const notebook = Book.create({ title: 'The Lost Notebook', isCommunityAdded: true });
+      await books.save(notebook);
+      // Its creator has it, as POST /book shelves it (BookService.addMissingBook).
+      await statuses.save(ReadingStatus.create(UserId.of(USER_ID), notebook.id));
+
+      await assert.rejects(
+        service.set({ userId: OTHER_USER_ID, bookId: notebook.id.value, status: 'not-started' }),
+        NotFoundError,
+      );
+
+      books.approvedForGroupOf.add(`${OTHER_USER_ID}:${notebook.id.value}`);
+      const shelved = await service.set({
+        userId: OTHER_USER_ID,
+        bookId: notebook.id.value,
+        status: 'not-started',
+      });
+      assert.equal(shelved.status, 'not-started');
     });
 
     test('removing a catalogue book keeps it', async () => {

@@ -63,8 +63,9 @@ export class BookService {
     return saved;
   }
 
-  async get(rawId: unknown): Promise<Book> {
-    const book = await this.books.findById(BookService.parseId(rawId));
+  /** #178: another reader's private book answers "not found", as if it did not exist. */
+  async get(rawId: unknown, rawViewerId: unknown): Promise<Book> {
+    const book = await this.books.findVisibleTo(BookService.parseId(rawId), UserId.of(rawViewerId));
     if (!book) throw new NotFoundError('Book');
     return book;
   }

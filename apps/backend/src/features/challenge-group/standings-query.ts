@@ -1,6 +1,6 @@
-import { inArray } from 'drizzle-orm';
+import { inArray, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { books, users } from '../../database/schema.js';
+import { books, groupBooks, users } from '../../database/schema.js';
 import { memberWindows, type MemberWindow } from '../group/member-window.js';
 import {
   DrizzleReadingActivityQuery,
@@ -14,6 +14,10 @@ import type { ChallengeGroup, WinMetricType } from './challenge-group.js';
 
 // Read side (CQRS): the leaderboard joins members, users, reading sessions and
 // books, which does not fit one aggregate, so it is served by a query returning views.
+/** #178: the line that stands for a member's reader-added books not approved for the group. */
+export const PRIVATE_BOOK_ID = 'private';
+export const PRIVATE_BOOK_TITLE = 'Private book';
+
 export interface BookMinutesView {
   bookId: string;
   title: string;
@@ -107,15 +111,31 @@ export abstract class PerBookScore implements ScoreStrategy {
       bookIds.length === 0
         ? []
         : await this.db
-            .select({ id: books.id, title: books.title })
+            .select({
+              id: books.id,
+              title: books.title,
+              // #178: a reader-added book is named only once it is approved for this group.
+              shown: sql<boolean>`not ${books.isCommunityAdded} or exists (
+                select 1 from ${groupBooks}
+                where ${groupBooks.bookId} = ${books.id}
+                  and ${groupBooks.groupId} = ${group.id.value}
+                  and ${groupBooks.status} = 'approved')`,
+            })
             .from(books)
             .where(inArray(books.id, bookIds));
 
     const byUser = new Map<string, BookMinutesView[]>();
     for (const row of rows) {
-      const title = titles.find((t) => t.id === row.bookId)?.title ?? 'Unknown book';
+      const book = titles.find((t) => t.id === row.bookId);
       const list = byUser.get(row.userId) ?? [];
-      list.push({ bookId: row.bookId, title, minutes: row.value });
+      if (book && !book.shown) {
+        // Its score still counts, under one line that names no book.
+        const hidden = list.find((b) => b.bookId === PRIVATE_BOOK_ID);
+        if (hidden) hidden.minutes += row.value;
+        else list.push({ bookId: PRIVATE_BOOK_ID, title: PRIVATE_BOOK_TITLE, minutes: row.value });
+      } else {
+        list.push({ bookId: row.bookId, title: book?.title ?? 'Unknown book', minutes: row.value });
+      }
       byUser.set(row.userId, list);
     }
     for (const list of byUser.values()) {

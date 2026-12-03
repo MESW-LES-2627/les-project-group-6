@@ -47,7 +47,8 @@ export class ReadingStatusService {
     const bookId = BookId.of(command.bookId);
     const target = ReadingState.of(command.status).type;
 
-    const book = await this.books.findById(bookId);
+    // #178: another reader's private book cannot be put on a shelf by its id.
+    const book = await this.books.findVisibleTo(bookId, userId);
     if (!book) throw new NotFoundError('Book');
 
     const status =

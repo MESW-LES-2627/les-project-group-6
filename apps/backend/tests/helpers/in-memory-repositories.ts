@@ -71,6 +71,19 @@ export class InMemoryBookRepository implements IBookRepository {
     return this.books.get(id.value) ?? null;
   }
 
+  /** "userId:bookId" of reader-added books approved for a group the reader is in (#178). */
+  readonly approvedForGroupOf = new Set<string>();
+
+  async findVisibleTo(id: BookId, viewer: UserId): Promise<Book | null> {
+    const book = this.books.get(id.value);
+    if (!book) return null;
+    const visible =
+      !book.isCommunityAdded ||
+      this.shelvedBy?.hasEntry(viewer, id) ||
+      this.approvedForGroupOf.has(`${viewer.value}:${id.value}`);
+    return visible ? book : null;
+  }
+
   // Not fuzzy and title-only: the integration tests cover real (author) matching.
   async search(query: string, limit: number): Promise<Book[]> {
     const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -171,6 +184,10 @@ export class InMemoryReadingStatusRepository implements IReadingStatusRepository
 
   hasBook(bookId: BookId): boolean {
     return [...this.entries.values()].some((e) => e.bookId.equals(bookId));
+  }
+
+  hasEntry(userId: UserId, bookId: BookId): boolean {
+    return this.entries.has(`${userId.value}:${bookId.value}`);
   }
 }
 

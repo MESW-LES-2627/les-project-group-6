@@ -36,7 +36,7 @@ export function bookRoutes(books: BookService): Router {
   });
 
   router.get('/book/:id', async (req, res) => {
-    const book = await books.get(req.params.id);
+    const book = await books.get(req.params.id, currentUserId(res));
     res.status(200).json(toBookDto(book));
   });
 

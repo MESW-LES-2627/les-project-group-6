@@ -1,4 +1,4 @@
-import { and, eq, inArray, notExists, sql } from 'drizzle-orm';
+import { and, eq, exists, inArray, notExists, or, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import {
   authors,
@@ -6,14 +6,22 @@ import {
   bookClubProposals,
   bookClubRounds,
   books,
+  groupBooks,
+  member,
   readingStatus,
 } from '../../database/schema.js';
 import { bookMatch, folded, withWordSimilarityThreshold } from '../../database/text-search.js';
 import { authorNamesByBook } from './book-authors-query.js';
+import type { UserId } from '../user/user.js';
 import { Book, BookId, BookTitle, Isbn13, PageCount } from './book.js';
 
 export interface IBookRepository {
   findById(id: BookId): Promise<Book | null>;
+  /**
+   * #178: the book if `viewer` may see it: a catalogue book, or a reader-added book that is
+   * in their library or approved for one of their groups. Otherwise null, as if it did not exist.
+   */
+  findVisibleTo(id: BookId, viewer: UserId): Promise<Book | null>;
   /**
    * F-EXP-01: books whose title or author looks like `query` (small typos,
    * missing accents) or whose ISBN starts with its digits, best match first.
@@ -90,6 +98,43 @@ export class DrizzleBookRepository implements IBookRepository {
 
   async findById(id: BookId): Promise<Book | null> {
     const rows = await this.db.select().from(books).where(eq(books.id, id.value)).limit(1);
+    return (await withAuthors(this.db, rows))[0] ?? null;
+  }
+
+  async findVisibleTo(id: BookId, viewer: UserId): Promise<Book | null> {
+    const rows = await this.db
+      .select()
+      .from(books)
+      .where(
+        and(
+          eq(books.id, id.value),
+          or(
+            eq(books.isCommunityAdded, false),
+            exists(
+              this.db
+                .select({ one: sql`1` })
+                .from(readingStatus)
+                .where(
+                  and(eq(readingStatus.bookId, books.id), eq(readingStatus.userId, viewer.value)),
+                ),
+            ),
+            exists(
+              this.db
+                .select({ one: sql`1` })
+                .from(groupBooks)
+                .innerJoin(member, eq(member.groupId, groupBooks.groupId))
+                .where(
+                  and(
+                    eq(groupBooks.bookId, books.id),
+                    eq(groupBooks.status, 'approved'),
+                    eq(member.userId, viewer.value),
+                  ),
+                ),
+            ),
+          ),
+        ),
+      )
+      .limit(1);
     return (await withAuthors(this.db, rows))[0] ?? null;
   }
 

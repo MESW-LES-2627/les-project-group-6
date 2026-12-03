@@ -67,7 +67,8 @@ export class ReadingSessionService {
     const userId = UserId.of(command.userId);
     const bookId = BookId.of(command.bookId);
 
-    const book = await this.books.findById(bookId);
+    // #178: another reader's private book cannot be read by its id.
+    const book = await this.books.findVisibleTo(bookId, userId);
     if (!book) throw new NotFoundError('Book');
 
     // Check-then-insert must not interleave for one reader (double click, two tabs).

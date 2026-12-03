@@ -60,9 +60,11 @@ export interface UserSearchResultDto {
 }
 
 /** What a profile shows of a library: books being read or finished, folders and tags left out. */
-const shownBooks = (library: LibraryItemView[]): LibraryItemView[] =>
+// #178: reader-added books are private, so only the owner sees them on their profile.
+const shownBooks = (library: LibraryItemView[], isSelf: boolean): LibraryItemView[] =>
   library
     .filter((item) => item.status === 'in-progress' || item.status === 'finished')
+    .filter((item) => isSelf || !item.book.isCommunityAdded)
     .map((item) => ({ ...item, folderIds: [], tagIds: [] }));
 
 const asText = (raw: unknown, field: string): string => {
@@ -177,7 +179,7 @@ export class UserService {
       streak = this.streaks
         ? await this.streaks.summaryFor(target, at)
         : StreakService.summaryOf(target, at, []);
-      books = this.library ? shownBooks(await this.library.forUser(target.id)) : [];
+      books = this.library ? shownBooks(await this.library.forUser(target.id), isSelf) : [];
     }
 
     return {
