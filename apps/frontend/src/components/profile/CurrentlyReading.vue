@@ -4,7 +4,11 @@ import { RouterLink } from 'vue-router';
 import BookCover from './BookCover.vue';
 import type { ReadingProgress } from '@/types/profile';
 
-defineProps<{ items: ReadingProgress[] }>();
+defineProps<{
+  items: ReadingProgress[];
+  /** Another reader's first name: their books, without my Continue buttons. */
+  reader?: string;
+}>();
 
 function percent({ page, pages }: ReadingProgress): number {
   return pages > 0 ? Math.round((page / pages) * 100) : 0;
@@ -40,6 +44,7 @@ function percent({ page, pages }: ReadingProgress): number {
               :aria-label="`Progress in ${item.book.title}: page ${item.page} of ${item.pages}`"
             ></progress>
             <RouterLink
+              v-if="!reader"
               class="button continue"
               :to="{ name: 'active-session', params: { bookId: item.book.id } }"
             >
@@ -63,6 +68,10 @@ function percent({ page, pages }: ReadingProgress): number {
         </div>
       </article>
     </div>
+
+    <p v-else-if="reader" class="muted empty-reader">
+      {{ reader }} isn't reading a book right now.
+    </p>
 
     <div v-else class="empty">
       <div class="empty-cover" aria-hidden="true"></div>
@@ -136,6 +145,10 @@ function percent({ page, pages }: ReadingProgress): number {
 
 .continue {
   margin-top: 18px;
+}
+
+.empty-reader {
+  margin: 0;
 }
 
 .empty {

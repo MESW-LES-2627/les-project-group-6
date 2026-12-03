@@ -1,3 +1,4 @@
+// @req F-PROF-01 F-PROF-02 F-SOC-01 F-SOC-02 F-READ-04
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter } from 'vue-router';
@@ -5,7 +6,9 @@ import { createMemoryHistory, createRouter } from 'vue-router';
 import {
   ApiError,
   type ApiFriendship,
+  type ApiLibraryItem,
   type ApiProfileReview,
+  type ApiStreak,
   type ApiUserProfile,
 } from '@/services/api';
 import UserView from '../UserView.vue';
@@ -23,6 +26,37 @@ vi.mock('@/services/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/api')>()),
   ...api,
 }));
+
+const ME = 'f0eebc99-9c0b-4ef8-bb6d-6bb9bd380a99';
+vi.mock('@/stores/session', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/stores/session')>()),
+  session: { state: { me: { id: 'f0eebc99-9c0b-4ef8-bb6d-6bb9bd380a99' } } },
+}));
+
+function libraryItem(
+  id: string,
+  title: string,
+  status: ApiLibraryItem['status'],
+  currentPage: number,
+): ApiLibraryItem {
+  return {
+    id: `entry-${id}`,
+    book: {
+      id,
+      title,
+      authors: ['Some Author'],
+      description: null,
+      isbn13: null,
+      pageCount: 400,
+      coverUrl: null,
+    },
+    status,
+    currentPage,
+    updatedAt: '2026-11-20T10:00:00.000Z',
+    folderIds: [],
+    tagIds: [],
+  };
+}
 
 function createTestRouter() {
   const router = createRouter({
@@ -45,6 +79,30 @@ async function mountView(username = 'alice_reads', router = createTestRouter()) 
   });
 }
 
+/** The streak as `GET /users/:username` returns it: 28 days ending today, `read` in days ago. */
+function apiStreak(
+  current: number,
+  longest: number,
+  readToday: boolean,
+  read: number[],
+): ApiStreak {
+  const today = new Date();
+  const days = Array.from({ length: 28 }, (_, i) => {
+    const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (27 - i));
+    const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    return { date, read: read.includes(27 - i) };
+  });
+  return {
+    current,
+    longest,
+    readToday,
+    lastReadDate: null,
+    streakType: 'daily',
+    freezesLeft: 0,
+    days,
+  };
+}
+
 const mockProfile: ApiUserProfile = {
   id: 'u-123',
   username: 'alice_reads',
@@ -58,8 +116,8 @@ const mockProfile: ApiUserProfile = {
   isVisible: true,
   friendshipStatus: 'none',
   friendRequestId: null,
-  currentStreak: 5,
-  longestStreak: 12,
+  streak: apiStreak(5, 12, true, [0, 1, 2, 3, 4, 9]),
+  books: [],
   totalMinutes: 180,
   sessionsCount: 6,
 };
@@ -121,6 +179,8 @@ describe('UserView', () => {
     expect(wrapper.find('.reading-time').exists()).toBe(true);
     expect(wrapper.get('.reading-time .number').text()).toBe('180');
     expect(wrapper.find('.streak').exists()).toBe(true);
+    expect(wrapper.get('.streak .count').text()).toBe('5 days in a row');
+    expect(wrapper.get('.streak .note').text()).toBe('Alice read today.');
 
     // Reviews
     expect(wrapper.find('.profile-reviews').exists()).toBe(true);
@@ -130,6 +190,83 @@ describe('UserView', () => {
     const addBtn = wrapper.find('.action-button.primary');
     expect(addBtn.exists()).toBe(true);
     expect(addBtn.text()).toBe('Add friend');
+  });
+
+  // #193: the calendar used to be made up from the streak count, lighting today for a reader
+  // who had not read yet and hiding every reading day outside the current run.
+  it('draws the reading days the API returns, with today open until the reader reads', async () => {
+    api.getUserProfile.mockResolvedValueOnce({
+      ...mockProfile,
+      friendshipStatus: 'friends',
+      streak: apiStreak(4, 9, false, [1, 2, 3, 4, 10, 11, 20]),
+    });
+
+    const wrapper = await mountView('alice_reads');
+    await flushPromises();
+
+    const days = wrapper.findAll('.streak .days li');
+    expect(days).toHaveLength(28);
+    expect(wrapper.findAll('.streak .day.read')).toHaveLength(7);
+    expect(wrapper.findAll('.streak .band.run')).toHaveLength(4);
+    expect(days.slice(-1)[0]!.get('.day').classes()).not.toContain('read');
+    expect(days.slice(-2)[0]!.get('.day').classes()).toContain('run');
+    expect(wrapper.get('.streak .note').text()).toBe('Last read yesterday.');
+  });
+
+  it('shows the books a friend is reading and has finished, without my Continue button', async () => {
+    api.getUserProfile.mockResolvedValueOnce({
+      ...mockProfile,
+      friendshipStatus: 'friends',
+      books: [
+        libraryItem('b-1', 'Dune', 'in-progress', 120),
+        libraryItem('b-2', 'Emma', 'finished', 400),
+      ],
+    });
+
+    const wrapper = await mountView('alice_reads');
+    await flushPromises();
+
+    expect(wrapper.get('.reading').text()).toContain('Dune');
+    expect(wrapper.get('.reading').text()).toContain('p. 120 of 400');
+    expect(wrapper.find('.reading .continue').exists()).toBe(false);
+    expect(wrapper.get('.shelf-section .count').text()).toBe('1 finished');
+  });
+
+  it('says so when a friend has no book in progress or finished', async () => {
+    api.getUserProfile.mockResolvedValueOnce({ ...mockProfile, friendshipStatus: 'friends' });
+
+    const wrapper = await mountView('alice_reads');
+    await flushPromises();
+
+    expect(wrapper.get('.reading').text()).toContain("Alice isn't reading a book right now.");
+    expect(wrapper.get('.shelf-section').text()).toContain("Alice hasn't finished a book yet");
+    expect(wrapper.find('.reading .button').exists()).toBe(false);
+  });
+
+  it('shows my own rating under a friend review of a book we both rated', async () => {
+    api.getUserProfile.mockResolvedValueOnce({ ...mockProfile, friendshipStatus: 'friends' });
+    const review = (id: string, title: string, rating: number): ApiProfileReview => ({
+      book: { id, title, coverUrl: null },
+      rating,
+      comment: null,
+      updatedAt: '2026-11-10T10:00:00.000Z',
+    });
+    api.getUserReviews.mockImplementation(async (userId: string) =>
+      userId === ME
+        ? [review('b-1', 'Emma', 3)]
+        : [review('b-1', 'Emma', 5), review('b-2', 'Dune', 4)],
+    );
+
+    const wrapper = await mountView('alice_reads');
+    await flushPromises();
+
+    const items = wrapper.findAll('.profile-reviews .item');
+    expect(items).toHaveLength(2);
+    expect(items[0]!.get('.mine').text()).toContain('You gave it');
+    expect(items[0]!.get('.mine .stars').attributes('aria-label')).toBe('3 out of 5');
+    expect(items[1]!.find('.mine').exists()).toBe(false);
+    api.getUserReviews.mockReset();
+    api.getUserReviews.mockImplementation(async () => []);
   });
 
   it('sends a friend request when Add friend is clicked', async () => {
@@ -189,12 +326,15 @@ describe('UserView', () => {
     expect(wrapper.text()).toContain('Accept request');
     expect(wrapper.text()).toContain('Decline');
 
+    // After accepting, the profile is loaded again for the streak and books it now shows.
+    api.getUserProfile.mockResolvedValueOnce({ ...mockProfile, friendshipStatus: 'friends' });
     const acceptBtn = wrapper.get('.action-button.primary');
     await acceptBtn.trigger('click');
     await flushPromises();
 
     expect(api.acceptFriendRequest).toHaveBeenCalledWith('freq-2');
     expect(wrapper.text()).toContain('Friends');
+    expect(wrapper.get('.streak .count').text()).toBe('5 days in a row');
   });
 
   it('allows declining a pending received friend request', async () => {
@@ -244,8 +384,8 @@ describe('UserView', () => {
       friendshipStatus: 'none',
       totalMinutes: 0,
       sessionsCount: 0,
-      currentStreak: 0,
-      longestStreak: 0,
+      streak: null,
+      books: null,
     });
 
     const wrapper = await mountView('alice_reads');
@@ -401,6 +541,7 @@ describe('UserView', () => {
 
     const wrapper = await mountView('alice_reads');
     await flushPromises();
+    api.getUserProfile.mockRejectedValueOnce(new Error('offline'));
     await wrapper.get('.action-button.primary').trigger('click');
     await flushPromises();
 

@@ -3,10 +3,12 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
 
 import PageSkeleton from '@/components/layout/PageSkeleton.vue';
+import BookShelf from '@/components/profile/BookShelf.vue';
+import CurrentlyReading from '@/components/profile/CurrentlyReading.vue';
 import ProfileBookplate from '@/components/profile/ProfileBookplate.vue';
 import ReadingTime from '@/components/profile/ReadingTime.vue';
 import ReviewList from '@/components/profile/ReviewList.vue';
-import StreakCalendar from '@/components/profile/StreakCalendar.vue';
+import ReadingStreak from '@/components/profile/ReadingStreak.vue';
 import {
   acceptFriendRequest,
   declineFriendRequest,
@@ -17,26 +19,23 @@ import {
   type ApiProfileReview,
   type ApiUserProfile,
 } from '@/services/api';
-import type { ProfileUser, ReadingTimeStats, Streak, StreakDay } from '@/types/profile';
+import { session } from '@/stores/session';
+import type { ProfileUser, ReadingTimeStats, Streak } from '@/types/profile';
+import { currentlyReadingFrom, shelfFrom } from '@/utils/profile';
 
 const props = defineProps<{ username: string }>();
 const router = useRouter();
 
 const profile = ref<ApiUserProfile | null>(null);
 const reviews = ref<ApiProfileReview[] | null>(null);
+/** My own ratings by book id, so a friend's review of a book I rated shows mine too. */
+const myRatings = ref<Record<string, number>>({});
 const isLoading = ref(true);
 const errorMessage = ref<string | null>(null);
 const isNotFound = ref(false);
 
 const actionLoading = ref(false);
 const actionError = ref<string | null>(null);
-
-function toIsoDate(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
 
 const initials = computed(() => {
   const name = profile.value?.displayName || profile.value?.username || '';
@@ -68,23 +67,26 @@ const readingTimeStats = computed<ReadingTimeStats>(() => ({
   importedHours: 0,
 }));
 
-const streak = computed<Streak>(() => {
-  const current = profile.value?.currentStreak ?? 0;
-  const longest = profile.value?.longestStreak ?? 0;
-  const today = new Date();
-  const days: StreakDay[] = Array.from({ length: 28 }, (_, i) => {
-    const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 27 + i);
-    const iso = toIsoDate(d);
-    const isRead = i >= 28 - current;
-    return { date: iso, read: isRead };
-  });
+// #193: the reader's real streak and calendar, the same values their own Home shows.
+const streak = computed<Streak | null>(() => {
+  const s = profile.value?.streak;
+  if (!s) return null;
   return {
-    days,
-    current,
-    longest,
-    freezesLeft: 0,
+    days: s.days,
+    current: s.current,
+    longest: s.longest,
+    readToday: s.readToday,
+    freezesLeft: s.freezesLeft,
   };
 });
+
+const currentlyReading = computed(() => currentlyReadingFrom(profile.value?.books ?? []));
+const shelf = computed(() => shelfFrom(profile.value?.books ?? []));
+
+const streakReader = computed(() => ({
+  name: profile.value?.displayName.trim().split(/\s+/)[0] || profile.value?.username || '',
+  isFriend: profile.value?.friendshipStatus === 'friends',
+}));
 
 async function loadProfile() {
   isLoading.value = true;
@@ -99,14 +101,7 @@ async function loadProfile() {
       return;
     }
     profile.value = data;
-
-    if (data.isVisible) {
-      try {
-        reviews.value = await getUserReviews(data.id);
-      } catch {
-        reviews.value = [];
-      }
-    }
+    if (data.isVisible) await loadReviews(data.id);
   } catch (err: unknown) {
     if (
       typeof err === 'object' &&
@@ -121,6 +116,17 @@ async function loadProfile() {
   } finally {
     isLoading.value = false;
   }
+}
+
+// Their reviews and, alongside, mine: a failed request leaves an empty list.
+async function loadReviews(userId: string) {
+  const meId = session.state.me?.id;
+  const [theirs, mine] = await Promise.all([
+    getUserReviews(userId).catch(() => []),
+    meId ? getUserReviews(meId).catch(() => []) : Promise.resolve([]),
+  ]);
+  reviews.value = theirs;
+  myRatings.value = Object.fromEntries(mine.map((r) => [r.book.id, r.rating]));
 }
 
 async function handleAddFriend() {
@@ -146,11 +152,13 @@ async function handleAcceptFriend() {
     await acceptFriendRequest(profile.value.friendRequestId);
     profile.value.friendshipStatus = 'friends';
     profile.value.isVisible = true;
+    // The hidden profile came without streak and reading time: load them now.
     try {
-      reviews.value = await getUserReviews(profile.value.id);
+      profile.value = await getUserProfile(props.username);
     } catch {
-      reviews.value = [];
+      // Keep the accepted state; the streak says it could not be loaded.
     }
+    await loadReviews(profile.value.id);
   } catch (err: unknown) {
     actionError.value = err instanceof Error ? err.message : 'Failed to accept friend request';
   } finally {
@@ -333,17 +341,27 @@ onMounted(() => void loadProfile());
       </div>
 
       <div v-else class="page-column">
-        <div class="columns">
-          <div class="column">
-            <StreakCalendar class="divided" :streak="streak" />
-            <ReadingTime class="divided" :stats="readingTimeStats" />
-          </div>
-        </div>
+        <CurrentlyReading :items="currentlyReading" :reader="streakReader.name" />
 
-        <ReviewList v-if="reviews && reviews.length > 0" class="top-rule" :reviews="reviews" />
-        <div v-else-if="reviews && reviews.length === 0" class="empty-reviews top-rule">
-          <h2 class="empty-title">Reviews</h2>
-          <p class="muted">No reviews yet.</p>
+        <div class="columns">
+          <!-- Stats first for screen readers and on a phone; on a wide page they sit on the right, like my profile. -->
+          <aside class="column stats" :aria-label="`${streakReader.name}'s reading`">
+            <ReadingStreak class="divided" :streak="streak" :reader="streakReader" />
+            <ReadingTime :stats="readingTimeStats" />
+          </aside>
+          <div class="column books">
+            <BookShelf
+              class="divided"
+              :spines="shelf"
+              :empty-text="`${streakReader.name} hasn't finished a book yet`"
+            />
+            <ReviewList
+              v-if="reviews"
+              :reviews="reviews"
+              :my-ratings="myRatings"
+              :empty-text="`${streakReader.name} hasn't reviewed a book yet. Rated books show up here.`"
+            />
+          </div>
         </div>
       </div>
     </template>
@@ -511,7 +529,7 @@ onMounted(() => void loadProfile());
 
 .columns {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   column-gap: 64px;
   border-top: 1px solid var(--color-border);
 }
@@ -520,27 +538,38 @@ onMounted(() => void loadProfile());
   min-width: 0;
 }
 
+/* Same split as my profile: books on the left, reading stats on the right. */
+.books {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.stats {
+  grid-column: 2;
+  grid-row: 1;
+}
+
 .divided {
   border-bottom: 1px solid var(--color-border);
-}
-
-.top-rule {
-  border-top: 1px solid var(--color-border);
-}
-
-.empty-reviews {
-  padding: 32px 0;
-}
-
-.empty-title {
-  margin: 0 0 18px;
-  font-size: 1.125rem;
-  font-weight: var(--font-weight-semibold);
 }
 
 @media (max-width: 899px) {
   .friend-actions {
     align-items: flex-start;
+  }
+
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .books,
+  .stats {
+    grid-column: auto;
+    grid-row: auto;
+  }
+
+  .stats {
+    border-bottom: 1px solid var(--color-border);
   }
 }
 </style>

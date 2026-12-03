@@ -12,7 +12,7 @@ import MonthRecap from '@/components/profile/MonthRecap.vue';
 import ReadingTime from '@/components/profile/ReadingTime.vue';
 import BookShelf from '@/components/profile/BookShelf.vue';
 import ReviewList from '@/components/profile/ReviewList.vue';
-import StreakCalendar from '@/components/profile/StreakCalendar.vue';
+import ReadingStreak from '@/components/profile/ReadingStreak.vue';
 import { mockProfile } from '@/mocks/profile';
 import {
   getChallengeGroup,
@@ -62,7 +62,6 @@ const loadFailed = ref<{ user: boolean; streak: boolean; readingTime: boolean }>
   readingTime: false,
 });
 
-const EMPTY_STREAK: Streak = { days: [], current: 0, longest: 0, freezesLeft: 0 };
 const EMPTY_READING_TIME: ReadingTimeStats = {
   countedMinutes: 0,
   sessionsCount: 0,
@@ -74,10 +73,11 @@ const shelf = computed(() => shelfFrom(library.value));
 const recentlyAdded = computed(() => recentlyAddedFrom(library.value));
 const folders = computed(() => foldersFrom(folderSummaries.value, library.value));
 
-const streak = computed<Streak>(() => {
-  if (!streakData.value) return EMPTY_STREAK;
-  const { days, current, longest, freezesLeft } = streakData.value;
-  return { days, current, longest, freezesLeft };
+// null once loading is over means the request failed: the component says so.
+const streak = computed<Streak | null>(() => {
+  if (!streakData.value) return null;
+  const { days, current, longest, readToday, freezesLeft } = streakData.value;
+  return { days, current, longest, readToday, freezesLeft };
 });
 
 const readingTime = computed<ReadingTimeStats>(() => {
@@ -174,7 +174,7 @@ onMounted(async () => {
           </div>
           <div class="column">
             <ChapterLevel class="divided" :chapter="mockProfile.chapter" />
-            <StreakCalendar class="divided" :streak="streak" />
+            <ReadingStreak class="divided" :streak="streak" />
             <ReadingTime class="divided" :stats="readingTime" />
             <ChallengesSummary :won="challengesWon" />
           </div>

@@ -5,9 +5,10 @@ import {
 } from '../../utils/errors.js';
 import type { AuthIdentity } from '../auth/auth-provider.js';
 import type { IFriendRepository } from '../friend/friend-repository.js';
+import type { LibraryItemView, LibraryQuery } from '../library/library-query.js';
 import type { IReadingSessionRepository } from '../reading-session/reading-session-repository.js';
 import type { Clock } from '../../utils/clock.js';
-import { StreakService } from './streak-service.js';
+import { StreakService, type StreakSummaryDto } from './streak-service.js';
 import type { IUserRepository } from './user-repository.js';
 import { User, UserId, Username, UsernameTakenError } from './user.js';
 
@@ -38,8 +39,13 @@ export interface UserProfileView {
   isVisible: boolean;
   friendshipStatus: FriendshipStatusWithViewer;
   friendRequestId: string | null;
-  currentStreak: number;
-  longestStreak: number;
+  /** The same streak summary as `GET /me/streak`; null when the profile is hidden. */
+  streak: StreakSummaryDto | null;
+  /**
+   * Books in progress and finished (F-PROF-01), without the reader's private folders and
+   * tags; null when the profile is hidden.
+   */
+  books: LibraryItemView[] | null;
   totalMinutes: number;
   sessionsCount: number;
 }
@@ -53,6 +59,12 @@ export interface UserSearchResultDto {
   profileVisibility: 'public' | 'private';
 }
 
+/** What a profile shows of a library: books being read or finished, folders and tags left out. */
+const shownBooks = (library: LibraryItemView[]): LibraryItemView[] =>
+  library
+    .filter((item) => item.status === 'in-progress' || item.status === 'finished')
+    .map((item) => ({ ...item, folderIds: [], tagIds: [] }));
+
 const asText = (raw: unknown, field: string): string => {
   if (typeof raw !== 'string') throw new InvalidValueError(`${field} is required`);
   return raw;
@@ -65,6 +77,8 @@ export class UserService {
     private readonly friends?: IFriendRepository,
     private readonly sessions?: IReadingSessionRepository,
     private readonly now: Clock = () => new Date(),
+    private readonly streaks?: StreakService,
+    private readonly library?: Pick<LibraryQuery, 'forUser'>,
   ) {}
 
   /** Creates the `users` row the first time a Supabase account is used. */
@@ -150,8 +164,8 @@ export class UserService {
 
     let totalMinutes = 0;
     let sessionsCount = 0;
-    let currentStreak = 0;
-    let longestStreak = 0;
+    let streak: StreakSummaryDto | null = null;
+    let books: LibraryItemView[] | null = null;
 
     if (isVisible) {
       if (this.sessions) {
@@ -159,9 +173,11 @@ export class UserService {
         totalMinutes = stats.totalMinutes;
         sessionsCount = stats.sessionsCount;
       }
-      const streak = StreakService.statusOf(target, this.now());
-      currentStreak = streak.currentStreak;
-      longestStreak = streak.longestStreak;
+      const at = this.now();
+      streak = this.streaks
+        ? await this.streaks.summaryFor(target, at)
+        : StreakService.summaryOf(target, at, []);
+      books = this.library ? shownBooks(await this.library.forUser(target.id)) : [];
     }
 
     return {
@@ -177,8 +193,8 @@ export class UserService {
       isVisible,
       friendshipStatus,
       friendRequestId,
-      currentStreak,
-      longestStreak,
+      streak,
+      books,
       totalMinutes,
       sessionsCount,
     };

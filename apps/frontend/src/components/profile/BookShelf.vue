@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import type { Spine } from '@/types/profile';
 
-defineProps<{ spines: Spine[] }>();
+withDefaults(defineProps<{ spines: Spine[]; emptyText?: string }>(), {
+  emptyText: 'Finish a book to start your shelf',
+});
 
 // Outlines drawn on the empty shelf, [width, height] in px
 const placeholderSpines: [number, number][] = [
@@ -59,7 +61,7 @@ const placeholderSpines: [number, number][] = [
           :style="{ width: `${width}px`, height: `${height}px` }"
         ></div>
       </div>
-      <p class="muted empty-text">Finish a book to start your shelf</p>
+      <p class="muted empty-text">{{ emptyText }}</p>
     </div>
   </section>
 </template>

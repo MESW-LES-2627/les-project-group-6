@@ -62,6 +62,8 @@ export interface Streak {
   days: StreakDay[];
   current: number;
   longest: number;
+  /** Today already counts for the streak. */
+  readToday: boolean;
   freezesLeft: number;
 }
 

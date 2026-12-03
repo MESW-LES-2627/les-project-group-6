@@ -259,8 +259,10 @@ describe('ProfileView logged-in user and streak', () => {
     await flushPromises();
 
     const streakEl = wrapper.get('.streak');
-    expect(streakEl.get('.summary').text()).toContain('8 days, longest 15');
-    expect(streakEl.get('.summary').text()).toContain('0 freezes left');
+    expect(streakEl.get('.count').text()).toBe('8 days in a row');
+    expect(streakEl.get('.best').text()).toBe('Best 15 days');
+    // Streak freeze is not built yet, so the profile does not mention it.
+    expect(streakEl.text()).not.toContain('freeze');
     const readDays = wrapper.findAll('.streak .day.read');
     expect(readDays.length).toBe(8);
   });
@@ -275,7 +277,7 @@ describe('ProfileView logged-in user and streak', () => {
     // No made-up reader or streak is shown in place of real data.
     expect(wrapper.find('.plate').exists()).toBe(false);
     expect(wrapper.get('[role="alert"]').text()).toContain('could not load your profile');
-    expect(wrapper.get('.streak .summary').text()).toContain('No streak yet');
+    expect(wrapper.get('.streak .unavailable').text()).toContain('could not be loaded');
     expect(wrapper.findAll('.streak .day.read').length).toBe(0);
   });
 

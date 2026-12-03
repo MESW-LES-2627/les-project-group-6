@@ -140,7 +140,14 @@ export function apiRouter(deps: ApiDependencies = {}): Router {
   if (userRepository) {
     router.use(
       meRoutes(
-        new UserService(userRepository, friendRepository, readingSessionRepository),
+        new UserService(
+          userRepository,
+          friendRepository,
+          readingSessionRepository,
+          undefined,
+          streakService,
+          libraryQuery,
+        ),
         authenticated,
         withUser,
         streakService,

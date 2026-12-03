@@ -7,8 +7,8 @@ import { ReadingStatusService } from '../../src/features/reading-status/reading-
 import { Email, User, UserId, Username } from '../../src/features/user/user.js';
 import { StreakService } from '../../src/features/user/streak-service.js';
 import {
+  dayMinutesCountForStreak,
   progressCountsForStreak,
-  sessionCountsForStreak,
 } from '../../src/features/user/streak-rules.js';
 import { InvalidValueError, NotFoundError } from '../../src/utils/errors.js';
 import {
@@ -121,10 +121,10 @@ describe('User streak aggregate', () => {
 });
 
 describe('Streak rules', () => {
-  test('a session counts from 5 counted minutes', () => {
-    assert.strictEqual(sessionCountsForStreak(4), false);
-    assert.strictEqual(sessionCountsForStreak(5), true);
-    assert.strictEqual(sessionCountsForStreak(45), true);
+  test('a day counts from 5 counted minutes in total', () => {
+    assert.strictEqual(dayMinutesCountForStreak(4), false);
+    assert.strictEqual(dayMinutesCountForStreak(5), true);
+    assert.strictEqual(dayMinutesCountForStreak(45), true);
   });
 
   test('progress on a book being read counts from 5 pages forward', () => {
@@ -253,7 +253,7 @@ describe('StreakService', () => {
     });
   });
 
-  test('the calendar marks 5+ minute sessions and the current run', async () => {
+  test('the calendar marks days with 5+ minutes in total and the current run', async () => {
     // Current run: 14, 15, 16 (the 14th came from page progress, so it has no session).
     await users.save(makeUser({ currentStreak: 3, longestStreak: 5, lastReadDate: '2026-11-16' }));
     const sessions = {
@@ -261,7 +261,9 @@ describe('StreakService', () => {
         return [
           { endedAt: noon('2026-11-16'), countedMinutes: 15 },
           { endedAt: noon('2026-11-15'), countedMinutes: 25 },
-          { endedAt: noon('2026-11-10'), countedMinutes: 3 }, // too short
+          { endedAt: noon('2026-11-10'), countedMinutes: 3 }, // too short on its own
+          { endedAt: noon('2026-11-08'), countedMinutes: 3 }, // 3 + 2 = 5 on the 8th
+          { endedAt: new Date('2026-11-08T21:00:00Z'), countedMinutes: 2 },
           { endedAt: noon('2026-11-01'), countedMinutes: 30 },
         ];
       },
@@ -271,7 +273,66 @@ describe('StreakService', () => {
     assert.strictEqual(calendar.length, 28);
     assert.deepStrictEqual(calendar.at(-1), { date: '2026-11-16', read: true });
     const read = calendar.filter((d) => d.read).map((d) => d.date);
-    assert.deepStrictEqual(read, ['2026-11-01', '2026-11-14', '2026-11-15', '2026-11-16']);
+    assert.deepStrictEqual(read, [
+      '2026-11-01',
+      '2026-11-08',
+      '2026-11-14',
+      '2026-11-15',
+      '2026-11-16',
+    ]);
+  });
+
+  test('summaryFor gives the live streak and the 28-day calendar in one shape', async () => {
+    const user = makeUser({ currentStreak: 2, longestStreak: 9, lastReadDate: '2026-11-15' });
+
+    const summary = await streaks.summaryFor(user);
+
+    assert.deepStrictEqual(
+      { ...summary, days: summary.days.length },
+      {
+        current: 2,
+        longest: 9,
+        readToday: false,
+        lastReadDate: '2026-11-15',
+        streakType: 'daily',
+        freezesLeft: 0,
+        days: 28,
+      },
+    );
+    assert.deepStrictEqual(
+      summary.days.filter((d) => d.read).map((d) => d.date),
+      ['2026-11-14', '2026-11-15'],
+    );
+  });
+
+  test('recordSession counts the day once its sessions add up to 5 minutes', async () => {
+    await users.save(makeUser({ currentStreak: 1, longestStreak: 1, lastReadDate: '2026-11-15' }));
+    const ended: { endedAt: Date; countedMinutes: number }[] = [];
+    const withSessions = new StreakService(
+      users,
+      { findCompletedSessions: async () => [...ended] },
+      () => now,
+    );
+    const finish = (at: string, minutes: number) => {
+      ended.push({ endedAt: new Date(at), countedMinutes: minutes });
+      return withSessions.recordSession(USER_ID, new Date(at), minutes);
+    };
+
+    // The 15th's 4 minutes do not help the 16th.
+    ended.push({ endedAt: new Date('2026-11-15T22:00:00Z'), countedMinutes: 4 });
+    assert.strictEqual((await finish('2026-11-16T09:00:00Z', 3)).updated, false);
+    const second = await finish('2026-11-16T18:00:00Z', 2);
+
+    assert.strictEqual(second.updated, true);
+    assert.strictEqual(second.user.currentStreak, 2);
+    assert.strictEqual(second.user.lastReadDate, '2026-11-16');
+  });
+
+  test('recordSession without a session reader uses the minutes of that session', async () => {
+    await users.save(makeUser());
+
+    assert.strictEqual((await streaks.recordSession(USER_ID, now, 4)).updated, false);
+    assert.strictEqual((await streaks.recordSession(USER_ID, now, 5)).user.currentStreak, 1);
   });
 
   test('the calendar does not mark today before the reader reads', async () => {
@@ -326,6 +387,23 @@ describe('Streak triggers', () => {
     await readingSessions.finish({ id: session.id.value, userId: USER_ID });
 
     assert.strictEqual((await streak()).lastReadDate, '2026-11-15');
+  });
+
+  // #193: "I read at least 5 minutes yesterday and today" counts even in short sessions.
+  test('two short sessions on the same day that add up to 5 minutes count it', async () => {
+    const readFor = async (minutes: number) => {
+      const session = await readingSessions.start({ userId: USER_ID, bookId: book.id.value });
+      advanceMinutes(minutes);
+      await readingSessions.finish({ id: session.id.value, userId: USER_ID });
+    };
+
+    await readFor(3);
+    assert.strictEqual((await streak()).lastReadDate, '2026-11-15');
+    advanceMinutes(60);
+    await readFor(2);
+
+    assert.strictEqual((await streak()).currentStreak, 3);
+    assert.strictEqual((await streak()).lastReadDate, '2026-11-16');
   });
 
   test('logging 5+ pages on a book being read counts today', async () => {
