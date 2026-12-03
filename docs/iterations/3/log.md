@@ -28,7 +28,7 @@ A running record of project work and decisions for iteration 3, with the newest 
 | Explore trending (#197, F-EXP-04) | **Trending this month**: additions in 30 days, ties by newest `published_year`, no year last, then title. Year from Open Library, the add-book form and a backfill script. 481 backend and 621 frontend tests pass on `docs/197-trending-order` after the review fixes |
 | Group counting (#191, F-GRP-04) | Challenges and book clubs count only reading after joining; challenges score minutes, pages and books; streak metric removed. Backend 495 and frontend 631 tests pass on `docs/191-count-reading-after-joining` after the review fixes |
 | Home session card (#226, F-HOME-01, F-READ-01) | Home shows the running session on a card (cover, title, running time, **Active**) that opens the existing session. 692 frontend tests and 14 mocked desktop/mobile scenarios pass on `feat/226-home-session-card` (PR #230) |
-| Database schema | Migration `0018` drops 12 tables and 8 columns the app never used; 22 tables remain. Backend 541 tests pass on a migrated local Postgres. On `chore/drop-unused-schema` (`f9cb5e5`) |
+| Database schema | Migration `0018` drops 12 tables and 8 columns the app never used; 22 tables remain. Merged in #231, but Backend CD stopped at the format check, so `0018` is not on production yet; the format fix is in its own PR |
 
 ## Next steps
 
@@ -168,3 +168,10 @@ A running record of project work and decisions for iteration 3, with the newest 
 - **Decision: drop `reading_goals` and `notifications` too**, although F-READ-05 and #200 are planned. They are guesses from the first UML; each feature adds a table designed for it when it is built. *Rejected:* keeping the two tables until then.
 - The generated SQL dropped the tables with `CASCADE` before the `challenges` foreign keys, which would fail on `DROP CONSTRAINT`, so the migration drops the keys first. [`schema.sql`](../../../apps/backend/src/database/schema.sql) mirrors it and now also has `user_tags`, `book_tags` and the folder-name index, which it had been missing since `0011`/`0012`. [`table_UML.md`](../../architecture/table_UML.md) is the target model, not the live schema, so it is unchanged.
 - **Checked on a throwaway Postgres 17:** migrations `0000`–`0017`, then the seed, then `0018`. Every kept table keeps its rows, 22 tables remain, and all still have RLS on. `schema.sql` loaded on its own gives the same 127 columns (types and nullability). `drizzle-kit generate` finds no drift. Backend: 541 tests pass, plus typecheck, ESLint and Prettier.
+
+### 2026-12-03: Fix the backend format check after #231
+
+- #231 was merged while Backend CI failed: Prettier flagged `schema.ts` (blank lines left by the removed tables), `folder-repository.ts` (line wrapping) and the `drizzle-kit` output `_journal.json` and `0018_snapshot.json`. Backend CD (prod) on `138e939` failed at the same step, so typecheck, tests, `migrate` and `deploy` were skipped: production still runs the code from before #231, without `0018`.
+- Branch `fix/backend-format` runs `prettier --write` on those four files only, with no other change. The local check had passed because the output filter in the terminal hid Prettier's warnings.
+- Every Backend CI step passes locally on a fresh Postgres 17: lint, format check, typecheck, `db:migrate`, `test:coverage` (541 tests, 96.38% lines against the 95% gate) and build. Merging this PR runs Backend CD again, which applies `0018` to production.
+
