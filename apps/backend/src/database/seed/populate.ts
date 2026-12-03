@@ -246,7 +246,6 @@ export async function populate(db: Db, accounts: SeedAccounts, now = new Date())
       const groupId = stableId(`group:${club.key}`);
       const firstStart = club.rounds[0]!.startInDays;
       const joined = clock.iso(-firstStart + 5, 12);
-      const current = club.rounds[club.rounds.length - 1]!;
       await tx.insert(groups).values({
         id: groupId,
         name: club.name,
@@ -263,7 +262,7 @@ export async function populate(db: Db, accounts: SeedAccounts, now = new Date())
           joinedAt: joined,
         })),
       );
-      await tx.insert(bookClubs).values({ groupId, currentBookId: book(current.book) });
+      await tx.insert(bookClubs).values({ groupId });
       await tx.insert(bookClubRounds).values(
         club.rounds.map((round, i) => ({
           id: stableId(`round:${club.key}:${i + 1}`),
@@ -334,9 +333,7 @@ export async function populate(db: Db, accounts: SeedAccounts, now = new Date())
 
     for (const [reader, name, bookKeys] of FOLDERS) {
       const listId = stableId(`folder:${reader}:${name}`);
-      await tx
-        .insert(lists)
-        .values({ id: listId, userId: userId(reader), name, visibility: 'private' });
+      await tx.insert(lists).values({ id: listId, userId: userId(reader), name });
       await tx.insert(listBooks).values(bookKeys.map((key) => ({ listId, bookId: book(key) })));
     }
 
