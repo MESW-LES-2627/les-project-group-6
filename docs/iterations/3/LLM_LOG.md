@@ -399,3 +399,18 @@ https://github.com/orgs/MESW-LES-2627/projects/23/views/11?pane=issue&itemId=326
 #### Explanation of Changes
 Added a `SessionCard` component and shows it on Home while a reading session runs: cover, title, author, an Active mark and a ticking running time, linking to the existing session. Loads the book when it is not on the shelf, shares a new `formatClock` helper with the session timer, and adds component, view, unit and mocked e2e tests. Only the active scenarios are built because pause does not exist yet. Details are in the [iteration log](log.md).
 
+### 2026-12-03: Drop unused database tables and columns
+
+- **Date:** 2026-12-03
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** database, backend
+
+#### Prompt
+```text
+Can you look at my database schema and clean or remove the tables / columns that are not being used by the app?
+```
+
+#### Explanation of Changes
+Searched the backend for every table and column in the schema, then asked which ones to drop. The answer was to drop everything unused, including `reading_goals` and `notifications`. Generated migration `0018_drop_unused_schema` (12 tables, 8 columns) and fixed its statement order by hand. Updated `schema.ts`, `schema.sql`, the folder and book club repositories and the seed. Checked the migration on a throwaway Postgres with seeded data and ran the backend tests. Details are in the [iteration log](log.md).

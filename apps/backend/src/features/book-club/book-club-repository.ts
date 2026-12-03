@@ -86,13 +86,7 @@ export class DrizzleBookClubRepository implements IBookClubRepository {
           })),
         )
         .onConflictDoNothing();
-      await tx
-        .insert(bookClubs)
-        .values({ groupId: club.id.value, currentBookId: club.currentRound.bookId.value })
-        .onConflictDoUpdate({
-          target: bookClubs.groupId,
-          set: { currentBookId: club.currentRound.bookId.value },
-        });
+      await tx.insert(bookClubs).values({ groupId: club.id.value }).onConflictDoNothing();
       // Rounds are never edited, so only the new ones are inserted.
       await tx
         .insert(bookClubRounds)
