@@ -27,6 +27,7 @@ A running record of project work and decisions for iteration 3, with the newest 
 | Explore search (#195, F-EXP-01, F-SOC-02) | One search bar finds books and readers, shown in **Books (n)** and **Readers (n)** tabs. 628 frontend tests pass on `docs/195-explore-single-search`; e2e updated but not run |
 | Explore trending (#197, F-EXP-04) | **Trending this month**: additions in 30 days, ties by newest `published_year`, no year last, then title. Year from Open Library, the add-book form and a backfill script. 481 backend and 621 frontend tests pass on `docs/197-trending-order` after the review fixes |
 | Group counting (#191, F-GRP-04) | Challenges and book clubs count only reading after joining; challenges score minutes, pages and books; streak metric removed. Backend 495 and frontend 631 tests pass on `docs/191-count-reading-after-joining` after the review fixes |
+| Home session card (#226, F-HOME-01, F-READ-01) | Home shows the running session on a card (cover, title, running time, **Active**) that opens the existing session. 692 frontend tests and 14 mocked desktop/mobile scenarios pass on `feat/226-home-session-card`; not committed yet |
 
 ## Next steps
 
@@ -143,3 +144,12 @@ A running record of project work and decisions for iteration 3, with the newest 
 - PRs #213, #214, #215 and #216 were merged into `chore/before-and-after-skill` after that branch had already reached `main` through #212, so their code never reached `main`. Branch `chore/land-191-195-197-201` brings them over and merges `main` into them.
 - **Conflicts.** `ReadingSessionService.finish` keeps #191's best-effort steps after a saved finish, around #193's new `recordSession` streak rule. `explore.spec.ts` keeps #195's Books/Readers tabs with #192's title links and whole-row test. The logs keep both sides' entries.
 - New story [#226](https://github.com/MESW-LES-2627/les-project-group-6/issues/226): show my active or paused reading session on the home page (F-HOME-01, F-READ-01), added to Iteration 3 on the Sprint goals board. Pause is not built yet, so only its active-session scenarios apply for now.
+
+### 2026-12-03: Reading session card on Home (#226, F-HOME-01, F-READ-01)
+
+- Branch `feat/226-home-session-card`. When a session is running, Home shows a [`SessionCard`](../../../apps/frontend/src/components/session/SessionCard.vue) under the greeting: the book cover, title and author, an **Active** mark and the running time, counted from the server's `elapsedSeconds` and ticking locally. The whole card links to `/session/:bookId`, and the session page reads the active session first, so opening it never starts a new one (#188). No session, no card.
+- A session can run on a book that is no longer on the shelf: Home then loads it with `GET /book/:id`, and if that fails the card still shows as "Your current book" so the reader can always get back to the session.
+- The clock format moved to `formatClock` in [`utils/session.ts`](../../../apps/frontend/src/utils/session.ts), shared by the card and the session timer. The card reuses `BookCoverImage`, the timer's status dot and the palette tokens.
+- **Decision: only the active scenarios.** Pause is still cut from F-READ-01, so the card always says **Active**; the paused scenario of the story waits for pause. *Rejected:* a `paused` prop with no backend behind it.
+- **Tests.** New [`SessionCard.spec.ts`](../../../apps/frontend/src/components/session/__tests__/SessionCard.spec.ts), Home cases for no session, a shelved book, an unshelved book and a failed book lookup, `formatClock` and `toHomeSession` unit tests, and two scenarios in [`continue-session.spec.ts`](../../../apps/frontend/e2e/continue-session.spec.ts) (the card opens the session with no `POST`; no card without a session). Frontend: 692 tests pass; typecheck, ESLint and Prettier pass; the mocked session e2e passes on desktop and mobile (14 scenarios).
+
