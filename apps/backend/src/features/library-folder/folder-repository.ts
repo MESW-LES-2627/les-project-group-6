@@ -68,11 +68,7 @@ export class DrizzleFolderRepository implements IFolderRepository {
   }
 
   async findById(id: FolderId): Promise<Folder | null> {
-    const rows = await this.db
-      .select()
-      .from(lists)
-      .where(eq(lists.id, id.value))
-      .limit(1);
+    const rows = await this.db.select().from(lists).where(eq(lists.id, id.value)).limit(1);
     const row = rows[0];
     return row ? toDomain(row) : null;
   }
@@ -81,9 +77,7 @@ export class DrizzleFolderRepository implements IFolderRepository {
     const rows = await this.db
       .select()
       .from(lists)
-      .where(
-        and(eq(lists.userId, userId.value), sql`lower(${lists.name}) = lower(${name.value})`),
-      )
+      .where(and(eq(lists.userId, userId.value), sql`lower(${lists.name}) = lower(${name.value})`))
       .limit(1);
     const row = rows[0];
     return row ? toDomain(row) : null;
