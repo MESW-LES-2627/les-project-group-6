@@ -1,4 +1,4 @@
-// @req F-READ-01
+// @req F-READ-01 F-GRP-04
 import { test, describe, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createDb } from '../../src/database/pool.js';
@@ -7,6 +7,8 @@ import { DrizzleReadingSessionRepository } from '../../src/features/reading-sess
 import { ReadingSessionService } from '../../src/features/reading-session/reading-session-service.js';
 import { DrizzleUserRepository } from '../../src/features/user/user-repository.js';
 import { Book } from '../../src/features/book/book.js';
+import { ReadingSession } from '../../src/features/reading-session/reading-session.js';
+import { PageProgress } from '../../src/features/reading-status/reading-state.js';
 import { Email, User, UserId, Username } from '../../src/features/user/user.js';
 import { createTestPool, truncateTables } from '../helpers/test-db.js';
 
@@ -70,5 +72,27 @@ describe('DrizzleReadingSessionRepository Integration', () => {
     assert.strictEqual(await runningSessions(), 1);
     assert.ok(results.some((r) => r.status === 'fulfilled'));
     assert.ok(results.some((r) => r.status === 'rejected'));
+  });
+
+  test('saves and loads the start page and the pages read', async () => {
+    const session = ReadingSession.start(USER_ID, dune.id, new Date('2026-11-01T10:00:00Z'), 40);
+    await sessions.save(session);
+    assert.strictEqual((await sessions.findById(session.id))?.startPage, 40);
+
+    session.finish(USER_ID, new Date('2026-11-01T10:30:00Z'), PageProgress.of(75));
+    await sessions.save(session);
+    const loaded = await sessions.findById(session.id);
+
+    assert.strictEqual(loaded?.startPage, 40);
+    assert.strictEqual(loaded?.pagesRead, 35);
+  });
+
+  test('a session saved before start pages existed loads with no start page', async () => {
+    await pool.query(
+      `INSERT INTO reading_sessions (user_id, book_id, started_at) VALUES ($1, $2, now())`,
+      [USER_ID.value, dune.id.value],
+    );
+    const active = await sessions.findActiveByUser(USER_ID);
+    assert.strictEqual(active?.startPage, null);
   });
 });

@@ -1,4 +1,4 @@
-// @req F-GRP-03 F-EXP-04
+// @req F-GRP-04 F-GRP-03 F-EXP-04
 import { test, describe, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createDb } from '../../src/database/pool.js';
@@ -33,13 +33,27 @@ describe('DrizzleReadingActivityQuery Integration', () => {
     book: Book,
     endedAt: string | null,
     minutes: number,
+    pages = 0,
+    startedAt: string | null = null,
   ): Promise<void> => {
     await pool.query(
-      `INSERT INTO reading_sessions (user_id, book_id, started_at, ended_at, duration_seconds, counted_minutes)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
-      [userId, book.id.value, endedAt ?? '2026-11-03T10:00:00Z', endedAt, minutes * 60, minutes],
+      `INSERT INTO reading_sessions (user_id, book_id, started_at, ended_at, duration_seconds, counted_minutes, pages_read)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [
+        userId,
+        book.id.value,
+        startedAt ?? endedAt ?? '2026-11-03T10:00:00Z',
+        endedAt,
+        minutes * 60,
+        minutes,
+        pages,
+      ],
     );
   };
+  /** Every reader counts from the window start. */
+  const everyone = (ids: string[]) => ids.map((userId) => ({ userId, from: FROM }));
+  const sorted = <T extends { userId: string; bookId: string }>(rows: T[]): T[] =>
+    [...rows].sort((a, b) => (a.userId + a.bookId).localeCompare(b.userId + b.bookId));
 
   beforeEach(async () => {
     await truncateTables(pool, ['users', 'books', 'reading_sessions']);
@@ -76,7 +90,7 @@ describe('DrizzleReadingActivityQuery Integration', () => {
     await session(ANA, emma, '2026-11-04T10:00:00Z', 10);
     await session(BEN, dune, '2026-11-05T10:00:00Z', 20);
 
-    const read = await activity.countedMinutes({ userIds: [ANA, BEN], from: FROM, to: TO });
+    const read = await activity.countedMinutes({ windows: everyone([ANA, BEN]), to: TO });
     const minutes = (userId: string, book: Book) =>
       read.find((r) => r.userId === userId && r.bookId === book.id.value)?.minutes;
 
@@ -92,7 +106,7 @@ describe('DrizzleReadingActivityQuery Integration', () => {
     await session(ANA, dune, '2026-11-08T00:00:00Z', 30);
     await session(ANA, dune, '2026-11-01T00:00:00Z', 5);
 
-    const read = await activity.countedMinutes({ userIds: [ANA], from: FROM, to: TO });
+    const read = await activity.countedMinutes({ windows: everyone([ANA]), to: TO });
 
     assert.deepEqual(read, [{ userId: ANA, bookId: dune.id.value, minutes: 5 }]);
   });
@@ -103,28 +117,98 @@ describe('DrizzleReadingActivityQuery Integration', () => {
     await session(BEN, emma, '2026-11-02T12:00:00Z', 20);
 
     const read = await activity.countedMinutes({
-      userIds: [ANA],
-      from: FROM,
+      windows: everyone([ANA]),
       to: TO,
       bookId: emma.id.value,
     });
 
     assert.deepEqual(read, [{ userId: ANA, bookId: emma.id.value, minutes: 10 }]);
-    assert.deepEqual(await activity.countedMinutes({ userIds: [], from: FROM, to: TO }), []);
+    assert.deepEqual(await activity.countedMinutes({ windows: [], to: TO }), []);
+  });
+
+  test('each reader counts from their own start: minutes before joining count 0', async () => {
+    const anaJoined = new Date('2026-11-03T12:00:00Z');
+    await session(ANA, dune, '2026-11-02T10:00:00Z', 300); // before Ana joined
+    await session(ANA, dune, '2026-11-04T10:00:00Z', 20);
+    await session(BEN, dune, '2026-11-02T10:00:00Z', 15); // Ben was already a member
+
+    const read = await activity.countedMinutes({
+      windows: [
+        { userId: ANA, from: anaJoined },
+        { userId: BEN, from: FROM },
+      ],
+      to: TO,
+    });
+
+    assert.deepEqual(
+      sorted(read),
+      sorted([
+        { userId: ANA, bookId: dune.id.value, minutes: 20 },
+        { userId: BEN, bookId: dune.id.value, minutes: 15 },
+      ]),
+    );
+  });
+
+  test('a session that started before joining and ended after counts in full', async () => {
+    await session(ANA, dune, '2026-11-03T13:00:00Z', 90, 0, '2026-11-03T11:30:00Z');
+
+    const read = await activity.countedMinutes({
+      windows: [{ userId: ANA, from: new Date('2026-11-03T12:00:00Z') }],
+      to: TO,
+    });
+
+    assert.deepEqual(read, [{ userId: ANA, bookId: dune.id.value, minutes: 90 }]);
+  });
+
+  test('pagesRead sums the pages of the same sessions and leaves out books with 0 pages', async () => {
+    await session(ANA, dune, '2026-11-02T10:00:00Z', 30, 40);
+    await session(ANA, dune, '2026-11-03T10:00:00Z', 30, 12);
+    await session(ANA, emma, '2026-11-03T11:00:00Z', 10, 0);
+    await session(ANA, emma, '2026-10-31T10:00:00Z', 10, 99); // before the window
+    await session(ANA, emma, null, 0, 0); // still running
+    await session(BEN, emma, '2026-11-04T10:00:00Z', 10, 7);
+
+    const read = await activity.pagesRead({ windows: everyone([ANA, BEN]), to: TO });
+
+    assert.deepEqual(
+      sorted(read),
+      sorted([
+        { userId: ANA, bookId: dune.id.value, pages: 52 },
+        { userId: BEN, bookId: emma.id.value, pages: 7 },
+      ]),
+    );
+    assert.deepEqual(await activity.pagesRead({ windows: [], to: TO }), []);
+  });
+
+  test('pagesRead uses each reader window and filters by book', async () => {
+    await session(ANA, dune, '2026-11-02T10:00:00Z', 30, 40); // before Ana joined
+    await session(ANA, dune, '2026-11-05T10:00:00Z', 30, 25);
+    await session(ANA, emma, '2026-11-05T11:00:00Z', 30, 9);
+
+    const read = await activity.pagesRead({
+      windows: [{ userId: ANA, from: new Date('2026-11-04T00:00:00Z') }],
+      to: TO,
+      bookId: dune.id.value,
+    });
+
+    assert.deepEqual(read, [{ userId: ANA, bookId: dune.id.value, pages: 25 }]);
   });
 
   test('challenge standings score members through the activity query, per book', async () => {
     await session(ANA, dune, '2026-11-02T10:00:00Z', 30);
     await session(ANA, emma, '2026-11-03T10:00:00Z', 45);
     await session(ANA, emma, '2026-11-09T10:00:00Z', 99);
-    const challenge = ChallengeGroup.create({
-      adminId: UserId.of(ANA),
-      name: GroupName.of('November'),
-      period: ChallengePeriod.of('2026-11-01', '2026-11-07'),
-      winMetric: WinMetric.of('minutes'),
-    });
+    const challenge = ChallengeGroup.create(
+      {
+        adminId: UserId.of(ANA),
+        name: GroupName.of('November'),
+        period: ChallengePeriod.of('2026-11-01', '2026-11-07'),
+        winMetric: WinMetric.of('minutes'),
+      },
+      new Date('2026-10-20T00:00:00Z'), // Ana joined before the challenge
+    );
 
-    const byUser = await new CountedMinutesScore(db).byBook(challenge, [ANA, BEN]);
+    const byUser = await new CountedMinutesScore(db).byBook(challenge);
 
     assert.deepEqual(byUser.get(ANA), [
       { bookId: emma.id.value, title: 'Emma', minutes: 45 },

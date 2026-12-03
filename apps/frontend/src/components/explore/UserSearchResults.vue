@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
 import type { UserSearchResult } from '@/services/api';
 
-// The readers found by the Explore reader search (F-SOC-02, F-EXP-01).
+// The readers found by the Explore search, shown in its Readers tab (F-SOC-02, F-EXP-01).
 const props = defineProps<{
   query: string;
   users: UserSearchResult[];

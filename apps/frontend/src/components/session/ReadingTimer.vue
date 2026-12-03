@@ -46,8 +46,10 @@ function startTimer() {
   }, 1000);
 }
 
+// The clock keeps running: the page may refuse the stop (a confirmation the reader
+// cancels, a page error, a server error). Once the session is saved, the page
+// replaces the timer with the summary, which unmounts it and clears the interval.
 function stopSession() {
-  clearTimer();
   emit('stop');
 }
 

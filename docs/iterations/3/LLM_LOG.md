@@ -195,3 +195,191 @@ mano caga nisso faz so local
 
 #### Explanation of Changes
 Set up a local Supabase (CLI on Colima, config outside the repo), pointed the dev `.env` files at it, applied the missing migration 0015 locally and ran the seed. Then rebuilt the friend profile with the impeccable skill to match my own profile: currently reading (no Continue button), shelf, reviews with larger covers, Lora titles, dates and "You gave it" on books we both rated, and the streak and reading time in the right column. The backend now returns a visible reader's books in progress and finished on `GET /users/:username`, without folders or tags. Accepting a request now reloads the profile. Found that local backend test runs truncated `bookmarked_dev` (the test helper falls back to it); restored the seed, migrated `bookmarked_test` and ran the suite there (464/464), and recorded the incident and a follow-up in the iteration log. No commit, as requested.
+
+### 2026-12-01: Design spec for #201, library fuzzy search
+
+- **Date:** 2026-12-01
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** docs, architecture
+
+#### Prompt
+```text
+ok, so, i need you know to go to the https://github.com/orgs/MESW-LES-2627/projects/23/views/11 and read the user stories that are assigned to me, (not the pet one) and create a spec implementation guide to each one with me. Gather information with me. When its done we will implement with subagents
+```
+
+#### Explanation of Changes
+Read the story on the project board and the code it touches, asked the author one question at a time about the open choices, and wrote [`2026-12-01-library-fuzzy-search-design.md`](../../superpowers/specs/2026-12-01-library-fuzzy-search-design.md) with the agreed decisions, the rejected options, the backend and frontend changes and the tests.
+
+### 2026-12-01: Implement #201, library fuzzy search
+
+- **Date:** 2026-12-01
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** backend, frontend, database, testing, docs
+
+#### Prompt
+```text
+Implement user story #201 "Fuzzy search in my library" end to end following the approved spec docs/superpowers/specs/2026-12-01-library-fuzzy-search-design.md: write an implementation plan, then execute it task by task with TDD and small conventional commits, keep book search behaviour identical (restoring the "hary poter" test), run every backend test against a local database only, verify tests, lint, typecheck, format and build, update the API routes doc and the iteration 3 logs, and push the branch.
+```
+
+#### Explanation of Changes
+Wrote the [implementation plan](../../superpowers/plans/2026-12-01-library-fuzzy-search.md) and carried it out with TDD. Moved the `pg_trgm` matching rules and a shared `bookMatch` builder to `apps/backend/src/database/text-search.ts`, used by book search and by the new `LibraryQuery.forUser(userId, { status, q })`. `GET /me/library` now reads `?q=`. On the frontend, `getUserLibrary` takes `{ status, q, signal }` and `LibraryView` searches on the server 300 ms after typing, with a **Best match** sort and an error fallback to the whole library. Added the backend integration tests and the frontend view, util and API tests. Updated `docs/architecture/api_routes.md`, the backend README and the iteration 3 log.
+
+### 2026-12-01: Design spec for #195, single search bar in Explore
+
+- **Date:** 2026-12-01
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** docs, architecture
+
+#### Prompt
+```text
+ok, so, i need you know to go to the https://github.com/orgs/MESW-LES-2627/projects/23/views/11 and read the user stories that are assigned to me, (not the pet one) and create a spec implementation guide to each one with me. Gather information with me. When its done we will implement with subagents
+```
+
+#### Explanation of Changes
+Read the story on the project board and the code it touches, asked the author one question at a time about the open choices, and wrote [`2026-12-01-explore-single-search-design.md`](../../superpowers/specs/2026-12-01-explore-single-search-design.md) with the agreed decisions, the rejected options, the backend and frontend changes and the tests.
+
+### 2026-12-01: Implement #195, single search bar in Explore
+
+- **Date:** 2026-12-01
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** frontend, testing, docs
+
+#### Prompt
+```text
+You are implementing one user story end to end (GitHub issue #195 "Use a single search bar in Explore"). The agreed design spec is docs/superpowers/specs/2026-12-01-explore-single-search-design.md; it is the source of truth. Write an implementation plan to docs/superpowers/plans/2026-12-01-explore-single-search.md, then execute it task by task with TDD and small conventional commits. Frontend only. Verify test, lint, typecheck, format:check and build-only; update the e2e test but do not run it. Add the iteration 3 log entries and push the branch.
+```
+
+#### Explanation of Changes
+Wrote the [implementation plan](../../superpowers/plans/2026-12-01-explore-single-search.md) and implemented it with TDD: new search bar copy, one parallel `Promise.allSettled` search for books and readers in `ExploreView.vue`, **Books (n)** / **Readers (n)** tabs with `?tab=readers` and keyboard support, the `?uq=` to `?q=` rewrite, removal of `UserSearchBar.vue`, a missing `@req` tag, and the updated Explore e2e test. Frontend tests went from 617 to 623; lint, typecheck, Prettier and build pass.
+
+### 2026-12-01: Review fixes for #195, single search bar in Explore
+
+- **Date:** 2026-12-01
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** frontend, testing
+
+#### Prompt
+```text
+An independent review of your #195 branch found no critical issues. Please fix these in the same worktree, TDD, small conventional commits: per-tab loading instead of one shared flag; no count on a tab whose search failed; Enter on the same query keeps the tab and re-runs the search; keyboard tabs move from the pressed tab and focus via template refs; a test for searches aborted by a newer query; update the stale comment in UserSearchResults.vue.
+```
+
+#### Explanation of Changes
+Applied the six review points to `ExploreView.vue` and `UserSearchResults.vue` with a failing test first for each behaviour change: a `runSearch(q)` that settles each tab independently, `countOf` hiding the count on failure, retry on Enter, keyboard handling from the pressed tab with `useTemplateRef`, and focus and abort tests. Frontend tests went from 623 to 628.
+
+### 2026-12-01: Design spec for #197, trending order
+
+- **Date:** 2026-12-01
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** docs, architecture
+
+#### Prompt
+```text
+ok, so, i need you know to go to the https://github.com/orgs/MESW-LES-2627/projects/23/views/11 and read the user stories that are assigned to me, (not the pet one) and create a spec implementation guide to each one with me. Gather information with me. When its done we will implement with subagents
+```
+
+#### Explanation of Changes
+Read the story on the project board and the code it touches, asked the author one question at a time about the open choices, and wrote [`2026-12-01-trending-order-design.md`](../../superpowers/specs/2026-12-01-trending-order-design.md) with the agreed decisions, the rejected options, the backend and frontend changes and the tests.
+
+### 2026-12-01: Implementation of #197, trending order
+
+- **Date:** 2026-12-01
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** database, backend, frontend, testing, docs
+
+#### Prompt
+```text
+Implement GitHub issue #197 "Sort trending books by additions and recency" end to end in the
+worktree on branch docs/197-trending-order, following the approved design spec
+docs/superpowers/specs/2026-12-01-trending-order-design.md. Write an implementation plan in
+docs/superpowers/plans first, then execute it task by task with TDD and small conventional
+commits. Run every backend test and database command against the local test database only.
+Verify tests, lint, typecheck, format and build for both apps, update the API routes doc,
+the README deploy section and the iteration logs, then push the branch.
+```
+
+#### Explanation of Changes
+Wrote the [implementation plan](../../superpowers/plans/2026-12-01-trending-order.md) and implemented it: migration `0016` with `books.published_year`, the `PublishedYear` value object, the year in the repository, DTOs, `POST /book` and the Open Library import, `WITH TIES` in `mostAdded`, the 30-day window and tie-break in `ExploreService`, the `db:backfill-years` script with fakes in its tests, the **Year published** field and the **Trending this month** tab. Updated the API routes doc, both READMEs and the iteration log.
+
+### 2026-12-01: Review fixes for #197, trending order
+
+- **Date:** 2026-12-01
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** backend, frontend, testing, docs
+
+#### Prompt
+```text
+An independent review of the #197 branch found nothing blocking. Fix with TDD and small
+commits: cap the WITH TIES query at limit*20 and document it in the spec; make the backfill
+refuse to run without DATABASE_URL and log the target host and database; pause 1000 ms and
+stop after 5 failures in a row; use the UTC year in the add-book form; make the year a text
+field with digit validation; document that publishedYear must be a JSON number. Re-run all
+checks and push.
+```
+
+#### Explanation of Changes
+Added the `MOST_ADDED_CEILING_FACTOR` ceiling with an integration test, the 1 s pause and early stop in the backfill with fake-catalogue tests, a `databaseTarget` helper that refuses a missing `DATABASE_URL` and hides the password, the UTC year and digit-only year field in `AddBookForm`, and the doc updates in the spec, API routes, README and iteration log.
+
+### 2026-12-01: Design spec for #191, count only reading done after joining
+
+- **Date:** 2026-12-01
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** docs, architecture
+
+#### Prompt
+```text
+ok, so, i need you know to go to the https://github.com/orgs/MESW-LES-2627/projects/23/views/11 and read the user stories that are assigned to me, (not the pet one) and create a spec implementation guide to each one with me. Gather information with me. When its done we will implement with subagents
+```
+
+#### Explanation of Changes
+Read the story on the project board and the code it touches, asked the author one question at a time about the open choices, and wrote [`2026-12-01-count-reading-after-joining-design.md`](../../superpowers/specs/2026-12-01-count-reading-after-joining-design.md) with the agreed decisions, the rejected options, the backend and frontend changes and the tests.
+
+### 2026-12-01: Implement #191, count only reading done after joining
+
+- **Date:** 2026-12-01
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** backend, database, frontend, testing, docs
+
+#### Prompt
+```text
+You are implementing one user story end to end in a university project repo. Story: GitHub issue #191 "Count only reading done after joining a group". The agreed design spec is docs/superpowers/specs/2026-12-01-count-reading-after-joining-design.md; it is the source of truth. Write an implementation plan, then execute it task by task with TDD and small conventional commits, verify backend and frontend test/lint/typecheck/format/build against a local database only, update the requirements and API routes docs and the iteration 3 logs, then push the branch.
+```
+
+#### Explanation of Changes
+Wrote the [implementation plan](../../superpowers/plans/2026-12-01-count-reading-after-joining.md) and implemented it with tests first: a `memberWindows` helper, per-reader windows in the reading activity and progress contracts, pages and books scoring strategies, book club rounds following the join rule, `start_page` on reading sessions with the end page rule in the entity, migration `0016` (column plus streak challenges to minutes), the `endPage` on the finish route, and the session screen, create form and leaderboard changes. Updated the requirements, API routes and table UML docs and the iteration 3 log. Small deviations from the spec are listed in the [iteration log](log.md).
+
+### 2026-12-01: Review fixes for #191
+
+- **Date:** 2026-12-01
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** backend, frontend, testing
+
+#### Prompt
+```text
+An independent review of your #191 branch found nothing critical. Please fix these in the same worktree, TDD, small conventional commits: the timer freezes when a stop is refused; books without a page count cap the page at 1; the continue-session e2e meets the new confirm; a failure after the session is saved returns 500; re-reading a finished book; the library page moves backwards; check order and endPage error wording; a wrong comment; pre-migration sessions; tests for an unchanged end page and joining after the period end.
+```
+
+#### Explanation of Changes
+Fixed each review point with a test first: the timer no longer stops itself, the page field carries an unknown page count, post-save steps are best-effort, finished books are re-read from page 0, the library page only moves forward, owner and finished checks run before the end page check, pre-migration sessions skip the page checks, and the e2e accepts the prompt. Details and commits are in the [iteration log](log.md).
+

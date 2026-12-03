@@ -8,14 +8,13 @@ export class InvalidPageProgressError extends InvalidValueError {}
 export class PageProgress {
   private constructor(readonly page: number) {}
 
-  static of(raw: unknown, total: PageCount | null = null): PageProgress {
+  /** `field` names the input in the error message (`currentPage`, `endPage`). */
+  static of(raw: unknown, total: PageCount | null = null, field = 'currentPage'): PageProgress {
     if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < 0) {
-      throw new InvalidPageProgressError('currentPage must be a non-negative integer');
+      throw new InvalidPageProgressError(`${field} must be a non-negative integer`);
     }
     if (total && raw > total.value) {
-      throw new InvalidPageProgressError(
-        `currentPage ${raw} exceeds the book's ${total.value} pages`,
-      );
+      throw new InvalidPageProgressError(`${field} ${raw} exceeds the book's ${total.value} pages`);
     }
     return new PageProgress(raw);
   }

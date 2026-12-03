@@ -1,4 +1,4 @@
-// @req F-GRP-07 F-GRP-08
+// @req F-GRP-07 F-GRP-08 F-GRP-04
 import { test, describe, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createDb } from '../../src/database/pool.js';
@@ -116,6 +116,28 @@ describe('Book club repositories Integration', () => {
         ['maya_reader', 0, 100, true],
       ],
     );
+  });
+
+  test('a newcomer brings no minutes from before joining into the round', async () => {
+    const hour = 3_600_000;
+    await rosters.addMember(club.id, {
+      userId: MAYA,
+      role: 'member',
+      joinedAt: new Date(now.getTime() + 2 * hour),
+    });
+    const insert = (endedAt: Date, minutes: number) =>
+      pool.query(
+        `INSERT INTO reading_sessions (user_id, book_id, started_at, ended_at, counted_minutes)
+         VALUES ($1, $2, $3, $3, $4)`,
+        [MAYA.value, emma.id.value, endedAt.toISOString(), minutes],
+      );
+    await insert(new Date(now.getTime() + hour), 300); // inside the round, before Maya joined
+    await insert(new Date(now.getTime() + 3 * hour), 25);
+
+    const loaded = (await clubs.findById(club.id))!;
+    const standings = await new ClubProgressQuery(db).standings(loaded, loaded.currentRound);
+
+    assert.strictEqual(standings.find((s) => s.username === 'maya_reader')?.minutes, 25);
   });
 
   test('stores votes, invites and reads friends', async () => {

@@ -6,6 +6,7 @@ import {
   text,
   timestamp,
   integer,
+  smallint,
   boolean,
   foreignKey,
   check,
@@ -80,6 +81,8 @@ export const books = pgTable(
     isbn13: varchar({ length: 13 }),
     pageCount: integer('page_count'),
     coverUrl: text('cover_url'),
+    // Year of first publication (Open Library's first_publish_year); breaks trending ties (#197).
+    publishedYear: smallint('published_year'),
     isCommunityAdded: boolean('is_community_added').default(false).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' })
       .default(sql`CURRENT_TIMESTAMP`)
@@ -478,6 +481,7 @@ export const readingSessions = pgTable(
     durationSeconds: integer('duration_seconds').default(0).notNull(),
     countedMinutes: integer('counted_minutes').default(0).notNull(),
     pagesRead: integer('pages_read').default(0).notNull(),
+    startPage: integer('start_page'),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' })
       .default(sql`CURRENT_TIMESTAMP`)
       .notNull(),

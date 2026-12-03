@@ -35,9 +35,11 @@ Wiring: [`apps/backend/src/api/router.ts`](../../apps/backend/src/api/router.ts)
 
 | Method | Path | Description |
 |---|---|---|
-| POST | `/book` | Registers a book in the catalog (title, description, ISBN-13, page count, cover). The server marks it community-added. |
+| POST | `/book` | Registers a book in the catalog (title, description, ISBN-13, page count, cover, optional `publishedYear`). `publishedYear` must be a JSON number holding a whole year from 1000 to the current (UTC) year, or `null`/omitted; anything else, including a string such as `"1965"`, is `400`. The server marks it community-added. |
 | GET | `/book?q=` | Searches the catalog by title, author or ISBN (F-EXP-01). Tolerates small typos and missing accents (`pg_trgm` + `unaccent`); 6 to 13 digits (hyphens and spaces ignored) also match an ISBN-13 prefix. Best match first, at most 20. An empty `q` returns `[]`. When fewer than 5 books match, Open Library is searched too; its books (with an ISBN-13) are added to the catalog and returned after the local ones. |
 | GET | `/book/:id` | Returns one book by id. |
+
+Every book in a response (`BookDto`, also the `book` of library items and of the Explore lists) carries `publishedYear`: the year of first publication, or `null` when unknown. It comes from Open Library's `first_publish_year` on import, from `POST /book`, or from the one-off `db:backfill-years` script (#197).
 
 There is no `DELETE /book/:id`: other readers' statuses, reviews and sessions depend on a book, and no reader owns the shared catalog.
 
@@ -58,7 +60,7 @@ There is no `DELETE /book/:id`: other readers' statuses, reviews and sessions de
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/me/library?status=` | Lists the reader's books with their reading status, `folderIds` and `tagIds`, optionally filtered by status. |
+| GET | `/me/library?status=&q=` | Lists the reader's books with their reading status, `folderIds` and `tagIds`, optionally filtered by status. `q` (title, author or ISBN, trimmed and cut to 100 characters) keeps only the books that match with the same rules as `GET /book?q=` (typos, accents, ISBN prefix), best match first; blank returns the whole library (#201). |
 
 ### Library folders (`features/library-folder/library-folder-routes.ts`, F-LIB-03)
 
@@ -87,14 +89,14 @@ Tags are private to the reader. They are created on first use, stored in lower c
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/explore` | The Explore lists (F-EXP-04): `mostReadThisWeek` (top 10 books by counted minutes of sessions that ended in the last 7 days, `{ book, minutes }`) and `trending` (top 10 books by readers who added them to their library in the last 7 days, `{ book, readers }`). Empty lists when there is no activity. `suggestions` holds up to 10 random catalogue books (`BookDto`) while `trending` is empty, so the Trending tab has something to show; it is `[]` once a book trends. |
+| GET | `/explore` | The Explore lists (F-EXP-04): `mostReadThisWeek` (top 10 books by counted minutes of sessions that ended in the last 7 days, `{ book, minutes }`) and `trending` (top 10 books by readers who added them to their library in the last 30 days, `{ book, readers }`; equal counts go to the newest `publishedYear`, books with no year after, then title). Empty lists when there is no activity. `suggestions` holds up to 10 random catalogue books (`BookDto`) while `trending` is empty, so the Trending tab has something to show; it is `[]` once a book trends. |
 
 ### Reading sessions (`features/reading-session/reading-session-routes.ts`, ADR-0005)
 
 | Method | Path | Description |
 |---|---|---|
-| POST | `/reading-sessions` | Starts a server-timed reading session for a book (`bookId`). |
-| PATCH | `/reading-sessions/:id/finish` | Finishes the session and stores its duration from the server clock. |
+| POST | `/reading-sessions` | Starts a server-timed reading session for a book (`bookId`). The session stores `startPage`, the reader's current page in the library (0 when the book is new). |
+| PATCH | `/reading-sessions/:id/finish` | Finishes the session and stores its duration from the server clock. Optional body `{ endPage }`, the page the reader stopped on: `pagesRead = endPage − startPage` and the library page moves to it. Missing or equal to the start page saves 0 pages; below the start page, above the book's page count or not an integer returns `400`. |
 | DELETE | `/reading-sessions/:id` | Cancels a running session without counting it. |
 | GET | `/me/reading-sessions/active` | Returns the reader's running session with elapsed seconds, or `204` if none (resume on reload). |
 | GET | `/me/reading-stats` | Returns the reader's totals: `totalMinutes` read and `sessionsCount`. |

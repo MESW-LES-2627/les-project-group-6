@@ -327,6 +327,7 @@ describe('UserService', () => {
           description: null,
           isbn13: null,
           pageCount: 300,
+          publishedYear: null,
           coverUrl: null,
           isCommunityAdded: false,
           createdAt: '2026-11-01T00:00:00.000Z',

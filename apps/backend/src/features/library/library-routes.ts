@@ -11,7 +11,9 @@ export function libraryRoutes(libraryQuery: LibraryQuery): Router {
 
   router.get('/me/library', async (req, res) => {
     const status = isReadingStatusType(req.query.status) ? req.query.status : undefined;
-    const library = await libraryQuery.forUser(currentUser(res).id, status);
+    // F-LIB-01: matched like book search (F-EXP-01); the query trims and caps it.
+    const q = typeof req.query.q === 'string' ? req.query.q : undefined;
+    const library = await libraryQuery.forUser(currentUser(res).id, { status, q });
     res.status(200).json(library);
   });
 

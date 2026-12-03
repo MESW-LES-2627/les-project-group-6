@@ -8,6 +8,7 @@ import {
   InvalidMetricGoalError,
   InvalidWinMetricError,
   MetricGoal,
+  WIN_METRICS,
   WinMetric,
 } from '../../src/features/challenge-group/challenge-group.js';
 import { GroupName, InvalidGroupNameError, memberRoleOf } from '../../src/features/group/group.js';
@@ -23,6 +24,11 @@ const newGroup = (adminId = UserId.generate()) =>
   });
 
 describe('ChallengeGroup', () => {
+  test('the win metrics are minutes, pages and books; streak is rejected', () => {
+    assert.deepStrictEqual([...WIN_METRICS], ['minutes', 'pages', 'books']);
+    assert.throws(() => WinMetric.of('streak'), InvalidWinMetricError);
+  });
+
   test('the creator is the admin and the only member', () => {
     const admin = UserId.generate();
     const group = newGroup(admin);
@@ -49,8 +55,8 @@ describe('Challenge value objects', () => {
     assert.throws(() => GroupName.of('x'.repeat(101)), InvalidGroupNameError);
   });
 
-  test('only the four win metrics are allowed', () => {
-    assert.strictEqual(WinMetric.of('streak').value, 'streak');
+  test('only the three win metrics are allowed', () => {
+    assert.strictEqual(WinMetric.of('books').value, 'books');
     assert.throws(() => WinMetric.of('likes'), InvalidWinMetricError);
   });
 

@@ -8,7 +8,8 @@ export function bookRoutes(books: BookService): Router {
   const router = Router();
 
   router.post('/book', async (req, res) => {
-    const { title, description, isbn13, pageCount, coverUrl, authors } = req.body ?? {};
+    const { title, description, isbn13, pageCount, coverUrl, publishedYear, authors } =
+      req.body ?? {};
     const book = await books.register(
       {
         title,
@@ -16,6 +17,8 @@ export function bookRoutes(books: BookService): Router {
         isbn13,
         pageCount: pageCount !== undefined && pageCount !== null ? Number(pageCount) : null,
         coverUrl,
+        // Optional; the Book checks it is a whole number from 1000 to this year (#197).
+        publishedYear: publishedYear ?? null,
         // A book added through the API always comes from a reader, never from the catalogue.
         isCommunityAdded: true,
       },

@@ -41,6 +41,7 @@ describe('DrizzleBookRepository Integration', () => {
       isbn13: '9780441172719',
       pageCount: 688,
       coverUrl: 'https://example.com/dune.jpg',
+      publishedYear: 1965,
       isCommunityAdded: true,
     });
 
@@ -54,7 +55,18 @@ describe('DrizzleBookRepository Integration', () => {
     assert.strictEqual(found.isbn13?.value, '9780441172719');
     assert.strictEqual(found.pageCount?.value, 688);
     assert.strictEqual(found.coverUrl, 'https://example.com/dune.jpg');
+    assert.strictEqual(found.publishedYear, 1965);
     assert.strictEqual(found.isCommunityAdded, true);
+  });
+
+  test('save sets the publication year of a book that had none', async () => {
+    const book = Book.create({ title: 'Emma' });
+    await repo.save(book);
+    assert.strictEqual((await repo.findById(book.id))?.publishedYear, null);
+
+    await repo.save(Book.reconstitute({ ...book, publishedYear: 1815 }));
+
+    assert.strictEqual((await repo.findById(book.id))?.publishedYear, 1815);
   });
 
   test('returns null when book is not found by ID', async () => {
@@ -196,7 +208,16 @@ describe('DrizzleBookRepository Integration', () => {
       await repo.save(Book.create({ title: "Harry Potter and the Philosopher's Stone" }));
       await repo.save(Book.create({ title: 'Dune' }));
 
-      assert.deepEqual(titles(await repo.search('harry potter', 20)), [
+      assert.deepEqual(titles(await repo.search('hary poter', 20)), [
+        "Harry Potter and the Philosopher's Stone",
+      ]);
+    });
+
+    test('finds a title whose typo scores under the pg_trgm default of 0.6', async () => {
+      await repo.save(Book.create({ title: "Harry Potter and the Philosopher's Stone" }));
+
+      // word_similarity('hary potr', ...) is 0.583: only the 0.5 threshold lets it match.
+      assert.deepEqual(titles(await repo.search('hary potr', 20)), [
         "Harry Potter and the Philosopher's Stone",
       ]);
     });
@@ -255,6 +276,21 @@ describe('DrizzleBookRepository Integration', () => {
       ]);
     });
 
+    test('orders books with the same title by id', async () => {
+      const editions = Array.from({ length: 6 }, () => Book.create({ title: 'Dune' }));
+      for (const edition of editions) await repo.save(edition);
+      const ids = editions.map((b) => b.id.value).sort();
+
+      assert.deepEqual(
+        (await repo.search('dune', 20)).map((b) => b.id.value),
+        ids,
+      );
+      assert.deepEqual(
+        (await repo.search('du', 20)).map((b) => b.id.value),
+        ids,
+      );
+    });
+
     test('ranks title prefixes above weaker fuzzy matches, then by title', async () => {
       for (const title of ['The Dunes of Mars', 'Dune Messiah', 'Dune']) {
         await repo.save(Book.create({ title }));
@@ -288,6 +324,9 @@ describe('DrizzleBookRepository Integration', () => {
 
       assert.deepEqual(await repo.search('%', 20), []);
       assert.deepEqual(await repo.search('_', 20), []);
+      // f_unaccent folds the full-width forms into %, _ and \, so they must stay literal too.
+      assert.deepEqual(await repo.search('％', 20), []);
+      assert.deepEqual(await repo.search('＿', 20), []);
     });
 
     test('returns nothing for unrelated text and caps at the limit', async () => {

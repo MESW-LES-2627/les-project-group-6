@@ -216,6 +216,24 @@ describe('Reading status API Endpoints', () => {
     });
   });
 
+  test('GET /me/library?q= returns only the books that match', async () => {
+    await withApp(app, async (baseUrl) => {
+      await send(baseUrl, 'PUT', '/reading-status', { bookId: book.id.value, status: 'finished' });
+
+      const titles = async (q: string) => {
+        const response = await fetch(`${baseUrl}/me/library?q=${encodeURIComponent(q)}`, {
+          headers: authHeader(USER_ID),
+        });
+        assert.strictEqual(response.status, 200);
+        const library = (await response.json()) as Array<{ book: { title: string } }>;
+        return library.map((item) => item.book.title);
+      };
+
+      assert.deepStrictEqual(await titles('circ'), ['Circe']);
+      assert.deepStrictEqual(await titles('dune'), []);
+    });
+  });
+
   test('PUT /reading-status accepts startedOn and finishedOn dates', async () => {
     await withApp(app, async (baseUrl) => {
       const response = await send(baseUrl, 'PUT', '/reading-status', {

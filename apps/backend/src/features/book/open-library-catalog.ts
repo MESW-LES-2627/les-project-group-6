@@ -1,9 +1,10 @@
 import { LRUCache } from 'lru-cache';
-import { Isbn13 } from './book.js';
+import { Isbn13, PublishedYear } from './book.js';
 import type { BookCatalog, CatalogBook } from './book-catalog.js';
 import type { QueryCache } from './query-cache.js';
 
-const FIELDS = 'title,author_name,isbn,number_of_pages_median,cover_i,first_sentence';
+const FIELDS =
+  'title,author_name,isbn,number_of_pages_median,cover_i,first_sentence,first_publish_year';
 const ONE_HOUR_MS = 60 * 60 * 1000;
 
 interface OpenLibraryDoc {
@@ -13,6 +14,7 @@ interface OpenLibraryDoc {
   number_of_pages_median?: unknown;
   cover_i?: unknown;
   first_sentence?: unknown;
+  first_publish_year?: unknown;
 }
 
 export interface OpenLibraryCatalogOptions {
@@ -61,6 +63,25 @@ export class OpenLibraryCatalog implements BookCatalog {
       return [];
     }
   }
+
+  /**
+   * The first publish year of the book with this ISBN-13, or null when Open Library has no
+   * valid one. Unlike `search` it throws when Open Library fails, so the backfill can tell a
+   * failure (try again later) from a book with no year. Not cached: each ISBN is asked once.
+   */
+  async publishedYearOf(isbn13: string): Promise<number | null> {
+    const params = new URLSearchParams({
+      q: `isbn:${isbn13}`,
+      fields: 'first_publish_year',
+      limit: '1',
+    });
+    const response = await this.fetchFn(`${this.baseUrl}/search.json?${params}`, {
+      signal: AbortSignal.timeout(this.timeoutMs),
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const body = (await response.json()) as { docs?: OpenLibraryDoc[] };
+    return PublishedYear.orNull(body.docs?.[0]?.first_publish_year);
+  }
 }
 
 function toCatalogBook(doc: OpenLibraryDoc): CatalogBook | null {
@@ -83,6 +104,7 @@ function toCatalogBook(doc: OpenLibraryDoc): CatalogBook | null {
       typeof doc.cover_i === 'number'
         ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-L.jpg`
         : null,
+    publishedYear: PublishedYear.orNull(doc.first_publish_year),
   };
 }
 

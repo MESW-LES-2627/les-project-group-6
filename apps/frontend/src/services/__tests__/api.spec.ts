@@ -180,9 +180,23 @@ const endpoints: Endpoint[] = [
   },
   {
     name: 'getUserLibrary filtered',
-    call: () => api.getUserLibrary('in-progress'),
+    call: () => api.getUserLibrary({ status: 'in-progress' }),
     method: 'GET',
     url: '/api/me/library?status=in-progress',
+    error: 'Failed to load user library: HTTP 500',
+  },
+  {
+    name: 'getUserLibrary searched',
+    call: () => api.getUserLibrary({ status: 'finished', q: ' hary poter ' }),
+    method: 'GET',
+    url: '/api/me/library?status=finished&q=hary%20poter',
+    error: 'Failed to load user library: HTTP 500',
+  },
+  {
+    name: 'getUserLibrary with a blank search',
+    call: () => api.getUserLibrary({ q: '   ' }),
+    method: 'GET',
+    url: '/api/me/library',
     error: 'Failed to load user library: HTTP 500',
   },
   {
@@ -603,6 +617,20 @@ describe.each(endpoints)('$name', ({ call, method, url, body, error }) => {
   });
 });
 
+describe('getUserLibrary', () => {
+  it('lets the caller cancel a library search', async () => {
+    respondWith(jsonResponse([]));
+    const controller = new AbortController();
+
+    await api.getUserLibrary({ q: 'dune', signal: controller.signal });
+
+    const { init } = lastCall();
+    expect(init.signal!.aborted).toBe(false);
+    controller.abort();
+    expect(init.signal!.aborted).toBe(true);
+  });
+});
+
 describe('response bodies', () => {
   it('returns the parsed JSON of read endpoints', async () => {
     respondWith(jsonResponse([{ id: 'f1', name: 'Faves' }]));
@@ -686,6 +714,7 @@ describe('library mappers', () => {
       detailCover: 'c.png',
       status: 'in-progress',
       pages: 200,
+      pageCount: 200,
       currentPage: 50,
       summary: '50 / 200 pages • 25% complete',
       folderIds: ['f1'],
@@ -723,6 +752,7 @@ describe('library mappers', () => {
       chip,
       author: '',
       pages: 1,
+      pageCount: null,
       cover: '',
       detailCover: undefined,
       folderIds: [],

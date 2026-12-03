@@ -344,6 +344,7 @@ erDiagram
         int duration_seconds
         int counted_minutes "profile value, lowest across groups"
         int pages_read
+        int start_page
         int end_page
         bool is_manual "profile only, never in groups (Q7)"
         datetime created_at
@@ -412,7 +413,7 @@ erDiagram
         int inactivity_timeout_min
         int daily_cap_minutes
         bool anti_cheat_page_required
-        string win_metric "minutes | pages | books | streak"
+        string win_metric "minutes | pages | books"
         datetime created_at
     }
     GROUP_MEMBER {

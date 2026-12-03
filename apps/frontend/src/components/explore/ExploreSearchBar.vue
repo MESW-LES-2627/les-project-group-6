@@ -1,19 +1,19 @@
 <script setup lang="ts">
-// The big search field of the Explore page (F-EXP-01): title, author or ISBN.
+// The only search field of the Explore page (F-EXP-01, F-SOC-02): books and readers.
 const query = defineModel<string>({ default: '' });
 const emit = defineEmits<{ submit: [query: string] }>();
 </script>
 
 <template>
   <form class="panel search-panel" role="search" @submit.prevent="emit('submit', query.trim())">
-    <label for="explore-search" class="label">Search books</label>
+    <label for="explore-search" class="label">Search books and readers</label>
     <div class="row">
       <input
         id="explore-search"
         v-model="query"
         class="field-input"
         type="search"
-        placeholder="Try “harry potter” or an ISBN"
+        placeholder="Try “dune” or “@pedro”"
         autocomplete="off"
       />
       <button type="submit" class="button">
@@ -33,7 +33,7 @@ const emit = defineEmits<{ submit: [query: string] }>();
         Search
       </button>
     </div>
-    <p class="muted hint">Title, author or ISBN</p>
+    <p class="muted hint">Title, author, ISBN, username or name</p>
   </form>
 </template>
 

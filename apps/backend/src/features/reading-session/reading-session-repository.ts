@@ -43,6 +43,8 @@ function toDomain(row: ReadingSessionRow): ReadingSession {
     endedAt: row.endedAt ? new Date(row.endedAt) : null,
     durationSeconds: row.durationSeconds,
     countedMinutes: row.countedMinutes,
+    startPage: row.startPage,
+    pagesRead: row.pagesRead,
   });
 }
 
@@ -55,6 +57,8 @@ function toRow(session: ReadingSession): typeof readingSessions.$inferInsert {
     endedAt: session.endedAt?.toISOString() ?? null,
     durationSeconds: session.durationSeconds,
     countedMinutes: session.countedMinutes,
+    pagesRead: session.pagesRead,
+    startPage: session.startPage,
   };
 }
 
@@ -129,6 +133,7 @@ export class DrizzleReadingSessionRepository implements IReadingSessionRepositor
           endedAt: row.endedAt,
           durationSeconds: row.durationSeconds,
           countedMinutes: row.countedMinutes,
+          pagesRead: row.pagesRead,
         },
       });
   }

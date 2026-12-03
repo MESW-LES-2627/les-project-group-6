@@ -77,6 +77,7 @@ const remote = (title: string, isbn13: string): CatalogBook => ({
   description: null,
   pageCount: 300,
   coverUrl: null,
+  publishedYear: 1976,
 });
 
 describe('BookService.search with a catalogue', () => {
@@ -105,6 +106,7 @@ describe('BookService.search with a catalogue', () => {
     const imported = await books.findById(found[1]!.id);
     assert.equal(imported?.isCommunityAdded, false);
     assert.equal(imported?.pageCount?.value, 300);
+    assert.equal(imported?.publishedYear, 1976);
   });
 
   test('reuses a book that already has the ISBN-13 instead of importing it again', async () => {
