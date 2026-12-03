@@ -52,6 +52,8 @@ pnpm-debug.log*
 .supabase/
 .vercel/
 .claude/settings.local.json
+# Screenshots for the before-and-after skill (uploaded to the PR, not committed)
+captures/
 
 # Mutation testing (Stryker)
 .stryker-tmp/

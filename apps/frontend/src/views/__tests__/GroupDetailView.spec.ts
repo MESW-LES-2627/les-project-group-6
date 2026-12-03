@@ -197,6 +197,7 @@ describe('GroupDetailView', () => {
       clientId,
       body,
       createdAt: '2026-11-17T10:00:00Z',
+      editedAt: null,
       deletedAt: null,
     }));
     const wrapper = mountGroup(apiGroup.id);
@@ -385,6 +386,7 @@ describe('GroupDetailView', () => {
         clientId: null,
         body: 'Emma was selected by admin Maya Laurent.',
         createdAt: '2026-11-01T10:00:00Z',
+        editedAt: null,
         deletedAt: null,
       },
     ]);

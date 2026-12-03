@@ -5,6 +5,7 @@ import { authProvider } from '@/services/auth';
 
 export interface ChatSocketHandlers {
   onMessage(message: ApiChatMessage): void;
+  onEdited(message: ApiChatMessage): void;
   onDeleted(event: { id: string; groupId: string; seq: number }): void;
   /** Called after every (re)join, so the caller can fetch what it missed. */
   onJoined(): void;
@@ -47,6 +48,9 @@ export function connectChatSocket(groupId: string, handlers: ChatSocketHandlers)
   });
   socket.on('message:new', (message: ApiChatMessage) => {
     if (message.groupId === groupId) handlers.onMessage(message);
+  });
+  socket.on('message:edited', (message: ApiChatMessage) => {
+    if (message.groupId === groupId) handlers.onEdited(message);
   });
   socket.on('message:deleted', (event: { id: string; groupId: string; seq: number }) => {
     if (event.groupId === groupId) handlers.onDeleted(event);

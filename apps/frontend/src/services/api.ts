@@ -724,6 +724,8 @@ export interface ApiChatMessage {
   /** Null once the message is deleted. */
   body: string | null;
   createdAt: string;
+  /** Set when the author replaced the text; null for messages never edited. */
+  editedAt: string | null;
   deletedAt: string | null;
 }
 
@@ -760,6 +762,26 @@ export async function sendGroupMessage(
   if (!response.ok) {
     throw new Error(
       await errorMessage(response, `Failed to send message: HTTP ${response.status}`),
+    );
+  }
+
+  return response.json() as Promise<ApiChatMessage>;
+}
+
+/** Replaces the text of one of the reader's own messages; only the author may. */
+export async function editGroupMessage(
+  groupId: string,
+  messageId: string,
+  body: string,
+): Promise<ApiChatMessage> {
+  const response = await apiFetch(
+    `/groups/${encodeURIComponent(groupId)}/messages/${encodeURIComponent(messageId)}`,
+    { method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify({ body }) },
+  );
+
+  if (!response.ok) {
+    throw new Error(
+      await errorMessage(response, `Failed to edit message: HTTP ${response.status}`),
     );
   }
 

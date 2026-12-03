@@ -4,7 +4,7 @@ import type { ChatMessageDto, MessageDeletedEvent } from './chat-dto.js';
 import type { ChatNotifier } from './chat-notifier.js';
 
 // Socket.IO adapter for the chat (ADR-0006). Clients only listen: they join the
-// rooms of their groups and receive message:new / message:deleted.
+// rooms of their groups and receive message:new / message:edited / message:deleted.
 
 export const roomOf = (groupId: string) => `group:${groupId}`;
 const userRoomOf = (userId: string) => `user:${userId}`;
@@ -19,6 +19,10 @@ export class SocketIoChatNotifier implements ChatNotifier {
 
   messageCreated(message: ChatMessageDto): void {
     this.io.to(roomOf(message.groupId)).emit('message:new', message);
+  }
+
+  messageEdited(message: ChatMessageDto): void {
+    this.io.to(roomOf(message.groupId)).emit('message:edited', message);
   }
 
   messageDeleted(event: MessageDeletedEvent): void {

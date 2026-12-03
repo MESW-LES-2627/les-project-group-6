@@ -381,6 +381,14 @@ const endpoints: Endpoint[] = [
     error: 'nope',
   },
   {
+    name: 'editGroupMessage',
+    call: () => api.editGroupMessage('g1', 'm1', 'new text'),
+    method: 'PATCH',
+    url: '/api/groups/g1/messages/m1',
+    body: { body: 'new text' },
+    error: 'nope',
+  },
+  {
     name: 'deleteGroupMessage',
     call: () => api.deleteGroupMessage('g1', 'm1'),
     method: 'DELETE',

@@ -18,14 +18,19 @@ import {
 const groupId = GroupId.generate();
 const admin = UserId.of('a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11');
 const member = UserId.of('b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12');
+const otherMember = UserId.of('e0eebc99-9c0b-4ef8-bb6d-6bb9bd380a15');
 const outsider = UserId.of('c0eebc99-9c0b-4ef8-bb6d-6bb9bd380a13');
 const CLIENT_ID = 'd0eebc99-9c0b-4ef8-bb6d-6bb9bd380a14';
 
 class RecordingNotifier implements ChatNotifier {
   created: ChatMessageDto[] = [];
+  edited: ChatMessageDto[] = [];
   deleted: MessageDeletedEvent[] = [];
   messageCreated(message: ChatMessageDto): void {
     this.created.push(message);
+  }
+  messageEdited(message: ChatMessageDto): void {
+    this.edited.push(message);
   }
   messageDeleted(event: MessageDeletedEvent): void {
     this.deleted.push(event);
@@ -41,6 +46,7 @@ describe('ChatService', () => {
     const members = new InMemoryGroupMembership();
     members.add(groupId, admin, 'admin');
     members.add(groupId, member);
+    members.add(groupId, otherMember);
     notifier = new RecordingNotifier();
     chat = new ChatService(new InMemoryChatMessageRepository(), members, notifier);
   });
@@ -117,6 +123,73 @@ describe('ChatService', () => {
     await assert.rejects(
       chat.delete({ groupId: groupId.value, messageId: message.id.value, userId: member.value }),
       ForbiddenError,
+    );
+  });
+
+  test('the author edits their message and the group is pushed the new text', async () => {
+    const { message } = await send();
+    const edited = await chat.edit({
+      groupId: groupId.value,
+      messageId: message.id.value,
+      userId: member.value,
+      body: '  See you at 8  ',
+    });
+
+    assert.equal(edited.body.value, 'See you at 8');
+    assert.ok(edited.editedAt);
+    assert.deepEqual(
+      notifier.edited.map((m) => [m.id, m.body]),
+      [[message.id.value, 'See you at 8']],
+    );
+    assert.ok(notifier.edited[0]!.editedAt);
+
+    const [stored] = await chat.history({ groupId: groupId.value, userId: member.value });
+    assert.equal(stored!.body.value, 'See you at 8');
+  });
+
+  test('a member cannot edit someone else’s message, not even the admin', async () => {
+    const { message } = await send();
+    for (const userId of [otherMember, admin]) {
+      await assert.rejects(
+        chat.edit({
+          groupId: groupId.value,
+          messageId: message.id.value,
+          userId: userId.value,
+          body: 'Changed',
+        }),
+        ForbiddenError,
+      );
+    }
+    assert.equal(notifier.edited.length, 0);
+  });
+
+  test('a deleted message cannot be edited', async () => {
+    const { message } = await send();
+    await chat.delete({
+      groupId: groupId.value,
+      messageId: message.id.value,
+      userId: member.value,
+    });
+    await assert.rejects(
+      chat.edit({
+        groupId: groupId.value,
+        messageId: message.id.value,
+        userId: member.value,
+        body: 'Changed',
+      }),
+      ForbiddenError,
+    );
+  });
+
+  test('editing an unknown message is not found', async () => {
+    await assert.rejects(
+      chat.edit({
+        groupId: groupId.value,
+        messageId: CLIENT_ID,
+        userId: member.value,
+        body: 'Changed',
+      }),
+      NotFoundError,
     );
   });
 

@@ -26,6 +26,7 @@ export interface IChatMessageRepository {
   findById(groupId: GroupId, id: MessageId): Promise<ChatMessage | null>;
   /** Up to `limit` messages of the group in ascending seq order. */
   page(groupId: GroupId, cursor: MessageCursor, limit: number): Promise<ChatMessage[]>;
+  markEdited(message: ChatMessage): Promise<void>;
   markDeleted(message: ChatMessage): Promise<void>;
 }
 
@@ -41,6 +42,7 @@ function toDomain(row: MessageRow): ChatMessage {
     kind: messageKindOf(row.kind),
     body: MessageBody.of(row.body),
     createdAt: new Date(row.createdAt),
+    editedAt: row.editedAt ? new Date(row.editedAt) : null,
     deletedAt: row.deletedAt ? new Date(row.deletedAt) : null,
   });
 }
@@ -106,6 +108,16 @@ export class DrizzleChatMessageRepository implements IChatMessageRepository {
       .orderBy(desc(groupMessages.seq))
       .limit(limit);
     return rows.reverse().map(toDomain);
+  }
+
+  async markEdited(message: ChatMessage): Promise<void> {
+    await this.db
+      .update(groupMessages)
+      .set({
+        body: message.body.value,
+        editedAt: message.editedAt?.toISOString() ?? null,
+      })
+      .where(eq(groupMessages.id, message.id.value));
   }
 
   async markDeleted(message: ChatMessage): Promise<void> {
