@@ -172,6 +172,29 @@ test('Home continues the running session without a POST, then finishing restores
   expect(calls.starts).toEqual([]);
 });
 
+test('Home shows the running session on a card that opens it without a POST (#226)', async ({
+  page,
+}) => {
+  const calls = await fixtures(page, running());
+  await page.goto('/home');
+  const card = page.locator('a.session-card');
+  await expect(card).toContainText('Dune');
+  await expect(card).toContainText('Active');
+  await expect(card.locator('.session-clock')).toContainText('00:02:');
+  await expect(card).toHaveAttribute('href', `/session/${DUNE}`);
+  await card.click();
+  await expect(page).toHaveURL((url) => url.pathname === `/session/${DUNE}`);
+  await expect(page.locator('.timer-time')).toContainText('00:02:');
+  expect(calls.starts).toEqual([]);
+});
+
+test('Home shows no session card when no session is running (#226)', async ({ page }) => {
+  await fixtures(page, null);
+  await page.goto('/home');
+  await expect(page.getByRole('link', { name: 'Start session', exact: true })).toBeVisible();
+  await expect(page.locator('a.session-card')).toHaveCount(0);
+});
+
 test('another book also offers Continue and opens the existing book', async ({ page }) => {
   const calls = await fixtures(page, running());
   await page.goto(`/library/${EMMA}`);
