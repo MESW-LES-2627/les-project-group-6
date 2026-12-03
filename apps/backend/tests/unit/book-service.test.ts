@@ -2,9 +2,14 @@
 import { test, describe, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { Book, type Isbn13 } from '../../src/features/book/book.js';
-import { BookService } from '../../src/features/book/book-service.js';
+import { BookService, IsbnTakenError } from '../../src/features/book/book-service.js';
 import type { BookCatalog, CatalogBook } from '../../src/features/book/book-catalog.js';
-import { InMemoryBookRepository } from '../helpers/in-memory-repositories.js';
+import { UserId } from '../../src/features/user/user.js';
+import { InvalidValueError } from '../../src/utils/errors.js';
+import {
+  InMemoryBookRepository,
+  InMemoryReadingStatusRepository,
+} from '../helpers/in-memory-repositories.js';
 
 class RecordingBookRepository extends InMemoryBookRepository {
   readonly calls: [string, number][] = [];
@@ -123,6 +128,18 @@ describe('BookService.search with a catalogue', () => {
     );
   });
 
+  test('hides a reader-added book that has the ISBN-13 of a catalogue result (#178)', async () => {
+    const books = new InMemoryBookRepository();
+    await books.save(
+      Book.create({ title: 'My copy', isbn13: '9780441172719', isCommunityAdded: true }),
+    );
+    const catalog = new FakeCatalog([remote('Dune', '9780441172719')]);
+
+    const found = await new BookService(books, catalog).search('dune');
+
+    assert.deepEqual(found, []);
+  });
+
   test('does not repeat a local book the catalogue also returns', async () => {
     const books = new InMemoryBookRepository();
     await books.save(Book.create({ title: 'Dune', isbn13: '9780441172719' }));
@@ -206,5 +223,98 @@ describe('BookService.search with a catalogue', () => {
     } finally {
       warn.mock.restore();
     }
+  });
+});
+
+describe('BookService.addMissingBook (#178)', () => {
+  const READER = 'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a21';
+  const OTHER = 'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a22';
+
+  function setup() {
+    const books = new InMemoryBookRepository();
+    const statuses = new InMemoryReadingStatusRepository();
+    return { books, statuses, service: new BookService(books, undefined, statuses) };
+  }
+
+  test('creates a reader-added book and puts it in their library, not started', async () => {
+    const { books, statuses, service } = setup();
+
+    const book = await service.addMissingBook(READER, { title: 'The Lost Notebook' }, ['Rosa']);
+
+    assert.equal(book.isCommunityAdded, true);
+    assert.deepEqual(book.authors, ['Rosa']);
+    assert.ok(await books.findById(book.id));
+    const entry = await statuses.findByUserAndBook(UserId.of(READER), book.id);
+    assert.equal(entry?.status, 'not-started');
+  });
+
+  test('shelves the catalogue book that already has the ISBN-13', async () => {
+    const { books, statuses, service } = setup();
+    const catalogue = Book.create({ title: 'Dune', isbn13: '9780441172719' });
+    await books.save(catalogue);
+
+    const book = await service.addMissingBook(READER, { title: 'Dun', isbn13: '9780441172719' });
+
+    assert.equal(book.id.value, catalogue.id.value);
+    assert.ok(await statuses.findByUserAndBook(UserId.of(READER), catalogue.id));
+  });
+
+  test("refuses the ISBN-13 of another reader's private book", async () => {
+    const { statuses, service } = setup();
+    const theirs = await service.addMissingBook(OTHER, {
+      title: 'The Lost Notebook',
+      isbn13: '9780441172719',
+    });
+
+    await assert.rejects(
+      service.addMissingBook(READER, { title: 'Mine', isbn13: '9780441172719' }),
+      IsbnTakenError,
+    );
+    assert.equal(await statuses.findByUserAndBook(UserId.of(READER), theirs.id), null);
+  });
+
+  test('returns the book the reader already has with that ISBN-13', async () => {
+    const { service } = setup();
+    const first = await service.addMissingBook(READER, {
+      title: 'The Lost Notebook',
+      isbn13: '9780441172719',
+    });
+
+    const again = await service.addMissingBook(READER, { title: 'x', isbn13: '9780441172719' });
+
+    assert.equal(again.id.value, first.id.value);
+  });
+
+  test('deletes the new book again when it cannot be shelved', async () => {
+    const books = new InMemoryBookRepository();
+    const created: Book[] = [];
+    const save = books.saveWithAuthors.bind(books);
+    books.saveWithAuthors = async (book: Book) => {
+      created.push(book);
+      return save(book);
+    };
+    const statuses = new InMemoryReadingStatusRepository();
+    statuses.save = async () => {
+      throw new Error('database down');
+    };
+    const service = new BookService(books, undefined, statuses);
+
+    await assert.rejects(
+      service.addMissingBook(READER, { title: 'The Lost Notebook' }),
+      /database down/,
+    );
+    assert.equal(created.length, 1);
+    assert.equal(await books.findById(created[0]!.id), null);
+  });
+
+  test('checks the book before anything else', async () => {
+    await assert.rejects(
+      new BookService(new InMemoryBookRepository()).addMissingBook(READER, { title: '  ' }),
+      InvalidValueError,
+    );
+    await assert.rejects(
+      new BookService(new InMemoryBookRepository()).addMissingBook(READER, { title: 'Ok' }),
+      /needs the reading statuses/,
+    );
   });
 });

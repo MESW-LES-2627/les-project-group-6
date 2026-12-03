@@ -1,4 +1,4 @@
-// @req F-LIB-01 F-READ-02 F-READ-04
+// @req F-LIB-01 F-READ-02 F-READ-04 F-BOOK-02
 import { test, describe, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { ReadingStatusService } from '../../src/features/reading-status/reading-status-service.js';
@@ -28,6 +28,7 @@ describe('ReadingStatusService', () => {
   beforeEach(async () => {
     books = new InMemoryBookRepository();
     statuses = new InMemoryReadingStatusRepository();
+    books.shelvedBy = statuses;
     service = new ReadingStatusService(statuses, books);
     book = Book.create({ title: 'Dune', pageCount: 688 });
     await books.save(book);
@@ -171,6 +172,29 @@ describe('ReadingStatusService', () => {
       });
       await assert.rejects(service.removeById(OTHER_USER_ID, entry.id.value), NotFoundError);
       assert.ok(await statuses.findById(entry.id));
+    });
+
+    test('removing a reader-added book deletes it once no reader has it (#178)', async () => {
+      const notebook = Book.create({ title: 'The Lost Notebook', isCommunityAdded: true });
+      await books.save(notebook);
+      await service.set({ userId: USER_ID, bookId: notebook.id.value, status: 'not-started' });
+      const other = await service.set({
+        userId: OTHER_USER_ID,
+        bookId: notebook.id.value,
+        status: 'not-started',
+      });
+
+      await service.remove(USER_ID, notebook.id.value);
+      assert.ok(await books.findById(notebook.id), 'kept while another reader has it');
+
+      await service.removeById(OTHER_USER_ID, other.id.value);
+      assert.strictEqual(await books.findById(notebook.id), null);
+    });
+
+    test('removing a catalogue book keeps it', async () => {
+      await service.set({ userId: USER_ID, bookId: book.id.value, status: 'in-progress' });
+      await service.remove(USER_ID, book.id.value);
+      assert.ok(await books.findById(book.id));
     });
   });
 
