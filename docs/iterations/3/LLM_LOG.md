@@ -134,6 +134,68 @@ ok, so, can we add this skill in the repo and add the line to the agents md? thi
 #### Explanation of Changes
 Compared group 8's screenshot workflow (Playwright in CI, before/after/diff PR comment) with Vercel's `before-and-after` agent skill and chose the skill. Reviewed the skill's files, copied them unchanged into `.claude/skills/before-and-after/` with the license, added a "Show visual changes in the pull request" section to `AGENTS.md`, git-ignored `captures/`, and updated the README and the iteration 2 log.
 
+### 2026-12-01: Clickable cards for people, books and groups
+
+- **Date:** 2026-12-01
+- **Author:** João Taveira
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code (impeccable skill)
+- **Domain:** frontend, testing
+
+#### Prompt
+```text
+User story: As a user, I want to click a whole card (person, book, group) with a hover effect, so that navigation feels natural and needs fewer buttons. [Scenarios: open a profile from Explore, hover feedback, keyboard access.] Notes: Replace buttons like "View profile" where the whole card can be the link.
+where would you apply changes seeing this user story ? use the impeccable skill for the possible changes in UI you would like to do.
+[...] implement 1-7 and also fix the gaps
+```
+
+#### Explanation of Changes
+Proposed and then built a shared whole-card link pattern in `main.css` (one stretched link per card, buttons above it, a row tint or cover lift on hover, a focus ring around the card). Applied it to the Explore reader, book and trending cards, the group cards, the Home groups list and the library book card, removing the View / Open buttons. Also linked leaderboard readers and Home friend requests to their profiles and replaced the profile's dead `href="#"` links. Added unit tests and an e2e test, checked hover and focus in Chrome, and fixed a curved row separator found in that check.
+
+### 2026-12-02: Profile streak count and redesign (#193, #194)
+
+- **Date:** 2026-12-02
+- **Author:** João Taveira
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code (VS Code)
+- **Domain:** backend, frontend, testing, docs
+
+#### Prompt
+```text
+[Pasted issues #193 "Count the streak on my profile" (F-READ-04) and #194 "Redesign the streak
+on the profile", with their Gherkin]
+this second one is mainly when visiting other profiles and seeing the streak
+give me a plan to do these 2 user stories
+
+1- per day
+2- i think the calendar was empy
+3- the full 28-day callendar
+make the fixes show me how they look DONT COMMIT NOTHING AS USUSAL
+for UI use the impeccable skill !
+```
+
+#### Explanation of Changes
+Planned both stories, then implemented them. Backend: the streak rule became "5 counted minutes in total per day" (`dayMinutesCountForStreak`, `StreakService.recordSession`, which adds up the day's sessions), the calendar sums minutes per day, and one `StreakService.summaryFor` now feeds `GET /me/streak` and the new `streak` field of `GET /users/:username`, so Home, my profile and a friend's profile cannot disagree. Frontend: `UserView` stopped making up the calendar from the streak count (the empty-calendar bug), and the new `ReadingStreak.vue` (designed with the impeccable skill) replaced `StreakCalendar.vue` on both profiles with current and best streak, a line about today, ribbons for runs of reading days, and empty states for my profile and a friend's. Added and updated unit, integration, component and e2e tests, and updated the requirements, API docs, READMEs, design report and the iteration log. Checked the result with mocked-API screenshots on desktop and mobile. No commit, as requested.
+
+### 2026-12-02: Friend profile redesign and local test setup (#194)
+
+- **Date:** 2026-12-02
+- **Author:** João Taveira
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code (VS Code)
+- **Domain:** frontend, backend, testing, docs
+
+#### Prompt
+```text
+como e que eu testo com o site mesmo
+faz o 1 e 2 por mim ?
+mano caga nisso faz so local
+[screenshot of Bruno Costa's profile] the streak looks better but the friend profile still looks trash, make it beter
+```
+
+#### Explanation of Changes
+Set up a local Supabase (CLI on Colima, config outside the repo), pointed the dev `.env` files at it, applied the missing migration 0015 locally and ran the seed. Then rebuilt the friend profile with the impeccable skill to match my own profile: currently reading (no Continue button), shelf, reviews with larger covers, Lora titles, dates and "You gave it" on books we both rated, and the streak and reading time in the right column. The backend now returns a visible reader's books in progress and finished on `GET /users/:username`, without folders or tags. Accepting a request now reloads the profile. Found that local backend test runs truncated `bookmarked_dev` (the test helper falls back to it); restored the seed, migrated `bookmarked_test` and ran the suite there (464/464), and recorded the incident and a follow-up in the iteration log. No commit, as requested.
+
 ### 2026-12-01: Design spec for #201, library fuzzy search
 
 - **Date:** 2026-12-01

@@ -6,7 +6,6 @@ import type { PageProgress } from '../reading-status/reading-state.js';
 import type { ReadingStatusService } from '../reading-status/reading-status-service.js';
 import { UserId } from '../user/user.js';
 import type { StreakService } from '../user/streak-service.js';
-import { sessionCountsForStreak } from '../user/streak-rules.js';
 import { ReadingSession, ReadingSessionId } from './reading-session.js';
 import type { IReadingSessionRepository, ReadingStats } from './reading-session-repository.js';
 
@@ -112,10 +111,14 @@ export class ReadingSessionService {
         this.readingStatuses?.recordPageReached(session.userId, session.bookId, endPage),
       );
     }
-    // F-READ-04: only sessions of 5+ minutes count for the streak.
-    if (sessionCountsForStreak(session.countedMinutes)) {
+    // F-READ-04: the day counts once the reader's sessions that day add up to 5+ minutes.
+    if (session.countedMinutes > 0) {
       await this.bestEffort('streak', () =>
-        this.streakService?.recordReadToday(session.userId, session.endedAt ?? undefined),
+        this.streakService?.recordSession(
+          session.userId,
+          session.endedAt ?? this.now(),
+          session.countedMinutes,
+        ),
       );
     }
     // Published once, after the session is saved.

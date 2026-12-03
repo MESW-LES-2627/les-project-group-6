@@ -188,14 +188,14 @@ describe('ReadingSessionService', () => {
   });
 
   describe('streak triggering on session finish (F-READ-04)', () => {
-    let recorded: { userId: string; at: Date | undefined }[];
+    let recorded: { userId: string; at: Date; minutes: number }[];
     let serviceWithStreak: ReadingSessionService;
 
     beforeEach(() => {
       recorded = [];
       const streakService = {
-        recordReadToday: async (userId: UserId, at?: Date) => {
-          recorded.push({ userId: userId.value, at });
+        recordSession: async (userId: UserId, at: Date, minutes: number) => {
+          recorded.push({ userId: userId.value, at, minutes });
         },
       } as unknown as StreakService;
       serviceWithStreak = new ReadingSessionService(
@@ -213,14 +213,15 @@ describe('ReadingSessionService', () => {
       return session;
     };
 
-    test('a session of 5 minutes or more counts on the day it ended', async () => {
-      const session = await readFor(5);
+    test('a finished session goes to the streak with its end and minutes', async () => {
+      const session = await readFor(4);
       await serviceWithStreak.finish({ id: session.id.value, userId: USER_ID });
-      assert.deepStrictEqual(recorded, [{ userId: USER_ID, at: now }]);
+      // The streak adds it to the day's other sessions (5+ minutes in total count the day).
+      assert.deepStrictEqual(recorded, [{ userId: USER_ID, at: now, minutes: 4 }]);
     });
 
-    test('a session shorter than 5 minutes does not count', async () => {
-      const session = await readFor(4);
+    test('a session that counted 0 minutes is not sent to the streak', async () => {
+      const session = await readFor(0);
       advance(59);
       await serviceWithStreak.finish({ id: session.id.value, userId: USER_ID });
       assert.deepStrictEqual(recorded, []);
@@ -453,7 +454,7 @@ describe('ReadingSessionService: steps after a finished session is saved', () =>
         ensureInProgress: async () => undefined,
         recordPageReached: boom,
       } as unknown as ReadingStatusService,
-      { recordReadToday: boom } as unknown as StreakService,
+      { recordSession: boom } as unknown as StreakService,
       [{ sessionCompleted: boom }],
     );
     const errors = mock.method(console, 'error', () => {});

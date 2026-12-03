@@ -42,10 +42,21 @@ const isOwned = (book: LibraryBook) => props.ownedIds.includes(book.id);
     <p v-else-if="error" class="muted state">Search is unavailable right now.</p>
     <p v-else-if="books.length === 0" class="muted state">No books match "{{ query }}".</p>
     <ul v-else class="rows">
-      <li v-for="book in books" :key="book.id" class="row">
+      <li
+        v-for="book in books"
+        :key="book.id"
+        :class="['row', { 'clickable-card clickable-row': mode !== 'add' }]"
+      >
         <div class="thumb"><BookCoverImage :src="book.detailCover" :title="book.title" /></div>
         <div class="info">
-          <p class="title">{{ book.title }}</p>
+          <p v-if="mode === 'add'" class="title">{{ book.title }}</p>
+          <RouterLink
+            v-else
+            class="title card-link"
+            :to="{ name: 'book-detail', params: { bookId: book.id } }"
+          >
+            {{ book.title }}
+          </RouterLink>
           <p class="muted author">{{ book.author }}</p>
         </div>
         <template v-if="mode === 'add'">
@@ -61,14 +72,6 @@ const isOwned = (book: LibraryBook) => props.ownedIds.includes(book.id);
             {{ busyId === book.id ? 'Adding…' : 'Add' }}
           </button>
         </template>
-        <RouterLink
-          v-else
-          class="button-outline button-small"
-          :to="{ name: 'book-detail', params: { bookId: book.id } }"
-          :aria-label="`View ${book.title}`"
-        >
-          View
-        </RouterLink>
       </li>
     </ul>
 
@@ -98,10 +101,18 @@ const isOwned = (book: LibraryBook) => props.ownedIds.includes(book.id);
   display: flex;
   gap: var(--space-4);
   align-items: center;
-  padding: var(--space-3) 0;
+  position: relative;
+  margin: 0 calc(-1 * var(--space-3));
+  padding: var(--space-3);
 }
 
-.row + .row {
+/* Inset rule, so it stays straight next to the rounded hover tint */
+.row + .row::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: var(--space-3);
+  left: var(--space-3);
   border-top: 1px solid var(--color-border);
 }
 
@@ -116,8 +127,10 @@ const isOwned = (book: LibraryBook) => props.ownedIds.includes(book.id);
 }
 
 .title {
+  display: block;
   margin: 0;
   font-weight: 600;
+  transition: color var(--duration-fast);
 }
 
 .owned {

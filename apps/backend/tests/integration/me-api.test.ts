@@ -4,9 +4,11 @@ import assert from 'node:assert/strict';
 import { createApp } from '../../src/app.js';
 import { createDb } from '../../src/database/pool.js';
 import type { MeDto } from '../../src/features/user/me-routes.js';
+import type { StreakSummaryDto } from '../../src/features/user/streak-service.js';
 import type { UserProfileView } from '../../src/features/user/user-service.js';
 import { DrizzleUserRepository } from '../../src/features/user/user-repository.js';
 import { UserId } from '../../src/features/user/user.js';
+import { isoDayInTimezone, previousIsoDay } from '../../src/utils/calendar.js';
 import { authHeader, FakeAuthProvider } from '../helpers/auth.js';
 import { withApp } from '../helpers/http.js';
 import { createTestPool, truncateTables } from '../helpers/test-db.js';
@@ -229,6 +231,31 @@ describe('/me API', () => {
 
       const unauth = await send(url, 'GET', '/users/ana_reads');
       assert.equal(unauth.status, 401);
+    });
+  });
+
+  // #193: read yesterday and today, the streak is 2, and every screen gets the same value.
+  test('the streak on /users/:username equals GET /me/streak', async () => {
+    await withApp(app, async (url) => {
+      await signUpAna(url);
+      await send(url, 'POST', '/me', BOB, { username: 'bob_reads', displayName: 'Bob' });
+      const ana = (await userRepository.findById(UserId.of(ANA)))!;
+      const today = isoDayInTimezone(new Date(), ana.timezone);
+      ana.recordReadingDay(previousIsoDay(today));
+      ana.recordReadingDay(today);
+      ana.makeProfilePublic();
+      await userRepository.save(ana);
+
+      const mine = (await (await send(url, 'GET', '/me/streak', ANA)).json()) as StreakSummaryDto;
+      const res = await send(url, 'GET', '/users/ana_reads', BOB);
+      const profile = (await res.json()) as UserProfileView;
+
+      assert.equal(mine.current, 2);
+      assert.deepEqual(profile.streak, mine);
+      assert.deepEqual(
+        mine.days.filter((d) => d.read).map((d) => d.date),
+        [previousIsoDay(today), today],
+      );
     });
   });
 

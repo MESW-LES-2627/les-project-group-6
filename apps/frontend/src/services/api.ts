@@ -1056,8 +1056,10 @@ export interface ApiUserProfile {
   isVisible: boolean;
   friendshipStatus: FriendshipStatusWithViewer;
   friendRequestId: string | null;
-  currentStreak: number;
-  longestStreak: number;
+  /** The same streak as `GET /me/streak` (F-READ-04); null when the profile is hidden. */
+  streak: ApiStreak | null;
+  /** Books in progress and finished, without folders or tags (F-PROF-01); null when hidden. */
+  books: ApiLibraryItem[] | null;
   totalMinutes: number;
   sessionsCount: number;
 }

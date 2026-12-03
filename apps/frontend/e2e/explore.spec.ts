@@ -11,11 +11,36 @@ test('explore searches books and readers from one bar', async ({ page }) => {
   await page.getByRole('searchbox', { name: 'Search books and readers' }).fill(book.title);
   await page.keyboard.press('Enter');
   // Only the seeded book is asserted; Open Library results may also appear.
-  // Scoped to the Books tab panel: trending cards use the same "View <title>" link.
+  // Scoped to the Books tab panel: trending cards link the same title.
   const books = page.getByRole('tabpanel', { name: /^Books/ });
-  await expect(books.getByRole('link', { name: `View ${book.title}` }).first()).toBeVisible();
+  await expect(books.getByRole('link', { name: book.title }).first()).toBeVisible();
 
   await page.getByRole('tab', { name: /^Readers/ }).click();
   await expect(page.getByRole('tabpanel', { name: /^Readers/ })).toBeVisible();
   await expect(books).toBeHidden();
+});
+
+test('a book search result opens from anywhere on its row, by click or by Enter', async ({
+  page,
+}) => {
+  const book = fixtureBook();
+  await page.goto('/explore');
+  await page.getByRole('searchbox', { name: 'Search books and readers' }).fill(book.title);
+  await page.keyboard.press('Enter');
+
+  const link = page
+    .getByRole('tabpanel', { name: /^Books/ })
+    .getByRole('link', { name: book.title })
+    .first();
+  const row = page.locator('li', { has: link });
+  await expect(row).toHaveCSS('cursor', 'pointer');
+
+  // The cover, away from the title, still opens the book
+  await row.click({ position: { x: 12, y: 12 } });
+  await expect(page).toHaveURL(/\/library\/[^/]+$/);
+
+  await page.goBack();
+  await link.focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/library\/[^/]+$/);
 });

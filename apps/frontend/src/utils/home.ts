@@ -103,7 +103,11 @@ export function toClubSummary(club: ApiBookClub): ClubSummary {
 }
 
 export function toFriendRequest(request: ApiIncomingRequest): HomeFriendRequest {
-  return { id: request.id, name: request.requester?.displayName ?? 'A reader' };
+  return {
+    id: request.id,
+    name: request.requester?.displayName ?? 'A reader',
+    username: request.requester?.username ?? null,
+  };
 }
 
 export function toInvitation(invite: ApiPendingInvite): HomeInvitation {

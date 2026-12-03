@@ -21,12 +21,14 @@ const note = computed(() => {
 </script>
 
 <template>
-  <article class="book">
-    <RouterLink class="book-link" :to="route">
+  <article class="book clickable-card">
+    <div class="card-lift">
       <BookCoverImage :src="book.cover" :title="book.title" />
-      <h3 class="title">{{ book.title }}</h3>
-      <p class="author">{{ book.author }}</p>
-    </RouterLink>
+    </div>
+    <h3 class="title">
+      <RouterLink class="card-link" :to="route">{{ book.title }}</RouterLink>
+    </h3>
+    <p class="author">{{ book.author }}</p>
 
     <template v-if="book.status === 'in-progress'">
       <progress
@@ -52,6 +54,10 @@ const note = computed(() => {
   font-size: var(--font-size-sm);
   font-weight: 600;
   line-height: 1.3;
+}
+
+.title .card-link {
+  transition: color var(--duration-fast);
 }
 
 .author {

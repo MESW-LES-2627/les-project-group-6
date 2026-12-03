@@ -56,6 +56,7 @@
   --color-avatar: #8e3a35;
   --color-track: #eadfc9;
   --color-streak-read: #f1dfcf;
+  --color-streak-run: #e8c8ac; /* the current run of reading days on the streak calendar */
   --color-tooltip: var(--color-dark-brown);
   --color-on-tooltip: var(--color-bg);
 

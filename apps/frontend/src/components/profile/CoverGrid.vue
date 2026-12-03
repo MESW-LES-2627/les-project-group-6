@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { RouterLink } from 'vue-router';
+
 import BookCover from './BookCover.vue';
 import type { Book } from '@/types/profile';
 
@@ -19,17 +21,17 @@ withDefaults(
   <section class="cover-grid" aria-labelledby="cover-grid-title">
     <div class="heading">
       <h2 id="cover-grid-title" class="section-title">{{ title }}</h2>
-      <a href="#" class="text-link">View library</a>
+      <RouterLink :to="{ name: 'library' }" class="text-link">View library</RouterLink>
     </div>
 
     <ul v-if="books.length > 0" class="grid">
       <li v-for="book in books" :key="book.id">
-        <a class="book-link" href="#">
+        <RouterLink class="book-link" :to="{ name: 'book-detail', params: { bookId: book.id } }">
           <BookCover :book="book" />
           <span class="book-tooltip" aria-hidden="true">{{ book.title }} · {{ book.author }}</span>
           <span class="title">{{ book.title }}</span>
           <span class="muted author">{{ book.author }}</span>
-        </a>
+        </RouterLink>
       </li>
     </ul>
 

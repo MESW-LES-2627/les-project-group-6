@@ -18,7 +18,7 @@ Open the Vite URL (normally http://localhost:5173) and sign in. Every page shows
 - `/groups`: the reader's challenges and book clubs, `/groups/new` to create one and invite friends, and `/groups/:groupId` for a challenge or club page.
 - `/profile`: the reader's bookplate, books in progress, finished shelf, recently touched books, folders, reading time and reviews.
 
-**Still mock data**, only for features that are not built yet (see the comments in [`src/mocks/`](src/mocks/)): on Home the streak, yearly goals, friend activity and friends reading now; on the profile the chapter/XP level, streak, challenges won, imported hours and the monthly recap; the header's unread notification count. Remove each part when its endpoint exists.
+**Still mock data**, only for features that are not built yet (see the comments in [`src/mocks/`](src/mocks/)): on Home the streak, yearly goals, friend activity and friends reading now; on the profile the chapter/XP level, challenges won, imported hours and the monthly recap; the header's unread notification count. Remove each part when its endpoint exists.
 
 The default API base is `/api`. Vite proxies `/api/health` to `http://localhost:3000/health`, avoiding browser CORS errors. If your backend uses a different local port, change the proxy target in `vite.config.ts`. Copy `.env.example` to `.env.local` only if overriding the API base. Requests time out after ten seconds.
 

@@ -39,6 +39,24 @@ describe('GroupCard', () => {
     expect(wrapper.get('.more').text()).toBe('+3');
   });
 
+  it('links the whole feature card once, by its name, with no Open button', () => {
+    const wrapper = mountCard({ group: group() });
+
+    expect(wrapper.get('article').classes()).toContain('clickable-card');
+    expect(wrapper.findAll('a')).toHaveLength(1);
+    expect(wrapper.get('a.card-link').text()).toBe('Winter Minutes');
+    expect(wrapper.get('a').attributes('href')).toBe('/groups/winter-minutes');
+    expect(wrapper.text()).not.toContain('Open');
+  });
+
+  it('keeps Rematch as its own control above the compact card link', () => {
+    const wrapper = mountCard({ group: group({ canRematch: true }), variant: 'compact' });
+
+    expect(wrapper.get('article').classes()).toContain('clickable-row');
+    expect(wrapper.get('a.card-link').attributes('href')).toBe('/groups/winter-minutes');
+    expect(wrapper.get('.rematch').classes()).toContain('card-action');
+  });
+
   it('emits rematch with the group from a completed compact card', async () => {
     const completed = group({ status: 'completed', canRematch: true });
     const wrapper = mountCard({ group: completed, variant: 'compact' });
