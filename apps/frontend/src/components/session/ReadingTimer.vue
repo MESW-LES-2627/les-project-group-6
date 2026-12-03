@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 
+import { formatClock } from '@/utils/session';
+
 // No pause: a session is finished and a new one started instead, so the
 // server can time it from start to finish.
 const props = withDefaults(
@@ -23,14 +25,7 @@ const emit = defineEmits<{
 const elapsedSeconds = ref(props.initialSeconds);
 let interval: number | undefined;
 
-const formattedTime = computed(() => {
-  const total = elapsedSeconds.value;
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  const seconds = total % 60;
-
-  return [hours, minutes, seconds].map((part) => String(part).padStart(2, '0')).join(':');
-});
+const formattedTime = computed(() => formatClock(elapsedSeconds.value));
 
 function clearTimer() {
   if (interval !== undefined) {
