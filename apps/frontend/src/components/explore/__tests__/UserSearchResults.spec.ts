@@ -1,3 +1,4 @@
+// @req F-SOC-02 F-EXP-01
 import { mount } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { describe, expect, it } from 'vitest';
@@ -45,6 +46,17 @@ describe('UserSearchResults', () => {
 
     await wrapper.get('.link-button').trigger('click');
     expect(wrapper.emitted('clear')).toHaveLength(1);
+  });
+
+  it('makes the whole row one link to the profile, with no separate button', () => {
+    const row = mountResults().get('li');
+
+    expect(row.classes()).toEqual(expect.arrayContaining(['clickable-card', 'clickable-row']));
+    expect(row.findAll('a')).toHaveLength(1);
+    expect(row.get('a').classes()).toContain('card-link');
+    expect(row.get('a').text()).toBe('Pedro Silva');
+    expect(row.find('button').exists()).toBe(false);
+    expect(row.text()).not.toContain('View profile');
   });
 
   it('renders photoUrl when present', () => {

@@ -41,7 +41,7 @@ function initials(name: string): string {
     <p v-else-if="error" class="muted state">Reader search is unavailable right now.</p>
     <p v-else-if="users.length === 0" class="muted state">No readers match "{{ query }}".</p>
     <ul v-else class="rows">
-      <li v-for="user in users" :key="user.id" class="row">
+      <li v-for="user in users" :key="user.id" class="row clickable-card clickable-row">
         <div class="avatar-wrap">
           <img
             v-if="user.photoUrl"
@@ -55,19 +55,17 @@ function initials(name: string): string {
         </div>
         <div class="info">
           <div class="name-line">
-            <p class="name">{{ user.displayName }}</p>
+            <RouterLink
+              class="name card-link"
+              :to="{ name: 'user-profile', params: { username: user.username } }"
+            >
+              {{ user.displayName }}
+            </RouterLink>
             <span v-if="user.profileVisibility === 'private'" class="badge-private">Private</span>
           </div>
           <p class="muted handle">@{{ user.username }}</p>
           <p v-if="user.bio" class="muted bio">{{ user.bio }}</p>
         </div>
-        <RouterLink
-          class="button-outline button-small"
-          :to="{ name: 'user-profile', params: { username: user.username } }"
-          :aria-label="`View ${user.displayName}'s profile`"
-        >
-          View profile
-        </RouterLink>
       </li>
     </ul>
   </section>
@@ -92,10 +90,18 @@ function initials(name: string): string {
   display: flex;
   gap: var(--space-4);
   align-items: center;
-  padding: var(--space-3) 0;
+  position: relative;
+  margin: 0 calc(-1 * var(--space-3));
+  padding: var(--space-3);
 }
 
-.row + .row {
+/* Inset rule, so it stays straight next to the rounded hover tint */
+.row + .row::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: var(--space-3);
+  left: var(--space-3);
   border-top: 1px solid var(--color-border);
 }
 
@@ -137,8 +143,8 @@ function initials(name: string): string {
 }
 
 .name {
-  margin: 0;
   font-weight: 600;
+  transition: color var(--duration-fast);
 }
 
 .badge-private {

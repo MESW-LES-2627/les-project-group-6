@@ -27,8 +27,8 @@ const readersLabel = computed(() => {
 </script>
 
 <template>
-  <article v-if="variant === 'feature'" class="feature">
-    <RouterLink class="visual" :to="route" tabindex="-1" aria-hidden="true">
+  <article v-if="variant === 'feature'" class="feature clickable-card">
+    <span class="visual card-lift" aria-hidden="true">
       <BookCoverImage v-if="group.book" :src="group.book.cover" :title="group.book.title" />
       <span v-else class="tile">
         <svg
@@ -46,11 +46,11 @@ const readersLabel = computed(() => {
           <path d="M9 2h6" />
         </svg>
       </span>
-    </RouterLink>
+    </span>
 
     <div class="body">
       <h3 class="name">
-        <RouterLink :to="route">{{ group.name }}</RouterLink>
+        <RouterLink class="card-link" :to="route">{{ group.name }}</RouterLink>
       </h3>
       <p class="meta">
         {{ kindLabel }} ·
@@ -82,29 +82,12 @@ const readersLabel = computed(() => {
             />
             <span v-if="extraReaders > 0" class="more">{{ readersLabel }}</span>
           </div>
-          <RouterLink class="button" :to="route" :aria-label="`Open ${group.name}`">
-            Open
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M5 12h14" />
-              <path d="m13 6 6 6-6 6" />
-            </svg>
-          </RouterLink>
         </div>
       </div>
     </div>
   </article>
 
-  <article v-else class="compact">
+  <article v-else class="compact clickable-card clickable-row">
     <span class="small-visual" aria-hidden="true">
       <BookCoverImage v-if="group.book" :src="group.book.cover" :title="group.book.title" />
       <span v-else class="tile small">
@@ -125,13 +108,13 @@ const readersLabel = computed(() => {
       </span>
     </span>
     <div class="compact-body">
-      <RouterLink class="compact-name" :to="route">{{ group.name }}</RouterLink>
+      <RouterLink class="compact-name card-link" :to="route">{{ group.name }}</RouterLink>
       <p class="meta">{{ kindLabel }} · {{ group.headline }} · {{ group.detail }}</p>
     </div>
     <button
       v-if="group.canRematch"
       type="button"
-      class="link-button rematch"
+      class="link-button rematch card-action"
       @click="$emit('rematch', group)"
     >
       Rematch
@@ -182,12 +165,7 @@ const readersLabel = computed(() => {
 }
 
 .name a {
-  color: var(--color-text);
-  text-decoration: none;
-}
-
-.name a:hover {
-  color: var(--color-primary);
+  transition: color var(--duration-fast);
 }
 
 .meta {
@@ -247,6 +225,8 @@ cite {
   gap: 18px;
   align-items: center;
   min-width: 0;
+  margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-3));
+  padding: var(--space-2) var(--space-3);
 }
 
 .small-visual {
@@ -267,13 +247,8 @@ cite {
 }
 
 .compact-name {
-  color: var(--color-text);
   font-weight: 600;
-  text-decoration: none;
-}
-
-.compact-name:hover {
-  color: var(--color-primary);
+  transition: color var(--duration-fast);
 }
 
 .compact .meta {

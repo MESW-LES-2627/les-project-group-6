@@ -133,3 +133,21 @@ ok, so, can we add this skill in the repo and add the line to the agents md? thi
 
 #### Explanation of Changes
 Compared group 8's screenshot workflow (Playwright in CI, before/after/diff PR comment) with Vercel's `before-and-after` agent skill and chose the skill. Reviewed the skill's files, copied them unchanged into `.claude/skills/before-and-after/` with the license, added a "Show visual changes in the pull request" section to `AGENTS.md`, git-ignored `captures/`, and updated the README and the iteration 2 log.
+
+### 2026-12-01: Clickable cards for people, books and groups
+
+- **Date:** 2026-12-01
+- **Author:** João Taveira
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code (impeccable skill)
+- **Domain:** frontend, testing
+
+#### Prompt
+```text
+User story: As a user, I want to click a whole card (person, book, group) with a hover effect, so that navigation feels natural and needs fewer buttons. [Scenarios: open a profile from Explore, hover feedback, keyboard access.] Notes: Replace buttons like "View profile" where the whole card can be the link.
+where would you apply changes seeing this user story ? use the impeccable skill for the possible changes in UI you would like to do.
+[...] implement 1-7 and also fix the gaps
+```
+
+#### Explanation of Changes
+Proposed and then built a shared whole-card link pattern in `main.css` (one stretched link per card, buttons above it, a row tint or cover lift on hover, a focus ring around the card). Applied it to the Explore reader, book and trending cards, the group cards, the Home groups list and the library book card, removing the View / Open buttons. Also linked leaderboard readers and Home friend requests to their profiles and replaced the profile's dead `href="#"` links. Added unit tests and an e2e test, checked hover and focus in Chrome, and fixed a curved row separator found in that check.
