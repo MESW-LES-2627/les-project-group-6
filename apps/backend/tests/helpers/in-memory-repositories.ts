@@ -71,17 +71,10 @@ export class InMemoryBookRepository implements IBookRepository {
     return this.books.get(id.value) ?? null;
   }
 
-  /** "userId:bookId" of reader-added books approved for a group the reader is in (#178). */
-  readonly approvedForGroupOf = new Set<string>();
-
   async findVisibleTo(id: BookId, viewer: UserId): Promise<Book | null> {
     const book = this.books.get(id.value);
     if (!book) return null;
-    const visible =
-      !book.isCommunityAdded ||
-      this.shelvedBy?.hasEntry(viewer, id) ||
-      this.approvedForGroupOf.has(`${viewer.value}:${id.value}`);
-    return visible ? book : null;
+    return !book.isCommunityAdded || this.shelvedBy?.hasEntry(viewer, id) ? book : null;
   }
 
   // Not fuzzy and title-only: the integration tests cover real (author) matching.

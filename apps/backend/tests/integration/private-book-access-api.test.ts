@@ -16,8 +16,8 @@ import { authHeader, FakeAuthProvider } from '../helpers/auth.js';
 import { withApp } from '../helpers/http.js';
 import { createTestPool, truncateTables } from '../helpers/test-db.js';
 
-// #178: a reader-added book is reachable only by the readers who have it in their library
-// and by members of a group it is approved for. For anyone else it does not exist (404).
+// #178: a reader-added book is reachable only by the readers who have it in their library.
+// Approval in a group lets it count for its reader there, and shows it to nobody else (404).
 const CREATOR = 'e1eebc99-9c0b-4ef8-bb6d-6bb9bd380a01';
 const STRANGER = 'e1eebc99-9c0b-4ef8-bb6d-6bb9bd380a02';
 const MEMBER = 'e1eebc99-9c0b-4ef8-bb6d-6bb9bd380a03';
@@ -120,25 +120,18 @@ describe('Access to a private reader-added book', () => {
     });
   });
 
-  test('a member of a group it is approved for can open it and shelve it', async () => {
-    await shareWithGroup('approved');
-    await withApp(app, async (baseUrl) => {
-      assert.equal((await call(baseUrl, MEMBER, 'GET', `/book/${bookId}`)).status, 200);
-      const shelved = await call(baseUrl, MEMBER, 'PUT', `/library/${bookId}`, {
-        status: 'not-started',
+  for (const status of ['requested', 'approved'] as const) {
+    test(`a book ${status} in a group stays hidden from the group's other members`, async () => {
+      await shareWithGroup(status);
+      await withApp(app, async (baseUrl) => {
+        assert.equal((await call(baseUrl, MEMBER, 'GET', `/book/${bookId}`)).status, 404);
+        const shelved = await call(baseUrl, MEMBER, 'PUT', `/library/${bookId}`, {
+          status: 'not-started',
+        });
+        assert.equal(shelved.status, 404);
       });
-      assert.equal(shelved.status, 200);
-      // Still private to everyone outside the group.
-      assert.equal((await call(baseUrl, STRANGER, 'GET', `/book/${bookId}`)).status, 404);
     });
-  });
-
-  test('a request the admin has not approved yet opens nothing', async () => {
-    await shareWithGroup('requested');
-    await withApp(app, async (baseUrl) => {
-      assert.equal((await call(baseUrl, MEMBER, 'GET', `/book/${bookId}`)).status, 404);
-    });
-  });
+  }
 
   test("a friend's profile shelf and reviews leave out the creator's reader-added books", async () => {
     await pool.query(

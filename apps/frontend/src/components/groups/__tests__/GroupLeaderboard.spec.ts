@@ -1,4 +1,4 @@
-// @req F-GRP-03
+// @req F-GRP-03 F-BOOK-02
 import { mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
 
@@ -41,5 +41,19 @@ describe('GroupLeaderboard', () => {
     expect(row.find('a').exists()).toBe(false);
     expect(row.classes()).not.toContain('clickable-card');
     expect(row.get('.name').text()).toBe('Gone Reader');
+  });
+
+  it('shows the books read as plain titles that never open a book page (#178)', () => {
+    const row = mountBoard([
+      {
+        ...entry('u1', 'Ana Costa', 'ana', 1),
+        books: [{ title: 'The Lost Notebook', score: '20 min' }],
+      },
+    ]).get('li.entry');
+
+    const book = row.get('.books li');
+    expect(book.get('.book-title').text()).toBe('The Lost Notebook');
+    expect(book.find('a').exists()).toBe(false);
+    expect(row.findAll('a').map((a) => a.attributes('href'))).toEqual(['/users/ana']);
   });
 });

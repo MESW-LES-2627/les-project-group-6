@@ -193,7 +193,7 @@ describe('ReadingStatusService', () => {
       assert.strictEqual(await books.findById(notebook.id), null);
     });
 
-    test("cannot shelve another reader's private book by its id, only one approved for a group", async () => {
+    test("cannot shelve another reader's private book by its id", async () => {
       const notebook = Book.create({ title: 'The Lost Notebook', isCommunityAdded: true });
       await books.save(notebook);
       // Its creator has it, as POST /book shelves it (BookService.addMissingBook).
@@ -203,14 +203,6 @@ describe('ReadingStatusService', () => {
         service.set({ userId: OTHER_USER_ID, bookId: notebook.id.value, status: 'not-started' }),
         NotFoundError,
       );
-
-      books.approvedForGroupOf.add(`${OTHER_USER_ID}:${notebook.id.value}`);
-      const shelved = await service.set({
-        userId: OTHER_USER_ID,
-        bookId: notebook.id.value,
-        status: 'not-started',
-      });
-      assert.equal(shelved.status, 'not-started');
     });
 
     test('removing a catalogue book keeps it', async () => {
