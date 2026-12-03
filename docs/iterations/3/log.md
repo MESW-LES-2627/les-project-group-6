@@ -27,6 +27,7 @@ A running record of project work and decisions for iteration 3, with the newest 
 | Explore search (#195, F-EXP-01, F-SOC-02) | One search bar finds books and readers, shown in **Books (n)** and **Readers (n)** tabs. 628 frontend tests pass on `docs/195-explore-single-search`; e2e updated but not run |
 | Explore trending (#197, F-EXP-04) | **Trending this month**: additions in 30 days, ties by newest `published_year`, no year last, then title. Year from Open Library, the add-book form and a backfill script. 481 backend and 621 frontend tests pass on `docs/197-trending-order` after the review fixes |
 | Group counting (#191, F-GRP-04) | Challenges and book clubs count only reading after joining; challenges score minutes, pages and books; streak metric removed. Backend 495 and frontend 631 tests pass on `docs/191-count-reading-after-joining` after the review fixes |
+| Home session card (#226, F-HOME-01, F-READ-01) | Home shows the running session on a card (cover, title, running time, **Active**) that opens the existing session. 692 frontend tests and 14 mocked desktop/mobile scenarios pass on `feat/226-home-session-card` (PR #230) |
 
 ## Next steps
 
@@ -147,3 +148,11 @@ A running record of project work and decisions for iteration 3, with the newest 
 - E2E on `main` had failed since #211: its whole-row test passed a panel-rooted locator to `has`, which Playwright matches inside each row, so the row was never found. It also checked `cursor` on the row, but the pointer comes from the title link's `::after`, which covers the row. The test now finds the row by its own link and checks that the point over the cover belongs to that link.
 - After #227, the book page and Explore search also failed: E2E runs `main` against the shared database, and no workflow migrates it (production CD only migrates the production database). Migrations `0016` and `0017` were applied to it by hand with `pnpm --filter @bookmarked/backend db:migrate`.
 - E2E on `fix/e2e-explore-row-locator`: 22 passed.
+
+### 2026-12-03: Reading session card on Home (#226, F-HOME-01, F-READ-01)
+
+- Branch `feat/226-home-session-card`, PR #230 (`293defa`, `7a92f97`). When a session is running, Home shows a [`SessionCard`](../../../apps/frontend/src/components/session/SessionCard.vue) under the greeting: the book cover, title and author, an **Active** mark and the running time, counted from the server's `elapsedSeconds` and ticking locally. The whole card links to `/session/:bookId`, and the session page reads the active session first, so opening it never starts a new one (#188). No session, no card.
+- A session can run on a book that is no longer on the shelf: Home then loads it with `GET /book/:id`, and if that fails the card still shows as "Your current book" so the reader can always get back to the session.
+- The clock format moved to `formatClock` in [`utils/session.ts`](../../../apps/frontend/src/utils/session.ts), shared by the card and the session timer. The card reuses `BookCoverImage`, the timer's status dot and the palette tokens.
+- **Decision: only the active scenarios.** Pause is still cut from F-READ-01, so the card always says **Active**; the paused scenario of the story waits for pause. *Rejected:* a `paused` prop with no backend behind it.
+- **Tests.** New [`SessionCard.spec.ts`](../../../apps/frontend/src/components/session/__tests__/SessionCard.spec.ts), Home cases for no session, a shelved book, an unshelved book and a failed book lookup, `formatClock` and `toHomeSession` unit tests, and two scenarios in [`continue-session.spec.ts`](../../../apps/frontend/e2e/continue-session.spec.ts) (the card opens the session with no `POST`; no card without a session). Frontend: 692 tests pass; typecheck, ESLint and Prettier pass; the mocked session e2e passes on desktop and mobile (14 scenarios).

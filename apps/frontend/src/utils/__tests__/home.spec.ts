@@ -1,7 +1,7 @@
-// @req F-HOME-01
+// @req F-HOME-01 F-READ-01
 import { describe, expect, it } from 'vitest';
 
-import type { ApiBookClub, ApiLibraryItem } from '@/services/api';
+import type { ApiBookClub, ApiLibraryItem, ApiReadingSession } from '@/services/api';
 import {
   firstNameOf,
   greetingFor,
@@ -9,6 +9,7 @@ import {
   pickBedside,
   toClubSummary,
   toFriendRequest,
+  toHomeSession,
   toInvitation,
 } from '../home';
 
@@ -120,5 +121,44 @@ describe('home helpers', () => {
         inviterName: 'Maya',
       } as never),
     ).toEqual({ id: 'i', title: 'Sprint', detail: 'Challenge · invited by Maya' });
+  });
+});
+
+describe('toHomeSession', () => {
+  const active: ApiReadingSession = {
+    id: 's1',
+    userId: 'me',
+    bookId: 'dune',
+    startedAt: '2026-11-27T09:00:00Z',
+    endedAt: null,
+    elapsedSeconds: 125,
+    countedMinutes: 0,
+  };
+
+  it('shows the running book with the time the server counted', () => {
+    const book = {
+      ...item('dune', 'in-progress', '2026-11-27T09:00:00Z').book,
+      title: 'Dune',
+      authors: ['Frank Herbert'],
+      coverUrl: 'https://covers.example/dune.jpg',
+    };
+
+    expect(toHomeSession(active, book)).toEqual({
+      bookId: 'dune',
+      title: 'Dune',
+      author: 'Frank Herbert',
+      cover: 'https://covers.example/dune.jpg',
+      elapsedSeconds: 125,
+    });
+  });
+
+  it('still leads to the session when the book details are missing', () => {
+    expect(toHomeSession(active, null)).toEqual({
+      bookId: 'dune',
+      title: 'Your current book',
+      author: '',
+      cover: '',
+      elapsedSeconds: 125,
+    });
   });
 });

@@ -16,6 +16,16 @@ export interface BedsideBook {
   sessionRunning: boolean;
 }
 
+/** The reader's running reading session, as the Home session card shows it (#226). */
+export interface HomeSession {
+  bookId: string;
+  title: string;
+  author: string;
+  cover: string;
+  /** Seconds the server had counted when Home loaded; the card keeps counting from here. */
+  elapsedSeconds: number;
+}
+
 /** One of the reader's active challenges, with their standing. */
 export interface ChallengeSummary {
   id: string;
