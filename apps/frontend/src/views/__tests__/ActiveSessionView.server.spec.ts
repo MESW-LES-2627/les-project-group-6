@@ -1,4 +1,4 @@
-// @req F-READ-01
+// @req F-READ-01 F-GRP-04
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -26,7 +26,8 @@ const api = vi.hoisted(() => ({
   getUserBookClubs: vi.fn<() => Promise<unknown[]>>(),
   getBook: vi.fn<(bookId: string) => Promise<ApiBook>>(),
   startReadingSession: vi.fn<(bookId: string) => Promise<ApiReadingSession>>(),
-  finishReadingSession: vi.fn<(sessionId: string) => Promise<ApiReadingSession>>(),
+  finishReadingSession:
+    vi.fn<(sessionId: string, endPage?: number) => Promise<ApiReadingSession>>(),
   cancelReadingSession: vi.fn<(sessionId: string) => Promise<void>>(),
 }));
 
@@ -100,6 +101,8 @@ describe('ActiveSessionView with a server session', () => {
       countedMinutes: 65,
     }));
     api.cancelReadingSession.mockResolvedValue(undefined);
+    // Stopping on the start page asks first; these tests confirm unless they say otherwise.
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
   });
 
   afterEach(() => {
@@ -130,7 +133,7 @@ describe('ActiveSessionView with a server session', () => {
 
     await reloaded.get('.timer-button--stop').trigger('click');
     await flushPromises();
-    expect(api.finishReadingSession).toHaveBeenCalledWith(SESSION_ID);
+    expect(api.finishReadingSession).toHaveBeenCalledWith(SESSION_ID, 0);
     await reloaded.get('.summary-done').trigger('click');
     await flushPromises();
     expect(router.currentRoute.value.name).toBe('profile');
@@ -154,7 +157,7 @@ describe('ActiveSessionView with a server session', () => {
     expect(wrapper.get('.timer-time').text()).toBe('00:02:05');
     await wrapper.get('.timer-button--stop').trigger('click');
     await flushPromises();
-    expect(api.finishReadingSession).toHaveBeenCalledWith(SESSION_ID);
+    expect(api.finishReadingSession).toHaveBeenCalledWith(SESSION_ID, 0);
     wrapper.unmount();
   });
 
@@ -270,5 +273,174 @@ describe('ActiveSessionView with a server session', () => {
     expect(wrapper.get('.session-error').text()).toContain('Could not save the session');
     expect(router.currentRoute.value.name).toBe('library');
     wrapper.unmount();
+  });
+
+  describe('end page (F-GRP-04)', () => {
+    const pageInput = (wrapper: ReturnType<typeof mountView>) =>
+      wrapper.get<HTMLInputElement>('input.field-input');
+
+    it('sends the current page as the end page', async () => {
+      const confirm = vi.spyOn(window, 'confirm');
+      const wrapper = mountView();
+      await flushPromises();
+
+      await pageInput(wrapper).setValue('60');
+      await wrapper.get('.timer-button--stop').trigger('click');
+      await flushPromises();
+
+      expect(api.finishReadingSession).toHaveBeenCalledWith(SESSION_ID, 60);
+      expect(confirm).not.toHaveBeenCalled();
+      wrapper.unmount();
+    });
+
+    it('asks before finishing on the start page and keeps running when cancelled', async () => {
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+      const wrapper = mountView();
+      await flushPromises();
+
+      await wrapper.get('.timer-button--stop').trigger('click');
+      await flushPromises();
+
+      expect(confirm).toHaveBeenCalledWith(
+        'Finish without updating your page? This session will count 0 pages.',
+      );
+      expect(api.finishReadingSession).not.toHaveBeenCalled();
+      expect(wrapper.find('.timer-button--stop').exists()).toBe(true);
+      wrapper.unmount();
+    });
+
+    it('does not cap the page when the book has no page count', async () => {
+      api.getBook.mockResolvedValue({ ...book, pageCount: null });
+      api.getUserLibrary.mockResolvedValue([
+        {
+          id: 'entry',
+          book: { ...book, pageCount: null },
+          status: 'in-progress',
+          currentPage: 250,
+          updatedAt: '2026-11-27T09:00:00Z',
+        },
+      ]);
+      api.startReadingSession.mockImplementation(async (bookId: string) => ({
+        id: SESSION_ID,
+        userId: 'reader',
+        bookId,
+        startedAt: '2026-10-31T10:00:00.000Z',
+        endedAt: null,
+        elapsedSeconds: 0,
+        countedMinutes: 0,
+        startPage: 250,
+      }));
+      const wrapper = mountView();
+      await flushPromises();
+      expect(pageInput(wrapper).element.value).toBe('250');
+
+      await pageInput(wrapper).setValue('312');
+      expect(pageInput(wrapper).element.value).toBe('312');
+      await wrapper.get('.timer-button--stop').trigger('click');
+      await flushPromises();
+
+      expect(api.finishReadingSession).toHaveBeenCalledWith(SESSION_ID, 312);
+      wrapper.unmount();
+    });
+
+    const libraryEntry = (status: 'in-progress' | 'finished', currentPage: number) => ({
+      id: 'entry',
+      book,
+      status,
+      currentPage,
+      updatedAt: '2026-11-27T09:00:00Z',
+    });
+    const runningOn = (startPage: number | null) =>
+      api.startReadingSession.mockImplementation(async (bookId: string) => ({
+        id: SESSION_ID,
+        userId: 'reader',
+        bookId,
+        startedAt: '2026-10-31T10:00:00.000Z',
+        endedAt: null,
+        elapsedSeconds: 0,
+        countedMinutes: 0,
+        startPage,
+      }));
+
+    it('re-reading a finished book starts the page field from the server start page', async () => {
+      api.getUserLibrary.mockResolvedValue([libraryEntry('finished', 474)]);
+      runningOn(0);
+      const wrapper = mountView();
+      await flushPromises();
+
+      expect(pageInput(wrapper).element.value).toBe('0');
+      await pageInput(wrapper).setValue('35');
+      await wrapper.get('.timer-button--stop').trigger('click');
+      await flushPromises();
+
+      expect(api.finishReadingSession).toHaveBeenCalledWith(SESSION_ID, 35);
+      wrapper.unmount();
+    });
+
+    it('a session from before pages were tracked hides the page counter and does not check the page', async () => {
+      const confirm = vi.spyOn(window, 'confirm');
+      api.getUserLibrary.mockResolvedValue([libraryEntry('in-progress', 40)]);
+      runningOn(null);
+      const wrapper = mountView();
+      await flushPromises();
+
+      expect(wrapper.find('.progress-note').exists()).toBe(false);
+      expect(wrapper.get('.legacy-note').text()).toBe(
+        'This session started before pages were tracked, so it counts 0 pages.',
+      );
+      await pageInput(wrapper).setValue('30');
+      await wrapper.get('.timer-button--stop').trigger('click');
+      await flushPromises();
+
+      expect(wrapper.find('.page-error').exists()).toBe(false);
+      expect(confirm).not.toHaveBeenCalled();
+      expect(api.finishReadingSession).toHaveBeenCalledWith(SESSION_ID, 30);
+      wrapper.unmount();
+    });
+
+    it('keeps the clock running when the reader cancels the stop', async () => {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      vi.spyOn(window, 'confirm').mockReturnValue(false);
+      const wrapper = mountView();
+      await flushPromises();
+
+      await wrapper.get('.timer-button--stop').trigger('click');
+      vi.advanceTimersByTime(3000);
+      await flushPromises();
+
+      expect(api.finishReadingSession).not.toHaveBeenCalled();
+      expect(wrapper.get('.timer-time').text()).toBe('00:00:03');
+      wrapper.unmount();
+      vi.useRealTimers();
+    });
+
+    it('shows an error under the page field and sends nothing when the page is below the start', async () => {
+      api.startReadingSession.mockImplementation(async (bookId: string) => ({
+        id: SESSION_ID,
+        userId: 'reader',
+        bookId,
+        startedAt: '2026-10-31T10:00:00.000Z',
+        endedAt: null,
+        elapsedSeconds: 0,
+        countedMinutes: 0,
+        startPage: 40,
+      }));
+      const wrapper = mountView();
+      await flushPromises();
+      expect(pageInput(wrapper).element.value).toBe('40');
+
+      await pageInput(wrapper).setValue('30');
+      await wrapper.get('.timer-button--stop').trigger('click');
+      await flushPromises();
+
+      expect(api.finishReadingSession).not.toHaveBeenCalled();
+      expect(wrapper.get('.page-error').text()).toBe(
+        'Your page cannot be lower than the page you started on (40).',
+      );
+
+      await pageInput(wrapper).setValue('41');
+      expect(wrapper.find('.page-error').exists()).toBe(false);
+      wrapper.unmount();
+    });
   });
 });

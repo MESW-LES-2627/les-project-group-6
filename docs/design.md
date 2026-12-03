@@ -343,7 +343,7 @@ A new metric is one new class registered in the map; `StandingsQuery` and the le
 
 ### 6.1. Shotgun surgery: the streak rules
 
-**Location and evidence.** What counts as a reading day lives in [`streak-rules.ts`](../apps/backend/src/features/user/streak-rules.ts), but both [`ReadingSessionService`](../apps/backend/src/features/reading-session/reading-session-service.ts) (`sessionCountsForStreak`) and [`ReadingStatusService`](../apps/backend/src/features/reading-status/reading-status-service.ts) (`progressCountsForStreak`) import those rules and call `StreakService.recordReadToday` directly.
+**Location and evidence.** What counts as a reading day lives in [`streak-rules.ts`](../apps/backend/src/features/user/streak-rules.ts), but [`ReadingStatusService`](../apps/backend/src/features/reading-status/reading-status-service.ts) imports `progressCountsForStreak` and calls `StreakService.recordReadToday` directly, and [`ReadingSessionService`](../apps/backend/src/features/reading-session/reading-session-service.ts) calls `StreakService.recordSession` after every finished session. Since iteration 3 (#193) the session rule (5+ counted minutes in a day, summed over sessions) is applied inside `StreakService`, so Reading session no longer knows the rule, only that the streak must hear about each session.
 
 **Design consequences.** A change to the streak (for example the planned "streak freeze") touches Users, Reading session and Reading status. The links are strong, between far-apart modules, and about rules that change often: the unbalanced links in the [change analysis of iteration 2](#42-scenario-2--adding-reader-badges-iteration-2). The Users module also mixes stable profile data with the volatile streak.
 

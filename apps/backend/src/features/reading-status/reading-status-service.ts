@@ -4,7 +4,7 @@ import type { IBookRepository } from '../book/book-repository.js';
 import { UserId } from '../user/user.js';
 import type { StreakService } from '../user/streak-service.js';
 import { progressCountsForStreak, type ReadingSnapshot } from '../user/streak-rules.js';
-import { ReadingState } from './reading-state.js';
+import { ReadingState, type PageProgress } from './reading-state.js';
 import { ReadingStatus, ReadingStatusId } from './reading-status.js';
 import type { IReadingStatusRepository } from './reading-status-repository.js';
 
@@ -47,7 +47,8 @@ export class ReadingStatusService {
     const bookId = BookId.of(command.bookId);
     const target = ReadingState.of(command.status).type;
 
-    const book = await this.books.findById(bookId);
+    // #178: another reader's private book cannot be put on a shelf by its id.
+    const book = await this.books.findVisibleTo(bookId, userId);
     if (!book) throw new NotFoundError('Book');
 
     const status =
@@ -98,10 +99,15 @@ export class ReadingStatusService {
     return status;
   }
 
-  /** Removes a book from the reader's library. */
+  /**
+   * Removes a book from the reader's library. A reader-added book that is then in no
+   * library is deleted with it (#178): it was private to its readers.
+   */
   async remove(userId: unknown, bookId: unknown): Promise<void> {
-    const deleted = await this.readingStatuses.delete(UserId.of(userId), BookId.of(bookId));
+    const book = BookId.of(bookId);
+    const deleted = await this.readingStatuses.delete(UserId.of(userId), book);
     if (!deleted) throw new NotFoundError('Reading status');
+    await this.books.deleteIfUnshelvedCommunityBook(book);
   }
 
   /** Removes one of the reader's entries by its ID; another reader's entry is reported as not found. */
@@ -112,6 +118,7 @@ export class ReadingStatusService {
     }
     const deleted = await this.readingStatuses.deleteById(status.id);
     if (!deleted) throw new NotFoundError('Reading status');
+    await this.books.deleteIfUnshelvedCommunityBook(status.bookId);
   }
 
   /**
@@ -132,6 +139,29 @@ export class ReadingStatusService {
     }
 
     return status;
+  }
+
+  /**
+   * The page a new timed session on this book starts on: the reader's current page,
+   * 0 when the book is not in their library, and 0 for a finished book, which the
+   * reader is reading again.
+   */
+  async sessionStartPage(userId: UserId, bookId: BookId): Promise<number> {
+    const status = await this.readingStatuses.findByUserAndBook(userId, bookId);
+    if (!status || status.status === 'finished') return 0;
+    return status.progress.page;
+  }
+
+  /**
+   * Moves the reader's page forward after a timed session, never back (they may have
+   * logged a later page on the book page meanwhile). A finished book, which does not
+   * track progress, and a book not in the library are left alone.
+   */
+  async recordPageReached(userId: UserId, bookId: BookId, progress: PageProgress): Promise<void> {
+    const status = await this.readingStatuses.findByUserAndBook(userId, bookId);
+    if (!status?.tracksProgress || progress.page <= status.progress.page) return;
+    status.updateProgress(progress);
+    await this.readingStatuses.save(status);
   }
 
   /** Reading away from the app still counts: see `progressCountsForStreak` (F-READ-04). */

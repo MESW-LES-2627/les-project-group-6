@@ -9,6 +9,8 @@ export interface BookDto {
   isbn13: string | null;
   pageCount: number | null;
   coverUrl: string | null;
+  /** Year of first publication, when known. */
+  publishedYear: number | null;
   isCommunityAdded: boolean;
   createdAt: string;
 }
@@ -22,6 +24,7 @@ export function toBookDto(book: Book): BookDto {
     isbn13: book.isbn13?.value ?? null,
     pageCount: book.pageCount?.value ?? null,
     coverUrl: book.coverUrl,
+    publishedYear: book.publishedYear,
     isCommunityAdded: book.isCommunityAdded,
     createdAt: book.createdAt.toISOString(),
   };

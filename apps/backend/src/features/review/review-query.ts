@@ -42,8 +42,11 @@ export const PUBLIC_REVIEWS_PAGE = 10;
 
 export interface ReviewQuery {
   forBook(bookId: BookId, viewerId: UserId): Promise<BookReviewsView>;
-  /** Every review the user wrote, newest first. Access is checked by the service. */
-  forUser(userId: UserId): Promise<ProfileReviewView[]>;
+  /**
+   * Every review the user wrote, newest first. Access is checked by the service. Without
+   * `withPrivateBooks`, reviews of reader-added books are left out (#178).
+   */
+  forUser(userId: UserId, options?: { withPrivateBooks?: boolean }): Promise<ProfileReviewView[]>;
 }
 
 const reviewColumns = {
@@ -134,7 +137,10 @@ export class DrizzleReviewQuery implements ReviewQuery {
     };
   }
 
-  async forUser(userId: UserId): Promise<ProfileReviewView[]> {
+  async forUser(
+    userId: UserId,
+    { withPrivateBooks = false }: { withPrivateBooks?: boolean } = {},
+  ): Promise<ProfileReviewView[]> {
     const rows = await this.db
       .select({
         bookId: books.id,
@@ -146,7 +152,12 @@ export class DrizzleReviewQuery implements ReviewQuery {
       })
       .from(reviews)
       .innerJoin(books, eq(reviews.bookId, books.id))
-      .where(eq(reviews.userId, userId.value))
+      .where(
+        and(
+          eq(reviews.userId, userId.value),
+          withPrivateBooks ? undefined : eq(books.isCommunityAdded, false),
+        ),
+      )
       .orderBy(desc(reviews.updatedAt));
 
     return rows.map((row) => ({

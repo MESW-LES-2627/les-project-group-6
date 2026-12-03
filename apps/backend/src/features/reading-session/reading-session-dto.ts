@@ -10,6 +10,10 @@ export interface ReadingSessionDto {
   /** Seconds measured by the server; while running, the time elapsed so far. */
   elapsedSeconds: number;
   countedMinutes: number;
+  /** The page the session started on; null for sessions from before it was recorded. */
+  startPage: number | null;
+  /** End page minus start page, saved when the session finished; 0 until then. */
+  pagesRead: number;
 }
 
 export function toReadingSessionDto(
@@ -24,5 +28,7 @@ export function toReadingSessionDto(
     endedAt: session.endedAt?.toISOString() ?? null,
     elapsedSeconds,
     countedMinutes: session.countedMinutes,
+    startPage: session.startPage,
+    pagesRead: session.pagesRead,
   };
 }

@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue';
 import { RouterLink } from 'vue-router';
 
+import GroupBookRequests from '@/components/groups/GroupBookRequests.vue';
 import GroupChat from '@/components/groups/GroupChat.vue';
 import GroupLeaderboard from '@/components/groups/GroupLeaderboard.vue';
 import InviteFriends from '@/components/groups/InviteFriends.vue';
@@ -163,7 +164,9 @@ const ranked = computed(() => (myEntry.value?.rank ?? 0) > 0);
           </p>
         </section>
 
-        <LeaveGroup :group-id="challenge.id" :group-name="challenge.name" />
+        <GroupBookRequests :group-id="challenge.id" :is-admin="isAdmin" />
+
+        <LeaveGroup class="leave" :group-id="challenge.id" :group-name="challenge.name" />
       </div>
     </div>
   </main>
@@ -273,6 +276,11 @@ const ranked = computed(() => (myEntry.value?.rank ?? 0) > 0);
 
 .rematch {
   margin-top: 18px;
+}
+
+/* Clear of the ruled section above it, and of the page bottom. */
+.leave {
+  padding: var(--space-8) 0 var(--space-10);
 }
 
 @media (max-width: 899px) {

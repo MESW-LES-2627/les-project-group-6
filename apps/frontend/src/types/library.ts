@@ -13,7 +13,10 @@ export interface LibraryBook {
   /** Portrait cover for the detail page; falls back to `cover`. */
   detailCover?: string;
   status: ReadingStatus;
+  /** Page count for display; at least 1, even when the catalogue does not know it. */
   pages: number;
+  /** The book's real page count; null when unknown, so progress has no upper bound. */
+  pageCount?: number | null;
   /** Page the reader stopped at; 0 for a book that is not started. */
   currentPage: number;
   /** Not served by the API yet; the genre filter only lists genres that books have. */
@@ -66,7 +69,8 @@ export interface Library {
   tags: TagSummary[];
 }
 
-export type LibrarySort = 'recent' | 'title' | 'author';
+/** `relevance` (Best match) keeps the server's order of a library search. */
+export type LibrarySort = 'relevance' | 'recent' | 'title' | 'author';
 
 /** Edition facts the catalogue knows; publisher, year and genres are not stored yet. */
 export interface BookEdition {

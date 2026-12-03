@@ -1,8 +1,22 @@
 import { InvalidIdError } from '../../utils/uuid.js';
-import { InvalidValueError, NotFoundError } from '../../utils/errors.js';
+import {
+  BusinessRuleViolationError,
+  InvalidValueError,
+  NotFoundError,
+} from '../../utils/errors.js';
+import { ReadingStatus } from '../reading-status/reading-status.js';
+import type { IReadingStatusRepository } from '../reading-status/reading-status-repository.js';
+import { UserId } from '../user/user.js';
 import { Book, BookId, Isbn13, type NewBookProps } from './book.js';
 import type { IBookRepository } from './book-repository.js';
 import type { BookCatalog, CatalogBook } from './book-catalog.js';
+
+/** #178: another reader already added a private book with this ISBN-13. */
+export class IsbnTakenError extends BusinessRuleViolationError {
+  constructor() {
+    super('A book with this ISBN already exists', 'ISBN_TAKEN');
+  }
+}
 
 /** F-EXP-01: how many books one search returns. */
 export const SEARCH_LIMIT = 20;
@@ -16,19 +30,42 @@ export class BookService {
   constructor(
     private readonly books: IBookRepository,
     private readonly catalog?: BookCatalog,
+    private readonly readingStatuses?: IReadingStatusRepository,
   ) {}
 
   /**
-   * F-BOOK-02: registers a book with its authors. If a book with the same ISBN-13
-   * already exists, that one is returned and nothing is written.
+   * F-BOOK-02, #178: a reader adds a book no source knows. It is private to the readers who
+   * have it in their library, so it goes straight to the creator's library as "Not started".
+   * If a catalogue book already has the ISBN-13, that book is shelved and returned instead;
+   * another reader's private book with it is refused, so it is never revealed.
    */
-  async register(props: NewBookProps, authorNames: readonly string[] = []): Promise<Book> {
-    const book = Book.create({ ...props, authors: authorNames });
-    return this.books.saveWithAuthors(book, book.authors);
+  async addMissingBook(
+    rawUserId: unknown,
+    props: Omit<NewBookProps, 'isCommunityAdded' | 'authors'>,
+    authorNames: readonly string[] = [],
+  ): Promise<Book> {
+    const userId = UserId.of(rawUserId);
+    const book = Book.create({ ...props, isCommunityAdded: true, authors: authorNames });
+    if (!this.readingStatuses) throw new Error('BookService needs the reading statuses');
+    const saved = await this.books.saveWithAuthors(book, book.authors);
+    const created = saved.id.equals(book.id);
+
+    const shelved = await this.readingStatuses.findByUserAndBook(userId, saved.id);
+    if (shelved) return saved;
+    if (!created && saved.isCommunityAdded) throw new IsbnTakenError();
+    try {
+      await this.readingStatuses.save(ReadingStatus.create(userId, saved.id));
+    } catch (error) {
+      // A book that no reader has would be private to nobody: undo it.
+      if (created) await this.books.delete(saved.id);
+      throw error;
+    }
+    return saved;
   }
 
-  async get(rawId: unknown): Promise<Book> {
-    const book = await this.books.findById(BookService.parseId(rawId));
+  /** #178: another reader's private book answers "not found", as if it did not exist. */
+  async get(rawId: unknown, rawViewerId: unknown): Promise<Book> {
+    const book = await this.books.findVisibleTo(BookService.parseId(rawId), UserId.of(rawViewerId));
     if (!book) throw new NotFoundError('Book');
     return book;
   }
@@ -56,7 +93,8 @@ export class BookService {
       if (results.length >= SEARCH_LIMIT) break;
       if (seen.has(isbn.value)) continue;
       const book = existing.get(isbn.value) ?? (await this.importBook(hit));
-      if (!book || results.some((b) => b.id.equals(book.id))) continue;
+      // A reader-added book with this ISBN is private to its readers (#178): not shown.
+      if (!book || book.isCommunityAdded || results.some((b) => b.id.equals(book.id))) continue;
       seen.add(isbn.value);
       results.push(book);
     }
@@ -71,6 +109,7 @@ export class BookService {
         isbn13: found.isbn13,
         pageCount: found.pageCount,
         coverUrl: found.coverUrl,
+        publishedYear: found.publishedYear,
         isCommunityAdded: false,
         authors: found.authors,
       });

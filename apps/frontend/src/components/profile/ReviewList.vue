@@ -2,23 +2,44 @@
 import { RouterLink } from 'vue-router';
 
 import type { ApiProfileReview } from '@/services/api';
+import { formatMonthYear } from '@/utils/date';
 
-defineProps<{ reviews: ApiProfileReview[] }>();
+withDefaults(
+  defineProps<{
+    reviews: ApiProfileReview[];
+    title?: string;
+    emptyText?: string;
+    /** The signed-in reader's own ratings by book id, shown under a friend's review of the same book. */
+    myRatings?: Record<string, number>;
+  }>(),
+  { title: 'Reviews', emptyText: 'No reviews yet.', myRatings: () => ({}) },
+);
 
 const stars = [1, 2, 3, 4, 5];
 </script>
 
 <template>
   <section class="profile-reviews" aria-labelledby="profile-reviews-title">
-    <h2 id="profile-reviews-title" class="title">Reviews</h2>
-    <p v-if="reviews.length === 0" class="empty">No reviews yet.</p>
+    <div class="heading">
+      <h2 id="profile-reviews-title" class="section-title">{{ title }}</h2>
+      <span v-if="reviews.length > 0" class="muted count">{{ reviews.length }}</span>
+    </div>
+    <p v-if="reviews.length === 0" class="muted empty">{{ emptyText }}</p>
     <ul v-else class="list">
       <li v-for="review in reviews" :key="review.book.id" class="item">
-        <img
-          class="cover"
-          :src="review.book.coverUrl || '/placeholder-cover.png'"
-          :alt="`Cover of ${review.book.title}`"
-        />
+        <RouterLink
+          class="cover-link"
+          :to="{ name: 'book-detail', params: { bookId: review.book.id } }"
+          tabindex="-1"
+          aria-hidden="true"
+        >
+          <img
+            class="cover"
+            :src="review.book.coverUrl || '/placeholder-cover.png'"
+            alt=""
+            loading="lazy"
+          />
+        </RouterLink>
         <div class="body">
           <RouterLink
             class="book-title"
@@ -26,12 +47,26 @@ const stars = [1, 2, 3, 4, 5];
           >
             {{ review.book.title }}
           </RouterLink>
-          <span class="stars" :aria-label="`${review.rating} out of 5`">
-            <span v-for="star in stars" :key="star" :class="{ empty: star > review.rating }"
-              >★</span
-            >
-          </span>
+          <p class="meta">
+            <span class="stars" :aria-label="`${review.rating} out of 5`">
+              <span v-for="star in stars" :key="star" :class="{ off: star > review.rating }"
+                >★</span
+              >
+            </span>
+            <span class="muted date">{{ formatMonthYear(review.updatedAt.slice(0, 10)) }}</span>
+          </p>
           <p v-if="review.comment" class="comment">“{{ review.comment }}”</p>
+          <p v-if="myRatings[review.book.id]" class="mine">
+            You gave it
+            <span class="stars" :aria-label="`${myRatings[review.book.id]} out of 5`">
+              <span
+                v-for="star in stars"
+                :key="star"
+                :class="{ off: star > (myRatings[review.book.id] ?? 0) }"
+                >★</span
+              >
+            </span>
+          </p>
         </div>
       </li>
     </ul>
@@ -40,74 +75,136 @@ const stars = [1, 2, 3, 4, 5];
 
 <style scoped>
 .profile-reviews {
-  padding: 32px 0;
+  container-type: inline-size;
+  padding: var(--space-8) 0 var(--space-10);
 }
 
-.title {
-  margin: 0 0 18px;
-  font-size: 1.125rem;
-  font-weight: var(--font-weight-semibold);
+.heading {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+  margin-bottom: 22px;
+}
+
+.count {
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
 }
 
 .empty {
   margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-sm);
 }
 
 .list {
   display: grid;
-  gap: 18px;
+  gap: var(--space-6);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+/* A full-width list (my profile) reads as two columns of books. */
+@container (min-width: 760px) {
+  .list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-12);
+  }
+}
+
 .item {
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr);
-  gap: 14px;
+  grid-template-columns: 56px minmax(0, 1fr);
+  gap: var(--space-4);
   align-items: start;
 }
 
+.cover-link {
+  display: block;
+  line-height: 0;
+}
+
 .cover {
-  width: 44px;
-  height: 66px;
-  border-radius: 4px;
+  width: 56px;
+  height: 84px;
+  border-radius: var(--radius-cover);
   object-fit: cover;
   background: var(--color-surface-muted);
+  box-shadow: var(--shadow-cover);
+  transition: transform var(--duration-lift) var(--ease-out);
+}
+
+.cover-link:hover .cover {
+  transform: translateY(-2px);
 }
 
 .body {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  display: grid;
+  gap: var(--space-1);
   min-width: 0;
+  padding-top: 2px;
 }
 
+.body p {
+  margin: 0;
+}
+
+/* Book titles keep Lora, as on the shelf. */
 .book-title {
   color: var(--color-text);
+  font-family: var(--font-heading);
+  font-size: var(--font-size-md);
   font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-heading);
   text-decoration: none;
+  text-wrap: balance;
 }
 
 .book-title:hover {
   color: var(--color-primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
 }
 
 .stars {
   color: var(--color-accent);
-  font-size: 0.75rem;
+  font-size: var(--font-size-sm);
+  letter-spacing: 1px;
 }
 
-.stars .empty {
+.stars .off {
   color: var(--color-track);
 }
 
-.comment {
-  margin: 4px 0 0;
+.date {
   font-size: var(--font-size-xs);
-  line-height: 1.45;
+}
+
+.comment {
+  max-width: 60ch;
+  margin-top: var(--space-1) !important;
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-body);
   overflow-wrap: anywhere;
+}
+
+.mine {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-top: var(--space-1) !important;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+}
+
+.mine .stars {
+  font-size: var(--font-size-xs);
 }
 </style>

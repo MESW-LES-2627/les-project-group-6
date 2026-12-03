@@ -344,6 +344,7 @@ erDiagram
         int duration_seconds
         int counted_minutes "profile value, lowest across groups"
         int pages_read
+        int start_page
         int end_page
         bool is_manual "profile only, never in groups (Q7)"
         datetime created_at
@@ -412,7 +413,7 @@ erDiagram
         int inactivity_timeout_min
         int daily_cap_minutes
         bool anti_cheat_page_required
-        string win_metric "minutes | pages | books | streak"
+        string win_metric "minutes | pages | books"
         datetime created_at
     }
     GROUP_MEMBER {
@@ -431,6 +432,14 @@ erDiagram
         uuid invitee_id FK
         string status "pending | accepted | declined"
         datetime created_at
+    }
+    GROUP_BOOK {
+        uuid group_id PK, FK
+        uuid book_id PK, FK "reader-added book (#178)"
+        uuid requested_by FK "the requester's GROUP_MEMBER row"
+        string status "requested | approved | rejected"
+        datetime created_at
+        datetime answered_at "counts from here"
     }
     TEAM {
         uuid id PK
@@ -539,6 +548,9 @@ erDiagram
     GROUP ||--o{ GROUP_MEMBER : has
     USER ||--o{ GROUP_MEMBER : joins
     GROUP ||--o{ GROUP_INVITE : sends
+    GROUP ||--o{ GROUP_BOOK : "counts added books"
+    GROUP_MEMBER ||--o{ GROUP_BOOK : requests
+    BOOK ||--o{ GROUP_BOOK : "asked for"
     GROUP ||--o| CHALLENGE : "is a"
     GROUP ||--o| CLUB : "is a"
     CHALLENGE }o--|| CHALLENGE_STATUS : "in state"

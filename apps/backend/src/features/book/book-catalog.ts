@@ -6,6 +6,8 @@ export interface CatalogBook {
   description: string | null;
   pageCount: number | null;
   coverUrl: string | null;
+  /** Year of first publication, when the catalogue knows a valid one. */
+  publishedYear: number | null;
 }
 
 /**

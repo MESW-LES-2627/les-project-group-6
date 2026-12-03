@@ -26,20 +26,22 @@ Wiring: [`apps/backend/src/api/router.ts`](../../apps/backend/src/api/router.ts)
 | GET | `/usernames/:username/availability` | Public | Tells the sign-up form whether a username is free (`{ available }`, case-insensitive). Limited to 20 checks a minute per IP, then `429 TOO_MANY_REQUESTS`. |
 | POST | `/me` | Token only | Creates the signed-in reader's `users` row (`username`, `displayName`, `timezone`); `409 USERNAME_TAKEN` if taken. |
 | GET | `/me` | Token + profile | Returns the signed-in reader's profile with the live streak (`streakType`, `currentStreak`, `longestStreak`, `readToday`). `currentStreak` is 0 once a whole day was missed (F-READ-04). |
-| GET | `/me/streak` | Token + profile | Returns the signed-in reader's live streak and the last 28 days (`current`, `longest`, `readToday`, `lastReadDate`, `streakType`, `freezesLeft`, `days`). A day is `read` when it had a session of 5+ minutes or belongs to the current run of the streak. |
+| GET | `/me/streak` | Token + profile | Returns the signed-in reader's live streak and the last 28 days (`current`, `longest`, `readToday`, `lastReadDate`, `streakType`, `freezesLeft`, `days`). A day is `read` when its sessions add up to 5+ counted minutes or it belongs to the current run of the streak. Every screen (Home, my profile, another reader's profile) gets this same shape. |
 | PATCH | `/me` | Token + profile | Updates the reader's `displayName` and/or `timezone`, returning the updated profile with streak data. |
 | GET | `/users?q=` | Token + profile | Searches readers by username or display name (F-SOC-02, F-EXP-01). Strips `@`, matches case-insensitively, returns at most 20 matching reader cards (`id`, `username`, `displayName`, `photoUrl`, `bio`, `profileVisibility`). |
-| GET | `/users/:username` | Token + profile | Returns another reader's profile by username (case-insensitive, `@` stripped). Enforces privacy (F-PROF-02), includes reading stats (`currentStreak`, `longestStreak`, `totalMinutes`, `sessionsCount`) when visible, and returns friendship status with the caller (`none`, `pending_sent`, `pending_received`, `friends`, `self`). |
+| GET | `/users/:username` | Token + profile | Returns another reader's profile by username (case-insensitive, `@` stripped). Enforces privacy (F-PROF-02), includes reading stats when visible (`streak`, the same object as `GET /me/streak` with the reader's 28-day calendar, or `null` when hidden; `books`, their library entries in progress and finished with `folderIds` and `tagIds` emptied, or `null` when hidden; `totalMinutes`, `sessionsCount`), and returns friendship status with the caller (`none`, `pending_sent`, `pending_received`, `friends`, `self`). |
 
 ### Books (`features/book/book-routes.ts`)
 
 | Method | Path | Description |
 |---|---|---|
-| POST | `/book` | Registers a book in the catalog (title, description, ISBN-13, page count, cover). The server marks it community-added. |
-| GET | `/book?q=` | Searches the catalog by title, author or ISBN (F-EXP-01). Tolerates small typos and missing accents (`pg_trgm` + `unaccent`); 6 to 13 digits (hyphens and spaces ignored) also match an ISBN-13 prefix. Best match first, at most 20. An empty `q` returns `[]`. When fewer than 5 books match, Open Library is searched too; its books (with an ISBN-13) are added to the catalog and returned after the local ones. |
-| GET | `/book/:id` | Returns one book by id. |
+| POST | `/book` | Registers a book in the catalog (title, description, ISBN-13, page count, cover, optional `publishedYear`). `publishedYear` must be a JSON number holding a whole year from 1000 to the current (UTC) year, or `null`/omitted; anything else, including a string such as `"1965"`, is `400`. The server marks it community-added (private to the reader, #178) and puts it on the reader's shelf as "Not started" (`201`). An ISBN already in the catalogue shelves that book instead; the ISBN of another reader's private book answers `409 ISBN_TAKEN` and shows nothing of it. |
+| GET | `/book?q=` | Searches the catalog by title, author or ISBN (F-EXP-01). Tolerates small typos and missing accents (`pg_trgm` + `unaccent`); 6 to 13 digits (hyphens and spaces ignored) also match an ISBN-13 prefix. Best match first, at most 20. Reader-added books are left out (#178). An empty `q` returns `[]`. When fewer than 5 books match, Open Library is searched too; its books (with an ISBN-13) are added to the catalog and returned after the local ones. |
+| GET | `/book/:id` | Returns one book by id. A reader-added book answers `404` to everyone who does not have it in their library (#178); the same applies wherever a book is reached by id (library, reading status, sessions, reviews, book clubs). |
 
-There is no `DELETE /book/:id`: other readers' statuses, reviews and sessions depend on a book, and no reader owns the shared catalog.
+Every book in a response (`BookDto`, also the `book` of library items and of the Explore lists) carries `publishedYear`: the year of first publication, or `null` when unknown. It comes from Open Library's `first_publish_year` on import, from `POST /book`, or from the one-off `db:backfill-years` script (#197).
+
+There is no `DELETE /book/:id`: other readers' statuses, reviews and sessions depend on a book, and no reader owns the shared catalog. A reader-added book is deleted when its last reader removes it from their library (#178).
 
 ### Reading status (`features/reading-status/reading-status-routes.ts`)
 
@@ -52,13 +54,13 @@ There is no `DELETE /book/:id`: other readers' statuses, reviews and sessions de
 | DELETE | `/reading-status/:id` | Deletes one of the reader's own entries (`204`; `404` for another reader's). |
 | DELETE | `/reading-status?bookId=` | Deletes the reader's entry for that book. |
 | PUT | `/library/:bookId` | Adds or updates the book in the reader's library (status, page, `startedOn`, `finishedOn`). |
-| DELETE | `/library/:bookId` | Removes the book from the reader's library (also `DELETE /me/library/:bookId`). |
+| DELETE | `/library/:bookId` | Removes the book from the reader's library (also `DELETE /me/library/:bookId`). A reader-added book that no reader has any more is deleted, with its sessions, reviews and tags (#178). |
 
 ### Library (`features/library/library-routes.ts`)
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/me/library?status=` | Lists the reader's books with their reading status, `folderIds` and `tagIds`, optionally filtered by status. |
+| GET | `/me/library?status=&q=` | Lists the reader's books with their reading status, `folderIds` and `tagIds`, optionally filtered by status. `q` (title, author or ISBN, trimmed and cut to 100 characters) keeps only the books that match with the same rules as `GET /book?q=` (typos, accents, ISBN prefix), best match first; blank returns the whole library (#201). |
 
 ### Library folders (`features/library-folder/library-folder-routes.ts`, F-LIB-03)
 
@@ -87,14 +89,14 @@ Tags are private to the reader. They are created on first use, stored in lower c
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/explore` | The Explore lists (F-EXP-04): `mostReadThisWeek` (top 10 books by counted minutes of sessions that ended in the last 7 days, `{ book, minutes }`) and `trending` (top 10 books by readers who added them to their library in the last 7 days, `{ book, readers }`). Empty lists when there is no activity. `suggestions` holds up to 10 random catalogue books (`BookDto`) while `trending` is empty, so the Trending tab has something to show; it is `[]` once a book trends. |
+| GET | `/explore` | The Explore lists (F-EXP-04): `mostReadThisWeek` (top 10 books by counted minutes of sessions that ended in the last 7 days, `{ book, minutes }`) and `trending` (top 10 books by readers who added them to their library in the last 30 days, `{ book, readers }`; equal counts go to the newest `publishedYear`, books with no year after, then title). Empty lists when there is no activity. `suggestions` holds up to 10 random catalogue books (`BookDto`) while `trending` is empty, so the Trending tab has something to show; it is `[]` once a book trends. |
 
 ### Reading sessions (`features/reading-session/reading-session-routes.ts`, ADR-0005)
 
 | Method | Path | Description |
 |---|---|---|
-| POST | `/reading-sessions` | Starts a server-timed reading session for a book (`bookId`). |
-| PATCH | `/reading-sessions/:id/finish` | Finishes the session and stores its duration from the server clock. |
+| POST | `/reading-sessions` | Starts a server-timed reading session for a book (`bookId`). The session stores `startPage`, the reader's current page in the library (0 when the book is new). |
+| PATCH | `/reading-sessions/:id/finish` | Finishes the session and stores its duration from the server clock. Optional body `{ endPage }`, the page the reader stopped on: `pagesRead = endPage − startPage` and the library page moves to it. Missing or equal to the start page saves 0 pages; below the start page, above the book's page count or not an integer returns `400`. |
 | DELETE | `/reading-sessions/:id` | Cancels a running session without counting it. |
 | GET | `/me/reading-sessions/active` | Returns the reader's running session with elapsed seconds, or `204` if none (resume on reload). |
 | GET | `/me/reading-stats` | Returns the reader's totals: `totalMinutes` read and `sessionsCount`. |
@@ -115,8 +117,23 @@ Tags are private to the reader. They are created on first use, stored in lower c
 | Method | Path | Description |
 |---|---|---|
 | POST | `/groups/challenges` | Creates a reading challenge (name, description, start date, duration, win metric, goal) with the reader as admin. |
-| GET | `/groups/challenges/:id` | Returns a challenge with its status and current standings. Members only; others get `404`. |
+| GET | `/groups/challenges/:id` | Returns a challenge with its status and current standings. Members only; others get `404`. A reader-added book counts only for the member whose request the admin approved, and only for reading after the approval; the standings show its title, never more (#178). |
 | GET | `/me/groups` | Lists the challenges the reader is a member of. |
+
+### Book requests in challenges (`features/group-book/group-book-routes.ts`, #178)
+
+A member asks the admin to let one of their reader-added books count for them in a challenge. Book clubs only use catalogue books: picking the reader's own added book answers `409`, another reader's `404`.
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/groups/:id/book-requests/options` | The member's reader-added books they may still ask for: on their shelf, not finished, never asked for in this group (`bookId`, `title`, `authors`, `description`). Members only (`403`). |
+| GET | `/groups/:id/book-requests/mine` | The member's own requests in the group, newest first, with their `status` (`requested`, `approved`, `rejected`). Members only (`403`). |
+| POST | `/groups/:id/book-requests` | Asks for a book (`bookId`) to count (`201`, `{ bookId, status }`). The admin's own request is approved at once. A book that is not in the options answers `409`; a book club answers `409`. |
+| GET | `/groups/:id/book-requests` | The requests waiting for an answer, oldest first, with only `title`, `authors` and `description`. Admin only (`403`). |
+| POST | `/groups/:id/book-requests/:bookId/approve` | Approves a request (`200`); reading in the book counts from now on. Admin only (`403`); answered once (`409`); unknown request `404`. |
+| POST | `/groups/:id/book-requests/:bookId/reject` | Rejects a request (`200`); the book cannot be asked for again in that group. Same rules as approve. |
+
+A member's requests are deleted when they leave the group, so they can ask again after being invited back.
 
 ### Book clubs and polls (`features/book-club/book-club-routes.ts`)
 

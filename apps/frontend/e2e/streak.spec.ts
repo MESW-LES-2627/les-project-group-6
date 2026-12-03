@@ -42,13 +42,29 @@ test('logging 5 pages on a book being read counts today on the profile streak', 
 
     await page.goto('/profile');
     const streak = page.getByRole('region', { name: 'Streak' });
-    await expect(streak.locator('.summary')).not.toContainText('No streak yet');
-    await expect(streak.getByText(/, read, today$/)).toHaveCount(1);
+    await expect(streak.locator('.count')).toContainText('in a row');
+    await expect(streak.getByText(/, read today$/)).toHaveCount(1);
   } finally {
     await apiPut(page, '/reading-status', {
       bookId: book.id,
       status: 'in-progress',
       currentPage: startPage,
     });
+  }
+});
+
+// #193 "Same value everywhere": the profile shows the streak Home shows.
+test('the streak on the profile equals the streak on Home', async ({ page }) => {
+  await page.goto('/home');
+  const onHome = page.locator('.streak-line strong');
+  await expect(onHome).toBeVisible();
+  const current = (await onHome.innerText()).split(' ')[0];
+
+  await page.goto('/profile');
+  const streak = page.getByRole('region', { name: 'Streak' });
+  if (current === '0') {
+    await expect(streak.locator('.headline')).toBeVisible();
+  } else {
+    await expect(streak.locator('.count .number')).toHaveText(current!);
   }
 });

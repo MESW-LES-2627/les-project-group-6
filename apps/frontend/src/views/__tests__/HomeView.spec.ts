@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import router from '@/router';
 import type {
+  ApiBook,
   ApiBookClub,
   ApiChallengeGroup,
   ApiChallengeGroupDetail,
@@ -28,6 +29,7 @@ vi.mock('@/stores/session', async (importOriginal) => {
 const api = vi.hoisted(() => ({
   getUserLibrary: vi.fn<() => Promise<ApiLibraryItem[]>>(),
   getActiveReadingSession: vi.fn<() => Promise<ApiReadingSession | null>>(),
+  getBook: vi.fn<(id: string) => Promise<ApiBook>>(),
   getUserBookClubs: vi.fn<() => Promise<ApiBookClub[]>>(),
   getUserGroups: vi.fn<() => Promise<ApiChallengeGroup[]>>(),
   getChallengeGroup: vi.fn<(id: string) => Promise<ApiChallengeGroupDetail>>(),
@@ -170,6 +172,7 @@ beforeEach(() => {
   api.getStreak.mockResolvedValue(STREAK);
   api.getUserLibrary.mockResolvedValue([PERSUASION, EMMA]);
   api.getActiveReadingSession.mockResolvedValue(null);
+  api.getBook.mockResolvedValue({ ...EMMA.book, id: 'dune', title: 'Dune' });
   api.getUserBookClubs.mockResolvedValue([CLASSICS]);
   api.getUserGroups.mockResolvedValue([SPRINT, { ...SPRINT, id: 'old', status: 'completed' }]);
   api.getChallengeGroup.mockResolvedValue(SPRINT);
@@ -240,6 +243,66 @@ describe('HomeView', () => {
     expect(wrapper.get('.bedside-actions .button').attributes('href')).toBe('/session/dune');
   });
 
+  it('shows no reading session card when no session is running', async () => {
+    const wrapper = await mountView();
+
+    expect(wrapper.find('.session-card').exists()).toBe(false);
+  });
+
+  it('shows the running session on a card that opens it without starting another', async () => {
+    api.getActiveReadingSession.mockResolvedValue({
+      id: 's1',
+      userId: TEST_ME.id,
+      bookId: 'persuasion',
+      startedAt: '2026-11-17T09:00:00Z',
+      endedAt: null,
+      elapsedSeconds: 125,
+      countedMinutes: 0,
+    });
+    const wrapper = await mountView();
+
+    const card = wrapper.get('a.session-card');
+    expect(card.get('.session-title').text()).toBe('Persuasion');
+    expect(card.get('.session-status').text()).toBe('Active');
+    expect(card.get('.session-clock').text()).toBe('00:02:05');
+    expect(card.attributes('href')).toBe('/session/persuasion');
+    expect(api.getBook).not.toHaveBeenCalled();
+  });
+
+  it('loads the session book when it is no longer on the shelf', async () => {
+    api.getActiveReadingSession.mockResolvedValue({
+      id: 's1',
+      userId: TEST_ME.id,
+      bookId: 'dune',
+      startedAt: '2026-11-27T09:00:00Z',
+      endedAt: null,
+      elapsedSeconds: 60,
+      countedMinutes: 0,
+    });
+    const wrapper = await mountView();
+
+    expect(api.getBook).toHaveBeenCalledWith('dune');
+    expect(wrapper.get('.session-card .session-title').text()).toBe('Dune');
+    expect(wrapper.get('a.session-card').attributes('href')).toBe('/session/dune');
+  });
+
+  it('keeps the session card when its book cannot be loaded', async () => {
+    api.getActiveReadingSession.mockResolvedValue({
+      id: 's1',
+      userId: TEST_ME.id,
+      bookId: 'dune',
+      startedAt: '2026-11-27T09:00:00Z',
+      endedAt: null,
+      elapsedSeconds: 60,
+      countedMinutes: 0,
+    });
+    api.getBook.mockRejectedValue(new Error('Failed to load book: HTTP 500'));
+    const wrapper = await mountView();
+
+    expect(wrapper.get('.session-card .session-title').text()).toBe('Your current book');
+    expect(wrapper.get('a.session-card').attributes('href')).toBe('/session/dune');
+  });
+
   it('invites a new reader with an empty library to explore books', async () => {
     api.getUserLibrary.mockResolvedValue([]);
     const wrapper = await mountView();
@@ -293,6 +356,17 @@ describe('HomeView', () => {
     expect(api.acceptFriendRequest).toHaveBeenCalledWith('fr1');
     expect(wrapper.get('[role="status"]').text()).toBe('You and Sofia Chen are now friends.');
     expect(wrapper.text()).not.toContain('wants to be friends');
+  });
+
+  it("links a friend request to the requester's profile, keeping its buttons", async () => {
+    const wrapper = await mountView();
+    const link = wrapper.get('a.request-name');
+
+    expect(link.text()).toBe('Sofia Chen');
+    expect(link.attributes('href')).toBe('/users/sofiachen');
+    expect(link.element.closest('.clickable-card')).not.toBeNull();
+    const actions = wrapper.findAll('.request .card-action').map((b) => b.text());
+    expect(actions).toEqual(['Accept', 'Decline']);
   });
 
   it('declines a friend request and keeps the group invitation', async () => {

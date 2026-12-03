@@ -35,7 +35,7 @@ export class ReviewService {
     const rating = Rating.of(command.rating);
     const comment = ReviewComment.of(command.comment);
 
-    if (!(await this.books.findById(bookId))) throw new NotFoundError('Book');
+    if (!(await this.books.findVisibleTo(bookId, userId))) throw new NotFoundError('Book');
     const status = await this.readingStatuses.findByUserAndBook(userId, bookId);
     if (!status?.allowsReview) throw new ReviewNotAllowedError();
 
@@ -54,8 +54,10 @@ export class ReviewService {
 
   async forBook(bookId: unknown, viewerId: unknown): Promise<BookReviewsView> {
     const id = BookId.of(bookId);
-    if (!(await this.books.findById(id))) throw new NotFoundError('Book');
-    return this.query.forBook(id, UserId.of(viewerId));
+    const viewer = UserId.of(viewerId);
+    // #178: the reviews of another reader's private book are not found either.
+    if (!(await this.books.findVisibleTo(id, viewer))) throw new NotFoundError('Book');
+    return this.query.forBook(id, viewer);
   }
 
   /** A profile's reviews follow the profile: public for everyone, private for the owner and friends. */
@@ -73,6 +75,7 @@ export class ReviewService {
       throw new ForbiddenError('This profile is private');
     }
 
-    return this.query.forUser(ownerId);
+    // #178: reviews of reader-added books are shown on the profile to its owner only.
+    return this.query.forUser(ownerId, { withPrivateBooks: ownerId.equals(viewer) });
   }
 }

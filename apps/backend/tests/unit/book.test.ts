@@ -1,7 +1,12 @@
 // @req F-BOOK-02
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { Book, InvalidBookTitleError, InvalidIsbnError } from '../../src/features/book/book.js';
+import {
+  Book,
+  InvalidBookTitleError,
+  InvalidIsbnError,
+  InvalidPublishedYearError,
+} from '../../src/features/book/book.js';
 import { InvalidPageProgressError } from '../../src/features/reading-status/reading-state.js';
 
 describe('Book', () => {
@@ -26,6 +31,28 @@ describe('Book', () => {
   test('create refuses an invalid book', () => {
     assert.throws(() => Book.create({ title: '' }), InvalidBookTitleError);
     assert.throws(() => Book.create({ title: 'Dune', isbn13: '123' }), InvalidIsbnError);
+  });
+
+  test('create keeps a publication year from 1000 to the current year', () => {
+    const thisYear = new Date().getUTCFullYear();
+    assert.strictEqual(Book.create({ title: 'Dune', publishedYear: 1965 }).publishedYear, 1965);
+    assert.strictEqual(
+      Book.create({ title: 'New', publishedYear: thisYear }).publishedYear,
+      thisYear,
+    );
+    assert.strictEqual(Book.create({ title: 'Old', publishedYear: 1000 }).publishedYear, 1000);
+    assert.strictEqual(Book.create({ title: 'Unknown' }).publishedYear, null);
+    assert.strictEqual(Book.create({ title: 'Unknown', publishedYear: null }).publishedYear, null);
+  });
+
+  test('create refuses a publication year out of range or not a whole number', () => {
+    const nextYear = new Date().getUTCFullYear() + 1;
+    for (const year of [999, nextYear, 1965.5, 'abc', '1965']) {
+      assert.throws(
+        () => Book.create({ title: 'Dune', publishedYear: year as number }),
+        InvalidPublishedYearError,
+      );
+    }
   });
 
   test('progressAt is bounded by the page count', () => {

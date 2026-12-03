@@ -1,4 +1,4 @@
-import { and, asc, count, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, count, eq, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { listBooks, lists } from '../../database/schema.js';
 import type { BookId } from '../book/book.js';
@@ -55,7 +55,7 @@ export class DrizzleFolderRepository implements IFolderRepository {
       })
       .from(lists)
       .leftJoin(listBooks, eq(listBooks.listId, lists.id))
-      .where(and(eq(lists.userId, userId.value), isNull(lists.groupId)))
+      .where(eq(lists.userId, userId.value))
       .groupBy(lists.id, lists.name, lists.createdAt)
       .orderBy(asc(sql`lower(${lists.name})`));
 
@@ -68,26 +68,16 @@ export class DrizzleFolderRepository implements IFolderRepository {
   }
 
   async findById(id: FolderId): Promise<Folder | null> {
-    const rows = await this.db
-      .select()
-      .from(lists)
-      .where(and(eq(lists.id, id.value), isNull(lists.groupId)))
-      .limit(1);
+    const rows = await this.db.select().from(lists).where(eq(lists.id, id.value)).limit(1);
     const row = rows[0];
-    return row?.userId ? toDomain(row) : null;
+    return row ? toDomain(row) : null;
   }
 
   async findByName(userId: UserId, name: FolderName): Promise<Folder | null> {
     const rows = await this.db
       .select()
       .from(lists)
-      .where(
-        and(
-          eq(lists.userId, userId.value),
-          isNull(lists.groupId),
-          sql`lower(${lists.name}) = lower(${name.value})`,
-        ),
-      )
+      .where(and(eq(lists.userId, userId.value), sql`lower(${lists.name}) = lower(${name.value})`))
       .limit(1);
     const row = rows[0];
     return row ? toDomain(row) : null;
@@ -101,7 +91,6 @@ export class DrizzleFolderRepository implements IFolderRepository {
           id: folder.id.value,
           userId: folder.userId.value,
           name: folder.name.value,
-          visibility: 'private',
         })
         .onConflictDoUpdate({
           target: lists.id,
@@ -117,7 +106,7 @@ export class DrizzleFolderRepository implements IFolderRepository {
   async delete(id: FolderId): Promise<boolean> {
     const deleted = await this.db
       .delete(lists)
-      .where(and(eq(lists.id, id.value), isNull(lists.groupId)))
+      .where(eq(lists.id, id.value))
       .returning({ id: lists.id });
     return deleted.length > 0;
   }

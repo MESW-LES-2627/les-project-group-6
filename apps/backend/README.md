@@ -43,7 +43,7 @@ Then open <http://localhost:3000/health>, which returns `{ "status": "ok", "db":
 | `POST`   | `/me`                                             | Creates the reader's `users` row from the token's id and email and `{ username, displayName, timezone }` (`201`; `409` if it exists or the username is taken)                                             |
 | `GET`    | `/me`                                             | The reader's profile (`200`; `403 PROFILE_REQUIRED` before `POST /me`)                                                                                                                                    |
 | `PATCH`  | `/me`                                             | Updates `displayName` and/or `timezone` (`200`)                                                                                                                                                           |
-| `GET`    | `/me/streak`                                      | The reader's live streak (`current`, `longest`, `readToday`, `lastReadDate`) and the last 28 days (`200`). A day counts with a 5+ minute session, 5+ pages on a book in progress, or finishing it (F-READ-04) |
+| `GET`    | `/me/streak`                                      | The reader's live streak (`current`, `longest`, `readToday`, `lastReadDate`) and the last 28 days (`200`). A day counts with 5+ counted minutes of sessions that day, 5+ pages on a book in progress, or finishing it (F-READ-04) |
 | `POST`   | `/book`                                           | Adds a reader's book (`201 Created`, requires `title`); the server marks it `isCommunityAdded`. There is no `DELETE`: other readers' data cascades from a book                                                                                                                                                      |
 | `GET`    | `/book?q=...`                                     | Searches by title, author or ISBN, tolerating small typos; best match first, at most 20 (`200 OK`)                                                                                                        |
 | `GET`    | `/book/:id`                                       | Returns a single book by UUID (`200 OK` or `404 Not Found`). Every book in a response carries `authors` (names, alphabetical; `[]` when unknown), also in `GET /me/library`, the explore lists and book clubs |
@@ -54,7 +54,7 @@ Then open <http://localhost:3000/health>, which returns `{ "status": "ok", "db":
 | `DELETE` | `/reading-status?bookId=`                         | Deletes the reader's entry for that book (`204` or `404`) |
 | `PUT`    | `/library/:bookId`                                | Adds or updates the book in the reader's library with status, page and dates (`200 OK`) |
 | `DELETE` | `/library/:bookId`                                | Removes the book from the reader's library (`204` or `404`); `DELETE /me/library/:bookId` does the same |
-| `GET`    | `/me/library`                                     | Returns the reader's library with progress, dates, `folderIds` and `tagIds`, supports `?status=` (`200 OK`) |
+| `GET`    | `/me/library`                                     | Returns the reader's library with progress, dates, `folderIds` and `tagIds`, supports `?status=` and `?q=` (title, author or ISBN, typo-tolerant like `GET /book?q=`, best match first) (`200 OK`) |
 | `GET`    | `/me/library/folders`                             | Lists the reader's private folders with their book count (`200 OK`) |
 | `POST`   | `/me/library/folders`                             | Creates a folder (`name`); duplicate names ignoring case answer `409 FOLDER_NAME_TAKEN` (`201`) |
 | `PATCH`  | `/me/library/folders/:folderId`                   | Renames one of the reader's folders (`200`; `404` for another reader's, `409` for a duplicate name) |
@@ -95,7 +95,7 @@ Then open <http://localhost:3000/health>, which returns `{ "status": "ok", "db":
 | `GET`    | `/groups/:groupId/messages?after=&before=&limit=` | Chat history in `seq` order: the latest page, newer than `after` (catch-up) or older than `before` (`200`, `403`)                                                                                         |
 | `DELETE` | `/groups/:groupId/messages/:messageId`            | Soft-deletes a message; its author or the group admin (`204`, `403`, `404`)                                                                                                                               |
 | `GET`    | `/users?q=`                                       | Finds readers by username or display name (`@` optional, at least 2 characters, at most 20) (`200`) |
-| `GET`    | `/users/:username`                                | A reader's profile with friendship status, streak and reading time; a private profile hides details from strangers (`200` or `404`) |
+| `GET`    | `/users/:username`                                | A reader's profile with friendship status, streak (same shape as `/me/streak`, with the 28-day calendar), books in progress and finished (no folders or tags) and reading time; a private profile hides details from strangers (`200` or `404`) |
 | `GET`    | `/explore`                                        | `{ mostReadThisWeek, trending, suggestions }`: the books read most this week, the books most readers started, and random suggestions while nothing trends (`200`) |
 | `GET`    | `/me/reading-stats`                               | Returns `{ totalMinutes, sessionsCount }` over finished sessions (`200 OK`)                                                                                                                               |
 
@@ -118,6 +118,7 @@ Run them inside `apps/backend`, or from the root with `pnpm --filter @bookmarked
 | `db:generate` | Generates SQL migrations from schema using `drizzle-kit`               |
 | `db:migrate`  | Applies pending migrations to the database                             |
 | `db:seed`     | Creates confirmed seed logins in Supabase and fills the database (see [Seed data](#seed-data)) |
+| `db:backfill-years` | Fills `books.published_year` from Open Library for books without one; run once per environment (#197) |
 | `db:studio`   | Opens Drizzle Studio local database viewer                             |
 
 CI runs lint, format check, typecheck, test and build on every pull request (see [`.github/workflows/backend-ci.yml`](../../.github/workflows/backend-ci.yml)).
@@ -182,7 +183,8 @@ apps/backend/
 │   │   ├── schema.ts      # Tables for the query builder (source of the migrations)
 │   │   ├── schema.sql     # PostgreSQL database schema matching UML specification
 │   │   ├── seed/          # seed-data.ts (readers, books, groups...), populate.ts (writes them), supabase-admin.ts (creates the logins)
-│   │   └── pool.ts, migrate.ts, seed.ts, health-check.ts
+│   │   ├── text-search.ts # pg_trgm matching rules shared by book search and library search
+│   │   └── pool.ts, migrate.ts, seed.ts, backfill-published-years.ts, health-check.ts
 │   ├── app.ts             # createApp(): middleware, the API router and the error handler
 │   └── server.ts          # entry point: builds the repositories and starts the HTTP server
 ├── tests/

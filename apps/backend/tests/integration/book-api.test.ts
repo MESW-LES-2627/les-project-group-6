@@ -1,10 +1,11 @@
-// @req F-EXP-01 F-BOOK-01 F-BOOK-02
+// @req F-EXP-01 F-BOOK-01 F-BOOK-02 F-EXP-04
 import { test, describe, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../../src/app.js';
 import { createDb } from '../../src/database/pool.js';
 import { DrizzleBookRepository } from '../../src/features/book/book-repository.js';
 import { Book, BookId } from '../../src/features/book/book.js';
+import { DrizzleReadingStatusRepository } from '../../src/features/reading-status/reading-status-repository.js';
 import { DrizzleUserRepository } from '../../src/features/user/user-repository.js';
 import { Email, User, UserId, Username } from '../../src/features/user/user.js';
 import { authHeader, FakeAuthProvider } from '../helpers/auth.js';
@@ -12,6 +13,7 @@ import { createTestPool, truncateTables } from '../helpers/test-db.js';
 import { withApp } from '../helpers/http.js';
 
 const USER_ID = 'c0eebc99-9c0b-4ef8-bb6d-6bb9bd380a31';
+const OTHER_ID = 'c0eebc99-9c0b-4ef8-bb6d-6bb9bd380a32';
 const auth = authHeader(USER_ID);
 const json = { ...auth, 'Content-Type': 'application/json' };
 
@@ -20,7 +22,13 @@ describe('Book API Endpoints', () => {
   const db = createDb(pool);
   const bookRepository = new DrizzleBookRepository(db);
   const userRepository = new DrizzleUserRepository(db);
-  const app = createApp({ authProvider: new FakeAuthProvider(), userRepository, bookRepository });
+  const readingStatusRepository = new DrizzleReadingStatusRepository(db);
+  const app = createApp({
+    authProvider: new FakeAuthProvider(),
+    userRepository,
+    bookRepository,
+    readingStatusRepository,
+  });
 
   beforeEach(async () => {
     await truncateTables(pool, ['users', 'books']);
@@ -32,7 +40,18 @@ describe('Book API Endpoints', () => {
         displayName: 'Book API Reader',
       }),
     );
+    await userRepository.save(
+      User.register({
+        id: UserId.of(OTHER_ID),
+        email: Email.of('other-books@example.com'),
+        username: Username.of('book_api_other'),
+        displayName: 'Other Reader',
+      }),
+    );
   });
+
+  const postBook = (baseUrl: string, body: object, headers: Record<string, string> = json) =>
+    fetch(`${baseUrl}/book`, { method: 'POST', headers, body: JSON.stringify(body) });
 
   after(async () => {
     await truncateTables(pool, ['users', 'books']);
@@ -65,33 +84,38 @@ describe('Book API Endpoints', () => {
       assert.strictEqual(saved.title.value, '1984');
       // The flag is set by the server, whatever the client sends.
       assert.strictEqual(saved.isCommunityAdded, true);
+
+      // #178: the reader who added it has it in their library, not started yet.
+      const shelved = await readingStatusRepository.findByUserAndBook(UserId.of(USER_ID), saved.id);
+      assert.strictEqual(shelved?.status, 'not-started');
     });
   });
 
-  test('POST /book saves the authors so search finds the book by author', async () => {
+  test('POST /book keeps the added book out of search, by title and by author', async () => {
     await withApp(app, async (baseUrl) => {
-      const response = await fetch(`${baseUrl}/book`, {
-        method: 'POST',
-        headers: json,
-        body: JSON.stringify({ title: "My grandmother's diary", authors: ['Rosa Pereira'] }),
+      const response = await postBook(baseUrl, {
+        title: "My grandmother's diary",
+        authors: ['Rosa Pereira'],
       });
       assert.strictEqual(response.status, 201);
-      const created = (await response.json()) as { id: string };
 
-      const found = await bookRepository.search('Rosa Pereira', 10);
-      assert.deepStrictEqual(
-        found.map((b) => b.id.value),
-        [created.id],
-      );
+      assert.deepStrictEqual(await bookRepository.search('Rosa Pereira', 10), []);
+      const search = await fetch(`${baseUrl}/book?q=${encodeURIComponent('grandmother')}`, {
+        headers: auth,
+      });
+      assert.deepStrictEqual(await search.json(), []);
     });
   });
 
   test('GET /book/:id and GET /book?q= return the authors of the book', async () => {
+    await bookRepository.saveWithAuthors(Book.create({ title: 'Good Omens' }), [
+      'Terry Pratchett',
+      'Neil Gaiman',
+    ]);
     await withApp(app, async (baseUrl) => {
-      const created = await fetch(`${baseUrl}/book`, {
-        method: 'POST',
-        headers: json,
-        body: JSON.stringify({ title: 'Good Omens', authors: ['Terry Pratchett', 'Neil Gaiman'] }),
+      const created = await postBook(baseUrl, {
+        title: 'Diary of a Reader',
+        authors: ['Terry Pratchett', 'Neil Gaiman'],
       });
       const { id, authors } = (await created.json()) as { id: string; authors: string[] };
       assert.deepStrictEqual(authors, ['Neil Gaiman', 'Terry Pratchett']);
@@ -108,6 +132,60 @@ describe('Book API Endpoints', () => {
     });
   });
 
+  test('POST /book with the ISBN of a catalogue book shelves that book instead', async () => {
+    const catalogue = Book.create({ title: '1984', isbn13: '9780451524935' });
+    await bookRepository.save(catalogue);
+
+    await withApp(app, async (baseUrl) => {
+      const response = await postBook(baseUrl, { title: 'Nineteen', isbn13: '9780451524935' });
+      assert.strictEqual(response.status, 201);
+      const data = (await response.json()) as { id: string; isCommunityAdded: boolean };
+      assert.strictEqual(data.id, catalogue.id.value);
+      assert.strictEqual(data.isCommunityAdded, false);
+
+      const shelved = await readingStatusRepository.findByUserAndBook(
+        UserId.of(USER_ID),
+        catalogue.id,
+      );
+      assert.strictEqual(shelved?.status, 'not-started');
+    });
+  });
+
+  test("POST /book refuses the ISBN of another reader's private book and shows nothing of it", async () => {
+    await withApp(app, async (baseUrl) => {
+      const first = await postBook(
+        baseUrl,
+        { title: 'The Lost Notebook', isbn13: '9780451524935' },
+        { ...authHeader(OTHER_ID), 'Content-Type': 'application/json' },
+      );
+      const { id } = (await first.json()) as { id: string };
+
+      const response = await postBook(baseUrl, { title: 'Mine', isbn13: '9780451524935' });
+      assert.strictEqual(response.status, 409);
+      const body = (await response.json()) as Record<string, unknown>;
+      assert.deepStrictEqual(body, {
+        error: 'A book with this ISBN already exists',
+        code: 'ISBN_TAKEN',
+      });
+      assert.strictEqual(
+        await readingStatusRepository.findByUserAndBook(UserId.of(USER_ID), BookId.of(id)),
+        null,
+      );
+    });
+  });
+
+  test('POST /book twice with the same ISBN returns the book the reader already has', async () => {
+    await withApp(app, async (baseUrl) => {
+      const first = (await (
+        await postBook(baseUrl, { title: 'The Lost Notebook', isbn13: '9780451524935' })
+      ).json()) as { id: string };
+      const again = await postBook(baseUrl, { title: 'Again', isbn13: '9780451524935' });
+
+      assert.strictEqual(again.status, 201);
+      assert.strictEqual(((await again.json()) as { id: string }).id, first.id);
+    });
+  });
+
   test('a book saved without authors returns an empty authors list', async () => {
     const book = Book.create({ title: 'Anonymous pamphlet' });
     await bookRepository.save(book);
@@ -115,6 +193,39 @@ describe('Book API Endpoints', () => {
       const response = await fetch(`${baseUrl}/book/${book.id.value}`, { headers: auth });
       const data = (await response.json()) as { authors: string[] };
       assert.deepStrictEqual(data.authors, []);
+    });
+  });
+
+  test('POST /book saves the year published', async () => {
+    await withApp(app, async (baseUrl) => {
+      const response = await fetch(`${baseUrl}/book`, {
+        method: 'POST',
+        headers: json,
+        body: JSON.stringify({ title: 'Dune', publishedYear: 1965 }),
+      });
+
+      assert.strictEqual(response.status, 201);
+      const data = (await response.json()) as { id: string; publishedYear: number | null };
+      assert.strictEqual(data.publishedYear, 1965);
+      const saved = await bookRepository.findById(BookId.of(data.id));
+      assert.strictEqual(saved?.publishedYear, 1965);
+    });
+  });
+
+  test('POST /book returns 400 for a year before 1000, after this year or not a number', async () => {
+    const nextYear = new Date().getUTCFullYear() + 1;
+    await withApp(app, async (baseUrl) => {
+      for (const publishedYear of [999, nextYear, 'abc']) {
+        const response = await fetch(`${baseUrl}/book`, {
+          method: 'POST',
+          headers: json,
+          body: JSON.stringify({ title: 'Dune', publishedYear }),
+        });
+
+        assert.strictEqual(response.status, 400, `year ${publishedYear}`);
+        const data = (await response.json()) as { error: string };
+        assert.match(data.error, /Year published/);
+      }
     });
   });
 

@@ -64,7 +64,7 @@ See [docs/architecture/](docs/architecture/) for the infrastructure, API routes 
 │   │   ├── src/
 │   │   │   ├── api/               # router and health route
 │   │   │   ├── config/            # environment variables
-│   │   │   ├── database/          # Drizzle schema, migrations, seed, pool
+│   │   │   ├── database/          # Drizzle schema, migrations, seed, backfill scripts, pool
 │   │   │   ├── features/          # one folder per feature: routes, service, repository, domain
 │   │   │   ├── middleware/        # auth (Supabase JWT), CORS, error handling
 │   │   │   ├── utils/
@@ -202,6 +202,8 @@ Every merge to `main` deploys the apps it changed, each in its own workflow (the
 - **Release** (`release.yml`): runs when a prod CD succeeds and, once every prod CD of that commit has succeeded, creates the version tag `vX.Y.Z` (a tag only, no GitHub Release), made by [semantic-release](https://semantic-release.gitbook.io/) from the commits since the last tag (config in the `release` key of the root `package.json`). `feat` bumps minor, `fix`/`perf`/`revert` bump patch, a breaking change (`type!:` or `BREAKING CHANGE:`) bumps major. A merge with only `docs`, `chore`, `ci`, `style`, `test`, `build` or `refactor` commits makes no release, and a failed deploy is never tagged. Versions started from a hand-made `v0.1.0` (semantic-release would otherwise start at `v1.0.0`).
 - **Iteration release** (`iteration-release.yml`): the only GitHub Releases, one per sprint, named `iter-0` to `iter-4`. Run it by hand at the end of the sprint (Actions, "Iteration release", "Run workflow"), pick the iteration and the commit or branch (default `main`). It tags that commit `iter-N` and creates the release of the same name, marked as latest, with `docs/sprints/iteration_N/release_notes.md` (when filled in) followed by the pull requests merged since the previous `iter-*` tag. It refuses to run when the release already exists, or when the tag already exists on another commit.
 
+One-off data scripts run by hand, once per environment, after the deploy that brings their migration: `pnpm --filter @bookmarked/backend db:backfill-years` with that environment's `DATABASE_URL` fills `books.published_year` from Open Library (migration `0016`, #197). It refuses to run without `DATABASE_URL` and prints the target host and database first. It asks one ISBN per second, stops after 5 failed requests in a row (exit code 1, run it again later), prints `updated`, `not found` and `skipped`, and running it again only touches books still without a year.
+
 Setup (repo admin): secrets `RENDER_API_KEY` and `PROD_DATABASE_URL`, variables `RENDER_BACKEND_PROD_SERVICE_ID` and `RENDER_FRONTEND_PROD_SERVICE_ID`, and Auto-Deploy turned off on both prod services.
 
 To try the image locally: `docker build -f apps/backend/Dockerfile -t bookmarked-backend .` then `docker run -p 3000:3000 bookmarked-backend`.
@@ -213,6 +215,7 @@ A pull request must be green before review. Run `make check` locally to run the 
 Configuration and instructions for AI coding agents working on this repository.
 
 - `.claude/skills/oop-ddd-review/SKILL.md`: reviews `apps/backend` for raw OOP, DDD and design-pattern usage (no ORM-driven design, rich domain model, value objects, aggregates, layering) and recommends which OOP/DDD/GoF pattern to add or substitute.
+- `.claude/skills/before-and-after/`: adds before/after screenshots of a pull request's visual changes to its description (copied unchanged from [vercel-labs/before-and-after](https://github.com/vercel-labs/before-and-after) at `8306d34`, PolyForm Shield license in the folder). See "Show visual changes in the pull request" in `AGENTS.md`. Screenshots go to `captures/` (git-ignored).
 
 ## Getting started
 

@@ -1,4 +1,4 @@
-// @req F-LIB-01 F-READ-02
+// @req F-LIB-01 F-READ-02 F-BOOK-02
 import { test, describe, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../../src/app.js';
@@ -7,7 +7,7 @@ import { DrizzleBookRepository } from '../../src/features/book/book-repository.j
 import { DrizzleReadingStatusRepository } from '../../src/features/reading-status/reading-status-repository.js';
 import { DrizzleLibraryQuery } from '../../src/features/library/library-query.js';
 import { DrizzleUserRepository } from '../../src/features/user/user-repository.js';
-import { Book } from '../../src/features/book/book.js';
+import { Book, BookId } from '../../src/features/book/book.js';
 import { ReadingStatusId } from '../../src/features/reading-status/reading-status.js';
 import { Email, User, UserId, Username } from '../../src/features/user/user.js';
 import { authHeader, FakeAuthProvider } from '../helpers/auth.js';
@@ -216,6 +216,24 @@ describe('Reading status API Endpoints', () => {
     });
   });
 
+  test('GET /me/library?q= returns only the books that match', async () => {
+    await withApp(app, async (baseUrl) => {
+      await send(baseUrl, 'PUT', '/reading-status', { bookId: book.id.value, status: 'finished' });
+
+      const titles = async (q: string) => {
+        const response = await fetch(`${baseUrl}/me/library?q=${encodeURIComponent(q)}`, {
+          headers: authHeader(USER_ID),
+        });
+        assert.strictEqual(response.status, 200);
+        const library = (await response.json()) as Array<{ book: { title: string } }>;
+        return library.map((item) => item.book.title);
+      };
+
+      assert.deepStrictEqual(await titles('circ'), ['Circe']);
+      assert.deepStrictEqual(await titles('dune'), []);
+    });
+  });
+
   test('PUT /reading-status accepts startedOn and finishedOn dates', async () => {
     await withApp(app, async (baseUrl) => {
       const response = await send(baseUrl, 'PUT', '/reading-status', {
@@ -360,6 +378,54 @@ describe('Reading status API Endpoints', () => {
 
       const retryRes = await send(baseUrl, 'DELETE', `/me/library/${book.id.value}`, {});
       assert.strictEqual(retryRes.status, 404);
+    });
+  });
+
+  describe('removing a reader-added book (#178)', () => {
+    test('POST /book shelves the book, and removing it from the library deletes it', async () => {
+      await withApp(app, async (baseUrl) => {
+        const created = (await (
+          await send(baseUrl, 'POST', '/book', { title: 'The Lost Notebook' })
+        ).json()) as { id: string };
+
+        const library = (await (
+          await fetch(`${baseUrl}/me/library`, { headers: authHeader(USER_ID) })
+        ).json()) as Array<{ book: { id: string }; status: string }>;
+        assert.deepStrictEqual(
+          library.map((e) => [e.book.id, e.status]),
+          [[created.id, 'not-started']],
+        );
+
+        const deleteRes = await send(baseUrl, 'DELETE', `/me/library/${created.id}`, {});
+        assert.strictEqual(deleteRes.status, 204);
+        assert.strictEqual(await bookRepository.findById(BookId.of(created.id)), null);
+      });
+    });
+
+    test('removing it by entry id deletes it too', async () => {
+      await withApp(app, async (baseUrl) => {
+        const created = (await (
+          await send(baseUrl, 'POST', '/book', { title: 'The Lost Notebook' })
+        ).json()) as { id: string };
+        const entry = await readingStatusRepository.findByUserAndBook(
+          UserId.of(USER_ID),
+          BookId.of(created.id),
+        );
+
+        const deleteRes = await send(baseUrl, 'DELETE', `/reading-status/${entry!.id.value}`, {});
+        assert.strictEqual(deleteRes.status, 204);
+        assert.strictEqual(await bookRepository.findById(BookId.of(created.id)), null);
+      });
+    });
+
+    test('a catalogue book stays when the reader removes it', async () => {
+      await withApp(app, async (baseUrl) => {
+        await send(baseUrl, 'PUT', `/library/${book.id.value}`, { status: 'not-started' });
+
+        const deleteRes = await send(baseUrl, 'DELETE', `/library/${book.id.value}`, {});
+        assert.strictEqual(deleteRes.status, 204);
+        assert.ok(await bookRepository.findById(book.id));
+      });
     });
   });
 

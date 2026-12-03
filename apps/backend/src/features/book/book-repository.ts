@@ -1,15 +1,30 @@
-import { eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, eq, exists, inArray, notExists, or, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
-import type { AnyPgColumn } from 'drizzle-orm/pg-core';
-import { authors, bookAuthors, books } from '../../database/schema.js';
+import {
+  authors,
+  bookAuthors,
+  bookClubProposals,
+  bookClubRounds,
+  books,
+  readingStatus,
+} from '../../database/schema.js';
+import { bookMatch, folded, withWordSimilarityThreshold } from '../../database/text-search.js';
 import { authorNamesByBook } from './book-authors-query.js';
+import type { UserId } from '../user/user.js';
 import { Book, BookId, BookTitle, Isbn13, PageCount } from './book.js';
 
 export interface IBookRepository {
   findById(id: BookId): Promise<Book | null>;
   /**
+   * #178: the book if `viewer` may see it: a catalogue book, or a reader-added book that is
+   * in their library. Otherwise null, as if it did not exist. Approval in a group only lets
+   * the book count for its reader there; it shows the book to nobody else.
+   */
+  findVisibleTo(id: BookId, viewer: UserId): Promise<Book | null>;
+  /**
    * F-EXP-01: books whose title or author looks like `query` (small typos,
    * missing accents) or whose ISBN starts with its digits, best match first.
+   * Reader-added books are private (#178) and never match.
    */
   search(query: string, limit: number): Promise<Book[]>;
   /** The books that exist among these ids, in no particular order. */
@@ -22,10 +37,15 @@ export interface IBookRepository {
    * book already has this ISBN-13, nothing is written and that book is returned instead.
    */
   saveWithAuthors(book: Book, authorNames: readonly string[]): Promise<Book>;
-  /** Up to `limit` books picked at random from the catalogue. */
+  /** Up to `limit` catalogue books picked at random; reader-added books are never picked (#178). */
   random(limit: number): Promise<Book[]>;
   save(book: Book): Promise<void>;
   delete(id: BookId): Promise<boolean>;
+  /**
+   * #178: deletes a reader-added book once no reader has it in their library. A book a book
+   * club uses (a round or a vote proposal) is kept. True when the book was deleted.
+   */
+  deleteIfUnshelvedCommunityBook(id: BookId): Promise<boolean>;
 }
 
 type BookRow = typeof books.$inferSelect;
@@ -39,6 +59,7 @@ function toDomain(row: BookRow, authorNames: readonly string[] = []): Book {
     isbn13: row.isbn13 ? Isbn13.of(row.isbn13) : null,
     pageCount: row.pageCount != null ? PageCount.of(row.pageCount) : null,
     coverUrl: row.coverUrl,
+    publishedYear: row.publishedYear,
     isCommunityAdded: row.isCommunityAdded,
     createdAt: row.createdAt ? new Date(row.createdAt) : new Date(),
     authors: authorNames,
@@ -65,41 +86,11 @@ function toRow(book: Book): typeof books.$inferInsert {
     isbn13: book.isbn13?.value ?? null,
     pageCount: book.pageCount?.value ?? null,
     coverUrl: book.coverUrl,
+    publishedYear: book.publishedYear,
     isCommunityAdded: book.isCommunityAdded,
     createdAt: book.createdAt.toISOString(),
   };
 }
-
-/** Below this length trigrams are unreliable, so only prefixes match. */
-const TRIGRAM_MIN_LENGTH = 3;
-/** pg_trgm's default (0.6) only just lets "harry potter" find "Harry Potter". */
-const WORD_SIMILARITY_THRESHOLD = 0.5;
-
-function escapeLike(text: string): string {
-  return text.replace(/[\\%_]/g, '\\$&');
-}
-
-/**
- * The smallest digit string above every string starting with `prefix`, or null when it is
- * all 9s ('97804411' -> '97804412', '9799' -> '98'). A range on it can use the isbn13 btree,
- * which a LIKE prefix cannot under a non-C collation.
- */
-function nextPrefix(prefix: string): string | null {
-  const last = prefix.search(/[0-8]9*$/);
-  if (last < 0) return null;
-  return prefix.slice(0, last) + String(Number(prefix[last]) + 1);
-}
-
-/** Books whose ISBN starts with `prefix`. */
-function isbnStartsWith(prefix: string): SQL {
-  const upper = nextPrefix(prefix);
-  return upper
-    ? sql`(${books.isbn13} >= ${prefix} and ${books.isbn13} < ${upper})`
-    : sql`${books.isbn13} >= ${prefix}`;
-}
-
-/** Lowercase and accent-free, the same expression as the trigram indexes (migration 0009). */
-const folded = (value: SQL | AnyPgColumn): SQL => sql`f_unaccent(lower(${value}))`;
 
 export class DrizzleBookRepository implements IBookRepository {
   constructor(private readonly db: NodePgDatabase) {}
@@ -109,57 +100,40 @@ export class DrizzleBookRepository implements IBookRepository {
     return (await withAuthors(this.db, rows))[0] ?? null;
   }
 
+  async findVisibleTo(id: BookId, viewer: UserId): Promise<Book | null> {
+    const rows = await this.db
+      .select()
+      .from(books)
+      .where(
+        and(
+          eq(books.id, id.value),
+          or(
+            eq(books.isCommunityAdded, false),
+            exists(
+              this.db
+                .select({ one: sql`1` })
+                .from(readingStatus)
+                .where(
+                  and(eq(readingStatus.bookId, books.id), eq(readingStatus.userId, viewer.value)),
+                ),
+            ),
+          ),
+        ),
+      )
+      .limit(1);
+    return (await withAuthors(this.db, rows))[0] ?? null;
+  }
+
   async search(query: string, limit: number): Promise<Book[]> {
     const text = query.trim();
     if (!text || limit <= 0) return [];
 
-    const needle = folded(sql`${text}::text`);
-    const prefix = sql`${folded(sql`${escapeLike(text)}::text`)} || '%'`;
-    const title = folded(books.title);
-    const authorName = folded(authors.name);
-    const isbn = Isbn13.prefixFrom(text);
-    const isbnMatch = isbn ? isbnStartsWith(isbn) : null;
-    const fuzzy = text.length >= TRIGRAM_MIN_LENGTH;
-
-    // Short queries match the start of a title, or the start of any word of an author's name
-    // (so "sa" finds "José Saramago").
-    const authorPrefix = sql`${authorName} like ${prefix} or ${authorName} like '% ' || ${prefix}`;
-    // One indexed lookup per branch (trigram GIN on titles and author names, btree on isbn13),
-    // unioned into ids; a single OR across them would force a sequential scan of books.
-    const branches: SQL[] = [
-      sql`select ${books.id} from ${books}
-          where ${fuzzy ? sql`${needle} <% ${title}` : sql`${title} like ${prefix}`}`,
-      sql`select ${bookAuthors.bookId} from ${bookAuthors}
-          join ${authors} on ${authors.id} = ${bookAuthors.authorId}
-          where ${fuzzy ? sql`${needle} <% ${authorName}` : authorPrefix}`,
-    ];
-    if (isbnMatch) branches.push(sql`select ${books.id} from ${books} where ${isbnMatch}`);
-    const where = sql`${books.id} in (${sql.join(branches, sql` union `)})`;
-
-    // Best first: ISBN, then a title starting with the query, then the closest title or author.
-    const order: SQL[] = [];
-    if (isbnMatch) order.push(sql`(${isbnMatch}) is true desc`);
-    order.push(sql`(${title} like ${prefix}) desc`);
-    if (fuzzy) {
-      order.push(sql`greatest(
-        word_similarity(${needle}, ${title}),
-        coalesce((select max(word_similarity(${needle}, ${authorName}))
-          from ${bookAuthors} join ${authors} on ${authors.id} = ${bookAuthors.authorId}
-          where ${bookAuthors.bookId} = ${books.id}), 0)
-      ) desc`);
-    }
-    order.push(sql`${books.title} asc`);
-
-    return this.db.transaction(async (tx) => {
-      // `<%` reads its threshold from this setting; `true` scopes it to this transaction.
-      // If this repository is ever handed an outer transaction, the setting persists for all of it.
-      await tx.execute(
-        sql`select set_config('pg_trgm.word_similarity_threshold', ${String(WORD_SIMILARITY_THRESHOLD)}, true)`,
-      );
+    const { ids, order } = bookMatch(text);
+    return withWordSimilarityThreshold(this.db, async (tx) => {
       const rows = await tx
         .select()
         .from(books)
-        .where(where)
+        .where(and(sql`${books.id} in (${ids})`, eq(books.isCommunityAdded, false)))
         .orderBy(...order)
         .limit(limit);
       return withAuthors(tx, rows);
@@ -251,6 +225,7 @@ export class DrizzleBookRepository implements IBookRepository {
     const rows = await this.db
       .select()
       .from(books)
+      .where(eq(books.isCommunityAdded, false))
       .orderBy(sql`random()`)
       .limit(limit);
     return withAuthors(this.db, rows);
@@ -269,6 +244,7 @@ export class DrizzleBookRepository implements IBookRepository {
           isbn13: row.isbn13,
           pageCount: row.pageCount,
           coverUrl: row.coverUrl,
+          publishedYear: row.publishedYear,
           isCommunityAdded: row.isCommunityAdded,
         },
       });
@@ -278,6 +254,38 @@ export class DrizzleBookRepository implements IBookRepository {
     const deleted = await this.db
       .delete(books)
       .where(eq(books.id, id.value))
+      .returning({ id: books.id });
+    return deleted.length > 0;
+  }
+
+  async deleteIfUnshelvedCommunityBook(id: BookId): Promise<boolean> {
+    // One statement, so a reader shelving the book at the same moment cannot be lost.
+    const deleted = await this.db
+      .delete(books)
+      .where(
+        and(
+          eq(books.id, id.value),
+          eq(books.isCommunityAdded, true),
+          notExists(
+            this.db
+              .select({ one: sql`1` })
+              .from(readingStatus)
+              .where(eq(readingStatus.bookId, books.id)),
+          ),
+          notExists(
+            this.db
+              .select({ one: sql`1` })
+              .from(bookClubRounds)
+              .where(eq(bookClubRounds.bookId, books.id)),
+          ),
+          notExists(
+            this.db
+              .select({ one: sql`1` })
+              .from(bookClubProposals)
+              .where(eq(bookClubProposals.bookId, books.id)),
+          ),
+        ),
+      )
       .returning({ id: books.id });
     return deleted.length > 0;
   }

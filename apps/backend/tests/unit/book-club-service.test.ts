@@ -1,10 +1,11 @@
-// @req F-GRP-07
+// @req F-GRP-07 F-BOOK-02
 import { test, describe, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { Book } from '../../src/features/book/book.js';
 import { RoundStillActiveError } from '../../src/features/book-club/book-club.js';
 import { BookClubService } from '../../src/features/book-club/book-club-service.js';
 import { PollRuleError } from '../../src/features/book-club/book-poll.js';
+import { PrivateBookNotAllowedError } from '../../src/features/book-club/club-book.js';
 import { BookPollService } from '../../src/features/book-club/book-poll-service.js';
 import { InvalidGroupNameError } from '../../src/features/group/group.js';
 import { PageProgress, ReadingState } from '../../src/features/reading-status/reading-state.js';
@@ -78,6 +79,7 @@ describe('BookClubService and BookPollService', () => {
     const clubRepo = new InMemoryBookClubRepository();
     const pollRepo = new InMemoryBookPollRepository();
     clubs = new BookClubService(clubRepo, users, books, statuses, pollRepo, clock, chat);
+    books.shelvedBy = statuses;
     polls = new BookPollService(pollRepo, clubRepo, books, clock, chat);
   });
 
@@ -183,5 +185,49 @@ describe('BookClubService and BookPollService', () => {
       polls.propose(club.id.value, ADMIN.value, piranesi.id.value),
       NotFoundError,
     );
+  });
+
+  describe('only catalogue books (#178)', () => {
+    /** A reader-added book: private to `owner`, who has it in their library. */
+    const privateBookOf = async (owner: UserId) => {
+      const book = Book.create({ title: 'The Lost Notebook', isCommunityAdded: true });
+      await books.save(book);
+      await statuses.save(ReadingStatus.create(owner, book.id));
+      return book;
+    };
+
+    test("a club cannot start with its admin's own private book", async () => {
+      const mine = await privateBookOf(ADMIN);
+      await assert.rejects(
+        clubs.create({ ...form(), bookId: mine.id.value }),
+        PrivateBookNotAllowedError,
+      );
+      assert.deepStrictEqual(await clubs.forMember(ADMIN.value), []);
+    });
+
+    test("another reader's private book is not found", async () => {
+      const theirs = await privateBookOf(MAYA);
+      await assert.rejects(clubs.create({ ...form(), bookId: theirs.id.value }), NotFoundError);
+    });
+
+    test('the next round and a vote proposal refuse a private book', async () => {
+      const mine = await privateBookOf(ADMIN);
+      const { club } = await clubs.create(form());
+      await polls.open(club.id.value, { userId: ADMIN.value, closesAt: '2026-11-25T18:00:00Z' });
+
+      await assert.rejects(
+        polls.propose(club.id.value, ADMIN.value, mine.id.value),
+        PrivateBookNotAllowedError,
+      );
+      await finish(ADMIN, emma);
+      await assert.rejects(
+        clubs.startNextRound(club.id.value, {
+          userId: ADMIN.value,
+          bookId: mine.id.value,
+          deadline: '2026-12-31',
+        }),
+        PrivateBookNotAllowedError,
+      );
+    });
   });
 });

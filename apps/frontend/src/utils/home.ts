@@ -2,6 +2,7 @@ import {
   authorLine,
   mapApiGroupToChallengeDetail,
   mapApiGroupToSummary,
+  type ApiBook,
   type ApiBookClub,
   type ApiChallengeGroupDetail,
   type ApiExplore,
@@ -16,6 +17,7 @@ import type {
   ClubSummary,
   HomeFriendRequest,
   HomeInvitation,
+  HomeSession,
   TrendingBook,
 } from '@/types/home';
 import { formatLongDate } from '@/utils/groups';
@@ -62,6 +64,20 @@ export function pickBedside(
   };
 }
 
+/**
+ * The running session for the Home card. `book` is null when its details could not be
+ * loaded: the card still shows, so the reader can always get back to the session.
+ */
+export function toHomeSession(active: ApiReadingSession, book: ApiBook | null): HomeSession {
+  return {
+    bookId: active.bookId,
+    title: book?.title ?? 'Your current book',
+    author: book ? authorLine(book.authors) : '',
+    cover: book?.coverUrl ?? '',
+    elapsedSeconds: active.elapsedSeconds,
+  };
+}
+
 /** True when the reader's library has no books at all (Home then invites them to add one). */
 export function isLibraryEmpty(library: readonly ApiLibraryItem[]): boolean {
   return library.length === 0;
@@ -103,7 +119,11 @@ export function toClubSummary(club: ApiBookClub): ClubSummary {
 }
 
 export function toFriendRequest(request: ApiIncomingRequest): HomeFriendRequest {
-  return { id: request.id, name: request.requester?.displayName ?? 'A reader' };
+  return {
+    id: request.id,
+    name: request.requester?.displayName ?? 'A reader',
+    username: request.requester?.username ?? null,
+  };
 }
 
 export function toInvitation(invite: ApiPendingInvite): HomeInvitation {

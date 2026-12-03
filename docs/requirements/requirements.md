@@ -64,7 +64,7 @@ A quick list of everything the product does. Each item points to its detailed bu
 - Each group has a chat with support for images and videos. [F-GRP-02]
 - Each group has a leaderboard. Timer minutes go to the group leaderboard and to the profile. [F-GRP-03]
 - **Challenge:** members run reading sessions to earn points. Whoever reads the most wins. The creator chooses the duration. During the challenge, each session must be linked to the book the user is reading. [F-GRP-04]
-    - The win metric can be customized: most minutes, most pages, most books finished, or longest streak. [F-GRP-05]
+    - The win metric can be customized: most minutes, most pages or most books finished. Only reading done after a member joined counts. [F-GRP-05]
     - Optional: team vs team. [F-GRP-06]
 - **Book club:** one book is selected for the whole club, with a goal and a deadline, e.g. "read book X in 1 month". Every session on that book adds points to the group. If everyone finishes the book by the deadline, the round is completed. [F-GRP-07]
     - Members can propose books and vote on the next one before the creator selects it. Proposals can be anonymous or not. [F-GRP-08]
@@ -261,11 +261,13 @@ Feature: Home
 **Rules**
 
 1. When a search returns no result, the user sees an "Add this book" option.
-2. Required: title. Optional: author, genre, page count, ISBN, cover image.
+2. Required: title. Optional: author, genre, page count, ISBN, cover image. An ISBN must be a valid ISBN-13 (13 digits, hyphens or spaces allowed, valid check digit); if another book already has it, the form says so on the ISBN field.
 3. With no cover uploaded, the book gets a **default cover** showing its title.
 4. A user-added book is immediately usable by its creator (library, sessions, groups).
-5. A user-added book is visible to other users in search and marked as "added by the community". **[Proposed default]**
-6. Before creating it, the system warns if a book with a very similar title and author already exists, to avoid duplicates.
+5. A user-added book is **private to its creator**: other users do not find it in search, Explore lists or by its link (its page answers "not found"). It never becomes public; there is no app-level approval. It is tied to its creator only by being in their library: removing it from the library deletes the book, with its reading sessions. *(Decided 2026-12-03, #178.)*
+6. In a challenge, a member can **ask the admin to let one of their added books count**. They can ask for a book they have not finished, once per challenge; a rejected book cannot be asked for again. The admin sees only the title, authors and description the creator typed in, and accepts or rejects it. The admin's own added books count as soon as the admin adds them. Next to the request button, the member sees each of their requests in that challenge and where it stands (waiting, counts, rejected). Leaving the challenge deletes the member's requests there; after being invited back, they can ask again. Book clubs only use catalogue books, never added ones.
+7. Reading an added book counts in a challenge (minutes, pages, finished books) **only for its creator and only from the moment the admin accepts it** there: sessions that end after the acceptance, and the book if it is finished on or after that day. Reading done before, even inside the challenge, never counts. Once accepted, the other members see only its **title** on the leaderboard, as plain text that never opens the book page; its page and other details stay hidden from them (the page answers "not found").
+8. Before creating it, the system warns if a book with a very similar title and author already exists, to avoid duplicates.
 
 **Acceptance scenarios**
 
@@ -282,6 +284,31 @@ Feature: Add a missing book
     Given the catalog has "The Hobbit" by J.R.R. Tolkien
     When I try to add "The Hobbit" by Tolkien
     Then I am shown the existing book and asked whether I still want to create a new one
+
+  Scenario: An added book is private to its creator
+    Given I added "The Lost Notebook"
+    When another user searches the catalog or opens the book's link
+    Then the book is not listed
+    And the book page answers "not found"
+
+  Scenario: Ask for an added book to count in a challenge
+    Given I added "The Lost Notebook", have not finished it, and I am a member of the challenge "Night Readers"
+    When I ask for it to count and the admin accepts
+    Then my reading in "The Lost Notebook" from then on counts on the leaderboard
+    And my request shows "Counts" next to it
+    And the other members see its title there, as plain text
+    But they cannot open the book's page
+
+  Scenario: An added book does not count until accepted
+    Given I am in a challenge ranked by minutes and "The Lost Notebook" is not accepted there
+    When I read "The Lost Notebook" for 30 minutes
+    Then those 30 minutes do not count on the leaderboard
+    And they still do not count after the admin accepts the book
+
+  Scenario: The admin's own added book
+    Given I am the admin of "Night Readers" and I added "My Diary"
+    When I add it to the challenge
+    Then it counts for me at once, with no request to answer
 ```
 
 #### F-BOOK-03 — Find a book by ISBN · Should
@@ -494,7 +521,7 @@ Feature: Anti-cheat
 **Rules**
 
 1. A day counts toward the streak when the user, that day (in their timezone):
-    - finishes a session of at least **5 counted minutes**; or
+    - finishes sessions that add up to at least **5 counted minutes** that day (one session or several shorter ones); or
     - moves a book that is **in progress** forward by at least **5 pages**; or
     - moves a book from **in progress** to **finished**.
 
@@ -751,15 +778,19 @@ Groups come in two categories: **Challenge** (compete) and **Book Club** (read o
 
 **Rules**
 
-1. The creator sets the **start date**, **duration** (e.g. 1 week, 1 month, custom), the **win metric** (F-GRP-05, default: minutes) and **anti-cheat** (F-READ-03).
+1. The creator sets the **start date**, **duration** (e.g. 1 week, 1 month, custom), the **win metric** (**minutes**, **pages** or **books**, see F-GRP-05, default: minutes) and **anti-cheat** (F-READ-03).
 2. During the challenge, every session must be linked to a book the user is reading. Any book can count.
-3. Only counted minutes from sessions inside the challenge period count.
-4. When the challenge ends:
+3. Only reading inside the challenge period counts.
+4. **Only reading done after the member joined counts.** Each member counts from the later of their join time and the start of the period, so a newcomer starts at 0 and does not bring their history. A session counts in full when it ends inside that window, even if it started before. Leaving and joining again starts a new window. The same rule applies to book club rounds (F-GRP-07).
+    - **Minutes:** counted minutes of sessions that ended in the window.
+    - **Pages:** pages read in those sessions, recorded when the session stops (end page minus start page). The end page cannot be lower than the start page or above the book's page count; stopping on the start page asks for confirmation and counts 0 pages.
+    - **Books:** books marked Finished with a finish date from the day the member joined (or the start date) to the end date.
+5. When the challenge ends:
     - The leaderboard is frozen.
     - The member in first place wins. Ties: all tied members win. **[Proposed default]**
     - The winner's "challenges won" count increases, and badges are checked.
     - A result message is posted in the chat and the feed.
-5. A finished challenge can be restarted with the same members and settings ("rematch").
+6. A finished challenge can be restarted with the same members and settings ("rematch").
 
 **Lifecycle**
 
@@ -800,9 +831,10 @@ Feature: Challenge
 | Metric | Winner is the member with… |
 | --- | --- |
 | Most minutes (default) | the most counted minutes |
-| Most pages | the most pages logged (requires page tracking) |
+| Most pages | the most pages read in reading sessions (end page minus start page) |
 | Most books finished | the most books marked Finished during the challenge |
-| Longest streak | the longest daily streak within the challenge period |
+
+The longest streak metric was removed in iteration 3 (#191): a challenge streak needs a per-day reading history that does not exist. Existing streak challenges rank by minutes.
 
 #### F-GRP-06 — Team vs team challenge · Could
 
@@ -1045,6 +1077,6 @@ Feature: Badges
 | Q7 | Can sessions be added manually (e.g. "I read 30 min on paper yesterday")? | Allowed for the profile only, never for groups |
 | Q8 | Can a user be in a challenge and a book club at the same time, with one session counting in both? | Yes, if the session matches both groups' rules |
 | Q9 | Interface language? | To decide (NFR-17) |
-| Q10 | Is there an app-level administrator (moderation, merging duplicate books)? | Yes, a minimal admin role (TFR-19) |
+| Q10 | Is there an app-level administrator (moderation, merging duplicate books)? | No. Added books stay private to their creator and can only be shared with a group by its admin (F-BOOK-02, decided 2026-12-03) |
 | Q11 | Maximum group size? | 50 members (NFR-10) |
 | Q12 | Is the "Top books this weekend" list global or only among friends? | Global, with a friends variant |

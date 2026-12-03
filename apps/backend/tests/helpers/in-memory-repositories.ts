@@ -71,6 +71,12 @@ export class InMemoryBookRepository implements IBookRepository {
     return this.books.get(id.value) ?? null;
   }
 
+  async findVisibleTo(id: BookId, viewer: UserId): Promise<Book | null> {
+    const book = this.books.get(id.value);
+    if (!book) return null;
+    return !book.isCommunityAdded || this.shelvedBy?.hasEntry(viewer, id) ? book : null;
+  }
+
   // Not fuzzy and title-only: the integration tests cover real (author) matching.
   async search(query: string, limit: number): Promise<Book[]> {
     const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -85,7 +91,9 @@ export class InMemoryBookRepository implements IBookRepository {
       if (title.startsWith(text)) return 1;
       return !prefixOnly && title.includes(text) ? 2 : -1;
     };
+    // Reader-added books are private (#178) and never match.
     return [...this.books.values()]
+      .filter((book) => !book.isCommunityAdded)
       .map((book) => ({ book, rank: rank(book) }))
       .filter((r) => r.rank >= 0)
       .sort((a, b) => a.rank - b.rank || a.book.title.value.localeCompare(b.book.title.value))
@@ -117,6 +125,7 @@ export class InMemoryBookRepository implements IBookRepository {
 
   async random(limit: number): Promise<Book[]> {
     return [...this.books.values()]
+      .filter((book) => !book.isCommunityAdded)
       .map((book) => ({ book, key: Math.random() }))
       .sort((a, b) => a.key - b.key)
       .slice(0, Math.max(limit, 0))
@@ -128,6 +137,15 @@ export class InMemoryBookRepository implements IBookRepository {
   }
 
   async delete(id: BookId): Promise<boolean> {
+    return this.books.delete(id.value);
+  }
+
+  /** Readers' libraries, so a reader-added book is only deleted once no one has it (#178). */
+  shelvedBy?: InMemoryReadingStatusRepository;
+
+  async deleteIfUnshelvedCommunityBook(id: BookId): Promise<boolean> {
+    const book = this.books.get(id.value);
+    if (!book?.isCommunityAdded || this.shelvedBy?.hasBook(id)) return false;
     return this.books.delete(id.value);
   }
 }
@@ -155,6 +173,14 @@ export class InMemoryReadingStatusRepository implements IReadingStatusRepository
     const entry = [...this.entries.entries()].find(([, s]) => s.id.equals(id));
     if (!entry) return false;
     return this.entries.delete(entry[0]);
+  }
+
+  hasBook(bookId: BookId): boolean {
+    return [...this.entries.values()].some((e) => e.bookId.equals(bookId));
+  }
+
+  hasEntry(userId: UserId, bookId: BookId): boolean {
+    return this.entries.has(`${userId.value}:${bookId.value}`);
   }
 }
 

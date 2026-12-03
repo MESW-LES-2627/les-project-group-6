@@ -18,7 +18,6 @@ const metrics: { id: WinMetric; label: string; winner: string }[] = [
   { id: 'minutes', label: 'Minutes', winner: 'most counted minutes' },
   { id: 'pages', label: 'Pages', winner: 'most counted pages' },
   { id: 'books', label: 'Books', winner: 'most books finished' },
-  { id: 'streak', label: 'Streak', winner: 'longest daily streak' },
 ];
 const durations = [7, 14, 30, 60];
 
@@ -209,8 +208,8 @@ async function submit() {
                 <option v-for="m in metrics" :key="m.id" :value="m.id">{{ m.label }}</option>
               </select>
               <p class="hint">
-                Choose minutes, pages, books finished, or streak. DNF never counts as a finished
-                book.
+                Choose minutes, pages or books finished. Only reading done after a member joins
+                counts. DNF never counts as a finished book.
               </p>
             </div>
             <div class="chips" role="group" aria-label="Win metric shortcuts">

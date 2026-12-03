@@ -17,6 +17,7 @@ import { DrizzleBookPollRepository } from './features/book-club/book-poll-reposi
 import { ClubProgressQuery } from './features/book-club/club-progress-query.js';
 import { DrizzleFriendRepository } from './features/friend/friend-repository.js';
 import { DrizzleGroupInviteRepository } from './features/group-invite/group-invite-repository.js';
+import { DrizzleGroupBookRepository } from './features/group-book/group-book-repository.js';
 import { DrizzleGroupRosterRepository } from './features/group/group-roster-repository.js';
 import { DrizzleLibraryQuery } from './features/library/library-query.js';
 import { DrizzleFolderRepository } from './features/library-folder/folder-repository.js';
@@ -66,6 +67,7 @@ const server = createApp({
   groupRosterRepository: new DrizzleGroupRosterRepository(db),
   friendRepository: new DrizzleFriendRepository(db),
   groupInviteRepository: new DrizzleGroupInviteRepository(db),
+  groupBookRepository: new DrizzleGroupBookRepository(db),
   bookClubRepository: new DrizzleBookClubRepository(db),
   bookPollRepository: new DrizzleBookPollRepository(db),
   clubProgressQuery: new ClubProgressQuery(db),

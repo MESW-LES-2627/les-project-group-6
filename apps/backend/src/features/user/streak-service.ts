@@ -1,7 +1,7 @@
 import type { Clock } from '../../utils/clock.js';
 import { DAY_MS, isoDayInTimezone, previousIsoDay } from '../../utils/calendar.js';
 import { NotFoundError } from '../../utils/errors.js';
-import { sessionCountsForStreak } from './streak-rules.js';
+import { dayMinutesCountForStreak } from './streak-rules.js';
 import { UserId, type User } from './user.js';
 import type { IUserRepository } from './user-repository.js';
 
@@ -24,6 +24,23 @@ export interface StreakDayDto {
   read: boolean;
 }
 
+/**
+ * The streak as every screen shows it: Home, the reader's own profile and another reader's
+ * profile all get this shape, so they cannot disagree (F-READ-04, F-PROF-01).
+ */
+export interface StreakSummaryDto {
+  current: number;
+  longest: number;
+  /** Today already counts for the streak. */
+  readToday: boolean;
+  lastReadDate: string | null;
+  streakType: string;
+  /** Streak freeze is an Extra (features_priority.md #9); always 0 until it exists. */
+  freezesLeft: number;
+  /** The last 28 days in the reader's timezone, oldest first; the last entry is today. */
+  days: StreakDayDto[];
+}
+
 export interface IStreakSessionReader {
   findCompletedSessions(
     userId: UserId,
@@ -31,12 +48,15 @@ export interface IStreakSessionReader {
   ): Promise<{ endedAt: Date; countedMinutes: number }[]>;
 }
 
+/** Days shown in the streak calendar. */
+export const STREAK_CALENDAR_DAYS = 28;
+
 const asUserId = (userId: UserId | string): UserId =>
   typeof userId === 'string' ? UserId.of(userId) : userId;
 
 // Application service for the daily reading streak (F-READ-04). The streak lives on the
 // user as `currentStreak`, `longestStreak` and `lastReadDate`; callers decide what counts
-// as reading (see streak-rules.ts) and then call `recordReadToday`.
+// as reading (see streak-rules.ts) and then call `recordReadToday` or `recordSession`.
 export class StreakService {
   constructor(
     private readonly users: IUserRepository,
@@ -53,6 +73,31 @@ export class StreakService {
     const today = isoDayInTimezone(referenceDate ?? this.now(), user.timezone);
 
     const updated = user.recordReadingDay(today);
+    if (updated) await this.users.save(user);
+    return { updated, user };
+  }
+
+  /**
+   * A timed session just finished (and was saved). Its day counts once the reader's sessions
+   * that ended that day add up to 5+ counted minutes, so two short sessions count like one
+   * long one. `countedMinutes` is only used when there is no session reader to add up from.
+   */
+  async recordSession(
+    userId: UserId | string,
+    endedAt: Date,
+    countedMinutes: number,
+  ): Promise<StreakRoadmapResult> {
+    const user = await this.findUser(asUserId(userId));
+    const day = isoDayInTimezone(endedAt, user.timezone);
+    if (user.lastReadDate === day) return { updated: false, user };
+
+    // Every session that ended on `day` ended at most a day before this one.
+    const minutes = this.sessions
+      ? ((await this.minutesByDay(user, new Date(endedAt.getTime() - DAY_MS))).get(day) ?? 0)
+      : countedMinutes;
+    if (!dayMinutesCountForStreak(minutes)) return { updated: false, user };
+
+    const updated = user.recordReadingDay(day);
     if (updated) await this.users.save(user);
     return { updated, user };
   }
@@ -78,19 +123,42 @@ export class StreakService {
     };
   }
 
-  /**
-   * The last `daysCount` days (oldest first) for StreakCalendar.vue. A day is read when it
-   * had a session of 5+ minutes or belongs to the current run of the streak, which also
-   * covers days counted from page progress or finishing a book.
-   */
+  /** The live streak and its calendar, for a user already loaded. */
+  static summaryOf(user: User, at: Date, days: StreakDayDto[]): StreakSummaryDto {
+    const status = StreakService.statusOf(user, at);
+    return {
+      current: status.currentStreak,
+      longest: status.longestStreak,
+      readToday: status.readToday,
+      lastReadDate: status.lastReadDate,
+      streakType: status.streakType,
+      freezesLeft: 0,
+      days,
+    };
+  }
+
+  /** The streak summary with the 28-day calendar, as Home and every profile show it. */
+  async summaryFor(user: User, at: Date = this.now()): Promise<StreakSummaryDto> {
+    return StreakService.summaryOf(user, at, await this.calendarOf(user, STREAK_CALENDAR_DAYS, at));
+  }
+
+  /** The last `daysCount` days (oldest first) of a reader, found by id. */
   async getStreakCalendar(
     userId: UserId | string,
-    daysCount = 28,
+    daysCount = STREAK_CALENDAR_DAYS,
     referenceDate?: Date,
   ): Promise<StreakDayDto[]> {
     const user = await this.findUser(asUserId(userId));
-    const currentTime = referenceDate ?? this.now();
-    const today = isoDayInTimezone(currentTime, user.timezone);
+    return this.calendarOf(user, daysCount, referenceDate ?? this.now());
+  }
+
+  /**
+   * The last `daysCount` days (oldest first) for the streak calendar. A day is read when its
+   * sessions add up to 5+ minutes or it belongs to the current run of the streak, which also
+   * covers days counted from page progress or finishing a book.
+   */
+  async calendarOf(user: User, daysCount: number, at: Date): Promise<StreakDayDto[]> {
+    const today = isoDayInTimezone(at, user.timezone);
 
     const dates: string[] = [];
     for (let day = today, i = 0; i < daysCount; i++, day = previousIsoDay(day)) {
@@ -98,14 +166,10 @@ export class StreakService {
     }
 
     const readDates = new Set<string>();
-    if (this.sessions) {
-      // One extra day on each side absorbs the reader's UTC offset.
-      const since = new Date(currentTime.getTime() - (daysCount + 1) * DAY_MS);
-      for (const session of await this.sessions.findCompletedSessions(user.id, since)) {
-        if (sessionCountsForStreak(session.countedMinutes)) {
-          readDates.add(isoDayInTimezone(session.endedAt, user.timezone));
-        }
-      }
+    // One extra day on each side absorbs the reader's UTC offset.
+    const since = new Date(at.getTime() - (daysCount + 1) * DAY_MS);
+    for (const [day, minutes] of await this.minutesByDay(user, since)) {
+      if (dayMinutesCountForStreak(minutes)) readDates.add(day);
     }
     // The current run: `currentStreak` consecutive days ending on `lastReadDate`.
     for (
@@ -117,6 +181,17 @@ export class StreakService {
     }
 
     return dates.map((date) => ({ date, read: readDates.has(date) }));
+  }
+
+  /** Counted minutes of finished sessions per day (`YYYY-MM-DD` in the reader's timezone). */
+  private async minutesByDay(user: User, since: Date): Promise<Map<string, number>> {
+    const totals = new Map<string, number>();
+    if (!this.sessions) return totals;
+    for (const session of await this.sessions.findCompletedSessions(user.id, since)) {
+      const day = isoDayInTimezone(session.endedAt, user.timezone);
+      totals.set(day, (totals.get(day) ?? 0) + session.countedMinutes);
+    }
+    return totals;
   }
 
   private async findUser(id: UserId): Promise<User> {

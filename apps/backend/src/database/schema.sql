@@ -52,6 +52,7 @@ CREATE TABLE books (
     isbn13 VARCHAR(13) UNIQUE,
     page_count INTEGER,
     cover_url TEXT,
+    published_year SMALLINT,
     is_community_added BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -82,25 +83,6 @@ CREATE INDEX books_title_trgm_idx ON books USING gin (f_unaccent(lower(title)) g
 CREATE INDEX authors_name_trgm_idx ON authors USING gin (f_unaccent(lower(name)) gin_trgm_ops);
 -- One row per author name, ignoring case and accents (#143).
 CREATE UNIQUE INDEX authors_name_normalized_key ON authors (f_unaccent(lower(name)));
-
--- Granular sub-classification or genre tag for books.
-CREATE TABLE genres (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    name TEXT NOT NULL UNIQUE
-);
-
--- Junction table supporting many-to-many relationship between books and genres.
-CREATE TABLE book_genres (
-    book_id UUID NOT NULL REFERENCES books(id) ON DELETE CASCADE,
-    genre_id UUID NOT NULL REFERENCES genres(id) ON DELETE CASCADE,
-    PRIMARY KEY (book_id, genre_id)
-);
-
--- Broad parent category classification for books.
-CREATE TABLE categories (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    name TEXT NOT NULL UNIQUE
-);
 
 -- ============================================================================
 -- 3. Book Actions
@@ -149,27 +131,39 @@ CREATE TABLE groups (
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
--- Represents a shelf, folder, or curated list of books (User XOR Group constraint).
+-- A reader's private library folder (F-LIB-03).
 CREATE TABLE lists (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID REFERENCES users(id) ON DELETE CASCADE,
-    group_id UUID REFERENCES groups(id) ON DELETE CASCADE,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     name TEXT NOT NULL,
-    visibility VARCHAR(20) NOT NULL DEFAULT 'private',
-    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT chk_list_owner CHECK (
-        (user_id IS NOT NULL AND group_id IS NULL) OR
-        (user_id IS NULL AND group_id IS NOT NULL)
-    )
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+-- A reader's folder names are unique ignoring case.
+CREATE UNIQUE INDEX lists_user_name_unique ON lists (user_id, lower(name));
 
 -- Junction table linking books included within a list or shelf.
 CREATE TABLE list_books (
     list_id UUID NOT NULL REFERENCES lists(id) ON DELETE CASCADE,
     book_id UUID NOT NULL REFERENCES books(id) ON DELETE CASCADE,
-    added_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (list_id, book_id)
 );
+
+-- A reader's free tags (F-LIB-04). Names are stored in lower case.
+CREATE TABLE user_tags (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name VARCHAR(40) NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT user_tags_user_name_key UNIQUE (user_id, name)
+);
+
+-- Junction table linking a reader's tag to the books it is on.
+CREATE TABLE book_tags (
+    tag_id UUID NOT NULL REFERENCES user_tags(id) ON DELETE CASCADE,
+    book_id UUID NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+    PRIMARY KEY (tag_id, book_id)
+);
+CREATE INDEX book_tags_book_id_idx ON book_tags (book_id);
 
 -- Association table managing user membership and roles within a group.
 CREATE TABLE member (
@@ -180,10 +174,24 @@ CREATE TABLE member (
     PRIMARY KEY (group_id, user_id)
 );
 
+-- A reader-added (private) book a member asked the group admin to share with the group (#178).
+-- Tied to the requester's membership: it is deleted when they leave the group.
+CREATE TABLE group_books (
+    group_id UUID NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+    book_id UUID NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+    requested_by UUID NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'requested'
+        CHECK (status IN ('requested', 'approved', 'rejected')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    -- When the admin answered; reading in an approved book counts from then on.
+    answered_at TIMESTAMPTZ,
+    PRIMARY KEY (group_id, book_id),
+    FOREIGN KEY (group_id, requested_by) REFERENCES member(group_id, user_id) ON DELETE CASCADE
+);
+
 -- Specific group subtype focused on structured communal reading of designated books.
 CREATE TABLE book_clubs (
-    group_id UUID PRIMARY KEY REFERENCES groups(id) ON DELETE CASCADE,
-    current_book_id UUID REFERENCES books(id) ON DELETE SET NULL
+    group_id UUID PRIMARY KEY REFERENCES groups(id) ON DELETE CASCADE
 );
 
 -- Reading cycle or round within a book club targeting a specific book and deadline.
@@ -206,84 +214,7 @@ CREATE TABLE challenges (
     start_date DATE NOT NULL,
     end_date DATE NOT NULL,
     win_metric VARCHAR(20) NOT NULL,
-    metric_goal INTEGER NOT NULL,
-    target_genre_id UUID REFERENCES genres(id) ON DELETE SET NULL,
-    target_category_id UUID REFERENCES categories(id) ON DELETE SET NULL,
-    target_author_id UUID REFERENCES authors(id) ON DELETE SET NULL
-);
-
--- Current status and progress of a user on a challenge.
-CREATE TABLE challenge_status (
-    id INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    challenge_id INTEGER NOT NULL REFERENCES challenges(id) ON DELETE CASCADE,
-    code VARCHAR(20) NOT NULL,
-    progress INTEGER NOT NULL DEFAULT 0
-);
-
--- Live reading session hosted in real time by a group moderator.
-CREATE TABLE group_sessions (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    group_id UUID NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
-    host_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    started_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    ended_at TIMESTAMPTZ,
-    status VARCHAR(20) NOT NULL DEFAULT 'open'
-);
-
--- Member attendance and participation within an active group reading session.
-CREATE TABLE member_sessions (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    group_session_id UUID NOT NULL REFERENCES group_sessions(id) ON DELETE CASCADE,
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    joined_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    left_at TIMESTAMPTZ,
-    pages_read INTEGER NOT NULL DEFAULT 0,
-    book_id UUID NOT NULL REFERENCES books(id) ON DELETE CASCADE
-);
-
--- Maintains standings and scoring contexts for groups and challenges.
-CREATE TABLE leaderboards (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    group_id UUID NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    metric VARCHAR(20) NOT NULL,
-    target_genre_id UUID REFERENCES genres(id) ON DELETE SET NULL,
-    target_category_id UUID REFERENCES categories(id) ON DELETE SET NULL,
-    target_author_id UUID REFERENCES authors(id) ON DELETE SET NULL
-);
-
--- Member score and computed rank within a leaderboard.
-CREATE TABLE leaderboard_entries (
-    leaderboard_id UUID NOT NULL REFERENCES leaderboards(id) ON DELETE CASCADE,
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    score INTEGER NOT NULL DEFAULT 0,
-    rank INTEGER NOT NULL,
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    PRIMARY KEY (leaderboard_id, user_id)
-);
-
--- Chat room container associated 1:1 with a group.
-CREATE TABLE conversations (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    group_id UUID NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
-    name TEXT NOT NULL,
-    description TEXT NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-
--- Chat message or comment (Conversation XOR BookClubRound constraint).
-CREATE TABLE posts (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    author_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    conversation_id UUID REFERENCES conversations(id) ON DELETE CASCADE,
-    round_id UUID REFERENCES book_club_rounds(id) ON DELETE CASCADE,
-    content TEXT NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT chk_post_parent CHECK (
-        (conversation_id IS NOT NULL AND round_id IS NULL) OR
-        (conversation_id IS NULL AND round_id IS NOT NULL)
-    )
+    metric_goal INTEGER NOT NULL
 );
 
 -- Group chat message (ADR-0006). seq orders messages and is the catch-up cursor;
@@ -319,35 +250,14 @@ CREATE TABLE reading_sessions (
     duration_seconds INTEGER NOT NULL DEFAULT 0,
     counted_minutes INTEGER NOT NULL DEFAULT 0,
     pages_read INTEGER NOT NULL DEFAULT 0,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-
--- Personal reading targets set by a user for a given year.
-CREATE TABLE reading_goals (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    target_date DATE NOT NULL,
-    metric VARCHAR(20) NOT NULL,
-    value INTEGER NOT NULL,
-    target_genre_id UUID REFERENCES genres(id) ON DELETE SET NULL,
-    target_category_id UUID REFERENCES categories(id) ON DELETE SET NULL,
-    target_author_id UUID REFERENCES authors(id) ON DELETE SET NULL,
+    -- Page the reader was on when the session started; NULL for sessions from before it was recorded.
+    start_page INTEGER,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 -- ============================================================================
--- 6. Notifications
+-- 6. Invites and book club polls
 -- ============================================================================
-
--- Generic in-app notification delivered to a user via polymorphic reference.
-CREATE TABLE notifications (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    type VARCHAR(50) NOT NULL,
-    target_id UUID NOT NULL,
-    is_read BOOLEAN NOT NULL DEFAULT FALSE,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
 
 -- Invitations to join any group; one pending invite per group and invitee.
 CREATE TABLE group_invites (

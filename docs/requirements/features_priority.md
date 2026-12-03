@@ -40,7 +40,7 @@ sign up → find or add a book → put it in my library → read with the timer
 |---|---|---|
 | F-EXP-01 | Search books | Search by title or author through Open Library. **Cut:** user search moves to Extras, ISBN search to Extras. |
 | F-BOOK-01 | Book page | Cover, title, author, pages, description, my status, my rating. **Cut:** public reviews, friends who read it, send to friend. |
-| F-BOOK-02 | Add a missing book | Title required, other fields optional, default cover with the title. **Cut:** duplicate warning. |
+| F-BOOK-02 | Add a missing book | Title required, other fields optional, default cover with the title. Private to its creator; a challenge admin can let it count for its creator there. **Cut:** duplicate warning, app-level approval. |
 | F-LIB-01 | Library with status | Not started, In progress, Finished, DNF. Several books in progress at once. Starting a session moves a book to In progress. Finishing records the date. |
 | F-LIB-06 | Did not finish | Mark as DNF with an optional reason from a fixed list. |
 | F-LIB-02 | Rate and comment | 1 to 5 stars and an optional comment, editable. Visible on my profile only. |
@@ -50,7 +50,7 @@ sign up → find or add a book → put it in my library → read with the timer
 | ID | Feature | Scope in Core |
 |---|---|---|
 | F-READ-01 | Reading session timer | Start and stop a session for a library book. Only one active session per user. The session survives closing the tab (start time is stored on the server). Summary at the end. Minutes go to the profile and to active challenges. **Cut:** pause and resume can wait until Extras if time is short. |
-| F-READ-04 | Daily streak | Current and longest streak. A day counts with a session of at least 5 minutes, 5+ pages logged on a book in progress, or finishing a book that was in progress. **Cut:** freeze and weekly streak move to Extras. |
+| F-READ-04 | Daily streak | Current and longest streak. A day counts with at least 5 counted minutes of sessions that day (one session or several shorter ones), 5+ pages logged on a book in progress, or finishing a book that was in progress. **Cut:** freeze and weekly streak move to Extras. |
 
 ### Profile and friends
 

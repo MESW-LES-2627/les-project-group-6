@@ -15,6 +15,8 @@ export function progressPercent({ currentPage, pages }: LibraryBook): number {
 
 /** Sort a copy of the list for the "Sort" control. */
 export function sortBooks(books: LibraryBook[], sort: LibrarySort): LibraryBook[] {
+  // Best match: the search results already come best first.
+  if (sort === 'relevance') return [...books];
   return [...books].sort((a, b) => {
     if (sort === 'title') return a.title.localeCompare(b.title);
     if (sort === 'author') return a.author.localeCompare(b.author);

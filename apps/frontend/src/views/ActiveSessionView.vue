@@ -29,6 +29,8 @@ const props = defineProps<{ bookId: string }>();
 const RULES = [
   'The server keeps the clock; the time cannot be typed in',
   'Only finished sessions count towards streaks and groups',
+  'Groups count only reading done after you joined them',
+  'Pages count from your start page to the page you stop on',
   'One active session at a time',
   'Cancelling a session discards its time',
 ];
@@ -38,6 +40,8 @@ const book = ref<LibraryBook | null>(null);
 const serverSession = ref<ApiReadingSession | null>(null);
 const groups = ref<SessionGroup[]>([]);
 const sessionError = ref<string | null>(null);
+/** Shown under the page field when the end page is below the start page. */
+const pageError = ref<string | null>(null);
 const busy = ref(false);
 const loading = ref(true);
 /** The finished session, shown as a summary before leaving the page (#49). */
@@ -53,7 +57,8 @@ const session = computed(() => {
     bookId: book.value.id,
     startedAtLabel: `Started at ${time}`,
     startTimeLabel: time,
-    startPage: book.value.currentPage,
+    // The server's start page is what the pages read are counted from.
+    startPage: serverSession.value.startPage ?? book.value.currentPage,
     elapsedSeconds: serverSession.value.elapsedSeconds,
     groups: groups.value,
   };
@@ -90,11 +95,24 @@ onMounted(async () => {
 const currentPage = ref(0);
 const percentage = ref(0);
 
+/** The book's page count; null when unknown, so the page field has no upper cap. */
+const pageCount = computed<number | null>(() => {
+  if (!book.value) return null;
+  return book.value.pageCount === undefined ? book.value.pages : book.value.pageCount;
+});
+
+function percentOf(page: number): number {
+  return pageCount.value ? Math.round((page / pageCount.value) * 100) : 0;
+}
+
 watchEffect(() => {
   if (!book.value || !session.value) return;
   currentPage.value = session.value.startPage;
-  percentage.value = Math.round((session.value.startPage / book.value.pages) * 100);
+  percentage.value = percentOf(session.value.startPage);
 });
+
+/** A session started before pages were tracked has no start page and counts 0 pages. */
+const tracksPages = computed(() => serverSession.value?.startPage !== null);
 
 const pagesSinceStart = computed(() =>
   Math.max(0, currentPage.value - (session.value?.startPage ?? 0)),
@@ -106,24 +124,45 @@ const eligibleGroupsLabel = computed(() => {
 });
 
 function updateFromPage() {
+  pageError.value = null;
   if (!book.value) return;
-  const page = Math.min(book.value.pages, Math.max(0, Math.round(Number(currentPage.value) || 0)));
-  currentPage.value = page;
-  percentage.value = book.value.pages > 0 ? Math.round((page / book.value.pages) * 100) : 0;
+  const page = Math.max(0, Math.round(Number(currentPage.value) || 0));
+  currentPage.value = pageCount.value === null ? page : Math.min(pageCount.value, page);
+  percentage.value = percentOf(currentPage.value);
 }
 
 function updateFromPercentage() {
-  if (!book.value) return;
+  pageError.value = null;
+  if (!book.value || pageCount.value === null) return;
   const percent = Math.min(100, Math.max(0, Math.round(Number(percentage.value) || 0)));
   percentage.value = percent;
-  currentPage.value = Math.round((percent / 100) * book.value.pages);
+  currentPage.value = Math.round((percent / 100) * pageCount.value);
 }
 
+/**
+ * Stops the session on the page in the field (F-GRP-04): the server counts the pages
+ * from the start page. A lower page is refused here; the same page asks first,
+ * because the session then counts 0 pages.
+ */
 async function stopSession() {
-  if (!serverSession.value) return;
+  if (!serverSession.value || !session.value) return;
+  const endPage = currentPage.value;
+  const { startPage } = session.value;
+
+  if (tracksPages.value && endPage < startPage) {
+    pageError.value = `Your page cannot be lower than the page you started on (${startPage}).`;
+    return;
+  }
+  if (
+    tracksPages.value &&
+    endPage === startPage &&
+    !window.confirm('Finish without updating your page? This session will count 0 pages.')
+  ) {
+    return;
+  }
 
   await whileBusy(async () => {
-    finished.value = await finishReadingSession(serverSession.value!.id);
+    finished.value = await finishReadingSession(serverSession.value!.id, endPage);
   });
 }
 
@@ -226,10 +265,15 @@ async function whileBusy(action: () => Promise<void>) {
                     class="field-input"
                     type="number"
                     min="0"
-                    :max="book.pages"
+                    :max="pageCount ?? undefined"
                     inputmode="numeric"
+                    :aria-invalid="pageError ? 'true' : undefined"
+                    :aria-describedby="pageError ? 'page-error' : undefined"
                     @input="updateFromPage"
                   />
+                  <span v-if="pageError" id="page-error" class="page-error" role="alert">
+                    {{ pageError }}
+                  </span>
                 </label>
 
                 <label class="page-field">
@@ -242,6 +286,7 @@ async function whileBusy(action: () => Promise<void>) {
                       max="100"
                       inputmode="numeric"
                       aria-label="Reading percentage"
+                      :disabled="pageCount === null"
                       :style="{ width: `${Math.max(1, String(percentage).length)}ch` }"
                       @input="updateFromPercentage"
                     />
@@ -250,14 +295,26 @@ async function whileBusy(action: () => Promise<void>) {
                 </label>
 
                 <div class="progress-summary">
-                  <p class="progress-note">+{{ pagesSinceStart }} pages since you started</p>
+                  <p v-if="tracksPages" class="progress-note">
+                    +{{ pagesSinceStart }} pages since you started
+                  </p>
+                  <p v-else class="legacy-note">
+                    This session started before pages were tracked, so it counts 0 pages.
+                  </p>
                   <progress
+                    v-if="pageCount !== null"
                     class="progress-bar page-progress"
-                    :max="book.pages"
+                    :max="pageCount"
                     :value="currentPage"
                     :aria-label="`Progress in ${book.title}: ${percentage}%`"
                   ></progress>
-                  <p class="page-count">{{ currentPage }} / {{ book.pages }} pages</p>
+                  <p class="page-count">
+                    {{
+                      pageCount === null
+                        ? `Page ${currentPage}`
+                        : `${currentPage} / ${pageCount} pages`
+                    }}
+                  </p>
                 </div>
               </div>
             </section>
@@ -355,6 +412,14 @@ async function whileBusy(action: () => Promise<void>) {
   margin: 16px 0 0;
   color: #6f1d1b;
   font-size: 0.875rem;
+}
+
+.page-error {
+  display: block;
+  margin-top: 6px;
+  color: #6f1d1b;
+  font-size: 0.625rem;
+  line-height: 1.35;
 }
 
 .session-view {
@@ -582,6 +647,7 @@ async function whileBusy(action: () => Promise<void>) {
 }
 
 .progress-note,
+.legacy-note,
 .page-count {
   margin: 0;
   color: var(--color-text-muted);

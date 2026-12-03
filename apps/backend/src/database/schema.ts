@@ -6,6 +6,7 @@ import {
   text,
   timestamp,
   integer,
+  smallint,
   boolean,
   foreignKey,
   check,
@@ -80,6 +81,8 @@ export const books = pgTable(
     isbn13: varchar({ length: 13 }),
     pageCount: integer('page_count'),
     coverUrl: text('cover_url'),
+    // Year of first publication (Open Library's first_publish_year); breaks trending ties (#197).
+    publishedYear: smallint('published_year'),
     isCommunityAdded: boolean('is_community_added').default(false).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' })
       .default(sql`CURRENT_TIMESTAMP`)
@@ -107,15 +110,6 @@ export const authors = pgTable(
       sql`f_unaccent(lower(${table.name}))`,
     ),
   ],
-);
-
-export const genres = pgTable(
-  'genres',
-  {
-    id: uuid().defaultRandom().primaryKey().notNull(),
-    name: text().notNull(),
-  },
-  (table) => [unique('genres_name_key').on(table.name)],
 );
 
 export const readingStatus = pgTable(
@@ -209,10 +203,8 @@ export const lists = pgTable(
   'lists',
   {
     id: uuid().defaultRandom().primaryKey().notNull(),
-    userId: uuid('user_id'),
-    groupId: uuid('group_id'),
+    userId: uuid('user_id').notNull(),
     name: text().notNull(),
-    visibility: varchar({ length: 20 }).default('private').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' })
       .default(sql`CURRENT_TIMESTAMP`)
       .notNull(),
@@ -223,20 +215,8 @@ export const lists = pgTable(
       foreignColumns: [users.id],
       name: 'lists_user_id_fkey',
     }).onDelete('cascade'),
-    foreignKey({
-      columns: [table.groupId],
-      foreignColumns: [groups.id],
-      name: 'lists_group_id_fkey',
-    }).onDelete('cascade'),
-    check(
-      'chk_list_owner',
-      sql`((user_id IS NOT NULL) AND (group_id IS NULL)) OR ((user_id IS NULL) AND (group_id IS NOT NULL))`,
-    ),
-    // F-LIB-03: a reader's folder names are unique ignoring case. Group lists
-    // (user_id null) keep their own names.
-    uniqueIndex('lists_user_name_unique')
-      .on(table.userId, sql`lower(${table.name})`)
-      .where(sql`${table.userId} is not null`),
+    // F-LIB-03: a reader's folder names are unique ignoring case.
+    uniqueIndex('lists_user_name_unique').on(table.userId, sql`lower(${table.name})`),
   ],
 );
 
@@ -244,7 +224,6 @@ export const bookClubs = pgTable(
   'book_clubs',
   {
     groupId: uuid('group_id').primaryKey().notNull(),
-    currentBookId: uuid('current_book_id'),
   },
   (table) => [
     foreignKey({
@@ -252,21 +231,7 @@ export const bookClubs = pgTable(
       foreignColumns: [groups.id],
       name: 'book_clubs_group_id_fkey',
     }).onDelete('cascade'),
-    foreignKey({
-      columns: [table.currentBookId],
-      foreignColumns: [books.id],
-      name: 'book_clubs_current_book_id_fkey',
-    }).onDelete('set null'),
   ],
-);
-
-export const categories = pgTable(
-  'categories',
-  {
-    id: uuid().defaultRandom().primaryKey().notNull(),
-    name: text().notNull(),
-  },
-  (table) => [unique('categories_name_key').on(table.name)],
 );
 
 export const bookClubRounds = pgTable(
@@ -314,9 +279,6 @@ export const challenges = pgTable(
     endDate: date('end_date').notNull(),
     winMetric: varchar('win_metric', { length: 20 }).notNull(),
     metricGoal: integer('metric_goal').notNull(),
-    targetGenreId: uuid('target_genre_id'),
-    targetCategoryId: uuid('target_category_id'),
-    targetAuthorId: uuid('target_author_id'),
   },
   (table) => [
     foreignKey({
@@ -324,146 +286,6 @@ export const challenges = pgTable(
       foreignColumns: [groups.id],
       name: 'challenges_group_id_fkey',
     }).onDelete('cascade'),
-    foreignKey({
-      columns: [table.targetGenreId],
-      foreignColumns: [genres.id],
-      name: 'challenges_target_genre_id_fkey',
-    }).onDelete('set null'),
-    foreignKey({
-      columns: [table.targetCategoryId],
-      foreignColumns: [categories.id],
-      name: 'challenges_target_category_id_fkey',
-    }).onDelete('set null'),
-    foreignKey({
-      columns: [table.targetAuthorId],
-      foreignColumns: [authors.id],
-      name: 'challenges_target_author_id_fkey',
-    }).onDelete('set null'),
-  ],
-);
-
-export const challengeStatus = pgTable(
-  'challenge_status',
-  {
-    id: integer().primaryKey().generatedByDefaultAsIdentity({
-      name: 'challenge_status_id_seq',
-      startWith: 1,
-      increment: 1,
-      minValue: 1,
-      maxValue: 2147483647,
-      cache: 1,
-    }),
-    userId: uuid('user_id').notNull(),
-    challengeId: integer('challenge_id').notNull(),
-    code: varchar({ length: 20 }).notNull(),
-    progress: integer().default(0).notNull(),
-  },
-  (table) => [
-    foreignKey({
-      columns: [table.userId],
-      foreignColumns: [users.id],
-      name: 'challenge_status_user_id_fkey',
-    }).onDelete('cascade'),
-    foreignKey({
-      columns: [table.challengeId],
-      foreignColumns: [challenges.id],
-      name: 'challenge_status_challenge_id_fkey',
-    }).onDelete('cascade'),
-  ],
-);
-
-export const groupSessions = pgTable(
-  'group_sessions',
-  {
-    id: uuid().defaultRandom().primaryKey().notNull(),
-    groupId: uuid('group_id').notNull(),
-    hostId: uuid('host_id').notNull(),
-    startedAt: timestamp('started_at', { withTimezone: true, mode: 'string' })
-      .default(sql`CURRENT_TIMESTAMP`)
-      .notNull(),
-    endedAt: timestamp('ended_at', { withTimezone: true, mode: 'string' }),
-    status: varchar({ length: 20 }).default('open').notNull(),
-  },
-  (table) => [
-    foreignKey({
-      columns: [table.groupId],
-      foreignColumns: [groups.id],
-      name: 'group_sessions_group_id_fkey',
-    }).onDelete('cascade'),
-    foreignKey({
-      columns: [table.hostId],
-      foreignColumns: [users.id],
-      name: 'group_sessions_host_id_fkey',
-    }).onDelete('cascade'),
-  ],
-);
-
-export const memberSessions = pgTable(
-  'member_sessions',
-  {
-    id: uuid().defaultRandom().primaryKey().notNull(),
-    groupSessionId: uuid('group_session_id').notNull(),
-    userId: uuid('user_id').notNull(),
-    joinedAt: timestamp('joined_at', { withTimezone: true, mode: 'string' })
-      .default(sql`CURRENT_TIMESTAMP`)
-      .notNull(),
-    leftAt: timestamp('left_at', { withTimezone: true, mode: 'string' }),
-    pagesRead: integer('pages_read').default(0).notNull(),
-    bookId: uuid('book_id').notNull(),
-  },
-  (table) => [
-    foreignKey({
-      columns: [table.groupSessionId],
-      foreignColumns: [groupSessions.id],
-      name: 'member_sessions_group_session_id_fkey',
-    }).onDelete('cascade'),
-    foreignKey({
-      columns: [table.userId],
-      foreignColumns: [users.id],
-      name: 'member_sessions_user_id_fkey',
-    }).onDelete('cascade'),
-    foreignKey({
-      columns: [table.bookId],
-      foreignColumns: [books.id],
-      name: 'member_sessions_book_id_fkey',
-    }).onDelete('cascade'),
-  ],
-);
-
-export const leaderboards = pgTable(
-  'leaderboards',
-  {
-    id: uuid().defaultRandom().primaryKey().notNull(),
-    groupId: uuid('group_id').notNull(),
-    updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' })
-      .default(sql`CURRENT_TIMESTAMP`)
-      .notNull(),
-    metric: varchar({ length: 20 }).notNull(),
-    targetGenreId: uuid('target_genre_id'),
-    targetCategoryId: uuid('target_category_id'),
-    targetAuthorId: uuid('target_author_id'),
-  },
-  (table) => [
-    foreignKey({
-      columns: [table.groupId],
-      foreignColumns: [groups.id],
-      name: 'leaderboards_group_id_fkey',
-    }).onDelete('cascade'),
-    foreignKey({
-      columns: [table.targetGenreId],
-      foreignColumns: [genres.id],
-      name: 'leaderboards_target_genre_id_fkey',
-    }).onDelete('set null'),
-    foreignKey({
-      columns: [table.targetCategoryId],
-      foreignColumns: [categories.id],
-      name: 'leaderboards_target_category_id_fkey',
-    }).onDelete('set null'),
-    foreignKey({
-      columns: [table.targetAuthorId],
-      foreignColumns: [authors.id],
-      name: 'leaderboards_target_author_id_fkey',
-    }).onDelete('set null'),
   ],
 );
 
@@ -478,6 +300,7 @@ export const readingSessions = pgTable(
     durationSeconds: integer('duration_seconds').default(0).notNull(),
     countedMinutes: integer('counted_minutes').default(0).notNull(),
     pagesRead: integer('pages_read').default(0).notNull(),
+    startPage: integer('start_page'),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' })
       .default(sql`CURRENT_TIMESTAMP`)
       .notNull(),
@@ -492,121 +315,6 @@ export const readingSessions = pgTable(
       columns: [table.bookId],
       foreignColumns: [books.id],
       name: 'reading_sessions_book_id_fkey',
-    }).onDelete('cascade'),
-  ],
-);
-
-export const conversations = pgTable(
-  'conversations',
-  {
-    id: uuid().defaultRandom().primaryKey().notNull(),
-    groupId: uuid('group_id').notNull(),
-    name: text().notNull(),
-    description: text().notNull(),
-    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' })
-      .default(sql`CURRENT_TIMESTAMP`)
-      .notNull(),
-  },
-  (table) => [
-    foreignKey({
-      columns: [table.groupId],
-      foreignColumns: [groups.id],
-      name: 'conversations_group_id_fkey',
-    }).onDelete('cascade'),
-  ],
-);
-
-export const posts = pgTable(
-  'posts',
-  {
-    id: uuid().defaultRandom().primaryKey().notNull(),
-    authorId: uuid('author_id').notNull(),
-    conversationId: uuid('conversation_id'),
-    roundId: uuid('round_id'),
-    content: text().notNull(),
-    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' })
-      .default(sql`CURRENT_TIMESTAMP`)
-      .notNull(),
-  },
-  (table) => [
-    foreignKey({
-      columns: [table.authorId],
-      foreignColumns: [users.id],
-      name: 'posts_author_id_fkey',
-    }).onDelete('cascade'),
-    foreignKey({
-      columns: [table.conversationId],
-      foreignColumns: [conversations.id],
-      name: 'posts_conversation_id_fkey',
-    }).onDelete('cascade'),
-    foreignKey({
-      columns: [table.roundId],
-      foreignColumns: [bookClubRounds.id],
-      name: 'posts_round_id_fkey',
-    }).onDelete('cascade'),
-    check(
-      'chk_post_parent',
-      sql`((conversation_id IS NOT NULL) AND (round_id IS NULL)) OR ((conversation_id IS NULL) AND (round_id IS NOT NULL))`,
-    ),
-  ],
-);
-
-export const readingGoals = pgTable(
-  'reading_goals',
-  {
-    id: uuid().defaultRandom().primaryKey().notNull(),
-    userId: uuid('user_id').notNull(),
-    targetDate: date('target_date').notNull(),
-    metric: varchar({ length: 20 }).notNull(),
-    value: integer().notNull(),
-    targetGenreId: uuid('target_genre_id'),
-    targetCategoryId: uuid('target_category_id'),
-    targetAuthorId: uuid('target_author_id'),
-    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' })
-      .default(sql`CURRENT_TIMESTAMP`)
-      .notNull(),
-  },
-  (table) => [
-    foreignKey({
-      columns: [table.userId],
-      foreignColumns: [users.id],
-      name: 'reading_goals_user_id_fkey',
-    }).onDelete('cascade'),
-    foreignKey({
-      columns: [table.targetGenreId],
-      foreignColumns: [genres.id],
-      name: 'reading_goals_target_genre_id_fkey',
-    }).onDelete('set null'),
-    foreignKey({
-      columns: [table.targetCategoryId],
-      foreignColumns: [categories.id],
-      name: 'reading_goals_target_category_id_fkey',
-    }).onDelete('set null'),
-    foreignKey({
-      columns: [table.targetAuthorId],
-      foreignColumns: [authors.id],
-      name: 'reading_goals_target_author_id_fkey',
-    }).onDelete('set null'),
-  ],
-);
-
-export const notifications = pgTable(
-  'notifications',
-  {
-    id: uuid().defaultRandom().primaryKey().notNull(),
-    userId: uuid('user_id').notNull(),
-    type: varchar({ length: 50 }).notNull(),
-    targetId: uuid('target_id').notNull(),
-    isRead: boolean('is_read').default(false).notNull(),
-    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' })
-      .default(sql`CURRENT_TIMESTAMP`)
-      .notNull(),
-  },
-  (table) => [
-    foreignKey({
-      columns: [table.userId],
-      foreignColumns: [users.id],
-      name: 'notifications_user_id_fkey',
     }).onDelete('cascade'),
   ],
 );
@@ -632,35 +340,11 @@ export const bookAuthors = pgTable(
   ],
 );
 
-export const bookGenres = pgTable(
-  'book_genres',
-  {
-    bookId: uuid('book_id').notNull(),
-    genreId: uuid('genre_id').notNull(),
-  },
-  (table) => [
-    foreignKey({
-      columns: [table.bookId],
-      foreignColumns: [books.id],
-      name: 'book_genres_book_id_fkey',
-    }).onDelete('cascade'),
-    foreignKey({
-      columns: [table.genreId],
-      foreignColumns: [genres.id],
-      name: 'book_genres_genre_id_fkey',
-    }).onDelete('cascade'),
-    primaryKey({ columns: [table.bookId, table.genreId], name: 'book_genres_pkey' }),
-  ],
-);
-
 export const listBooks = pgTable(
   'list_books',
   {
     listId: uuid('list_id').notNull(),
     bookId: uuid('book_id').notNull(),
-    addedAt: timestamp('added_at', { withTimezone: true, mode: 'string' })
-      .default(sql`CURRENT_TIMESTAMP`)
-      .notNull(),
   },
   (table) => [
     foreignKey({
@@ -702,29 +386,43 @@ export const member = pgTable(
   ],
 );
 
-export const leaderboardEntries = pgTable(
-  'leaderboard_entries',
+// #178 (F-BOOK-02): a reader-added book is private to the readers who shelve it; a member
+// asks the group admin to share it with one group. The request points at the requester's
+// membership, so it goes away when they leave the group (or the group or user is deleted).
+export const groupBooks = pgTable(
+  'group_books',
   {
-    leaderboardId: uuid('leaderboard_id').notNull(),
-    userId: uuid('user_id').notNull(),
-    score: integer().default(0).notNull(),
-    rank: integer().notNull(),
-    updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' })
+    groupId: uuid('group_id').notNull(),
+    bookId: uuid('book_id').notNull(),
+    requestedBy: uuid('requested_by').notNull(),
+    status: varchar({ length: 20 }).default('requested').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' })
       .default(sql`CURRENT_TIMESTAMP`)
       .notNull(),
+    // When the admin answered; reading in an approved book counts from then on (#178).
+    answeredAt: timestamp('answered_at', { withTimezone: true, mode: 'string' }),
   },
   (table) => [
     foreignKey({
-      columns: [table.leaderboardId],
-      foreignColumns: [leaderboards.id],
-      name: 'leaderboard_entries_leaderboard_id_fkey',
+      columns: [table.groupId],
+      foreignColumns: [groups.id],
+      name: 'group_books_group_id_fkey',
     }).onDelete('cascade'),
     foreignKey({
-      columns: [table.userId],
-      foreignColumns: [users.id],
-      name: 'leaderboard_entries_user_id_fkey',
+      columns: [table.bookId],
+      foreignColumns: [books.id],
+      name: 'group_books_book_id_fkey',
     }).onDelete('cascade'),
-    primaryKey({ columns: [table.leaderboardId, table.userId], name: 'leaderboard_entries_pkey' }),
+    foreignKey({
+      columns: [table.groupId, table.requestedBy],
+      foreignColumns: [member.groupId, member.userId],
+      name: 'group_books_requested_by_fkey',
+    }).onDelete('cascade'),
+    primaryKey({ columns: [table.groupId, table.bookId], name: 'group_books_pkey' }),
+    check(
+      'group_books_status_check',
+      sql`${table.status} IN ('requested', 'approved', 'rejected')`,
+    ),
   ],
 );
 
@@ -912,9 +610,6 @@ export const bookTags = pgTable(
   {
     tagId: uuid('tag_id').notNull(),
     bookId: uuid('book_id').notNull(),
-    addedAt: timestamp('added_at', { withTimezone: true, mode: 'string' })
-      .default(sql`CURRENT_TIMESTAMP`)
-      .notNull(),
   },
   (table) => [
     foreignKey({

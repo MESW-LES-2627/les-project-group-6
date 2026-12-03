@@ -113,6 +113,48 @@
       "when": 1796074732859,
       "tag": "0015_chat_message_edited_at",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796165266372,
+      "tag": "0016_book_published_year",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796255869791,
+      "tag": "0017_reading_session_start_page",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796258205560,
+      "tag": "0018_drop_unused_schema",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796286474700,
+      "tag": "0019_group_books",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796304622545,
+      "tag": "0020_group_books_answered_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796304642145,
+      "tag": "0021_delete_unshelved_added_books",
+      "breakpoints": true
     }
   ]
 }

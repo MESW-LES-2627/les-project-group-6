@@ -162,12 +162,37 @@ test('Home continues the running session without a POST, then finishing restores
   await page.getByRole('link', { name: 'Continue session', exact: true }).click();
   await expect(page.locator('.timer-time')).toContainText('00:02:');
   expect(calls.starts).toEqual([]);
+  // The page is unchanged, so the screen asks before saving a session with 0 pages (#191).
+  page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Stop & save session', exact: true }).click();
   await expect(page.locator('.summary-duration')).toBeVisible();
   expect(calls.finishes).toEqual([SESSION]);
   await page.goto(`/library/${DUNE}`);
   await expect(page.getByRole('link', { name: 'Start session', exact: true })).toBeVisible();
   expect(calls.starts).toEqual([]);
+});
+
+test('Home shows the running session on a card that opens it without a POST (#226)', async ({
+  page,
+}) => {
+  const calls = await fixtures(page, running());
+  await page.goto('/home');
+  const card = page.locator('a.session-card');
+  await expect(card).toContainText('Dune');
+  await expect(card).toContainText('Active');
+  await expect(card.locator('.session-clock')).toContainText('00:02:');
+  await expect(card).toHaveAttribute('href', `/session/${DUNE}`);
+  await card.click();
+  await expect(page).toHaveURL((url) => url.pathname === `/session/${DUNE}`);
+  await expect(page.locator('.timer-time')).toContainText('00:02:');
+  expect(calls.starts).toEqual([]);
+});
+
+test('Home shows no session card when no session is running (#226)', async ({ page }) => {
+  await fixtures(page, null);
+  await page.goto('/home');
+  await expect(page.getByRole('link', { name: 'Start session', exact: true })).toBeVisible();
+  await expect(page.locator('a.session-card')).toHaveCount(0);
 });
 
 test('another book also offers Continue and opens the existing book', async ({ page }) => {

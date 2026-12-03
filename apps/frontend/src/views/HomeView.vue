@@ -5,12 +5,14 @@ import { RouterLink } from 'vue-router';
 import MemberAvatar from '@/components/groups/MemberAvatar.vue';
 import PageSkeleton from '@/components/layout/PageSkeleton.vue';
 import BookCoverImage from '@/components/library/BookCoverImage.vue';
+import SessionCard from '@/components/session/SessionCard.vue';
 import { mockHome } from '@/mocks/home';
 import {
   acceptFriendRequest,
   answerInvite,
   declineFriendRequest,
   getActiveReadingSession,
+  getBook,
   getChallengeGroup,
   getExplore,
   getFriendRequests,
@@ -19,6 +21,7 @@ import {
   getUserBookClubs,
   getUserGroups,
   getUserLibrary,
+  type ApiLibraryItem,
   type ApiStreak,
   type ApiReadingSession,
 } from '@/services/api';
@@ -29,6 +32,7 @@ import type {
   ClubSummary,
   HomeFriendRequest,
   HomeInvitation,
+  HomeSession,
   TrendingBook,
 } from '@/types/home';
 import {
@@ -38,6 +42,7 @@ import {
   toChallengeSummary,
   toClubSummary,
   toFriendRequest,
+  toHomeSession,
   toInvitation,
   toTrending,
 } from '@/utils/home';
@@ -65,6 +70,8 @@ type Load = 'loading' | 'ready' | 'error';
 
 const bedside = ref<BedsideBook | null>(null);
 const activeSession = ref<ApiReadingSession | null>(null);
+/** The running session's card (#226); null when no session is running. */
+const sessionCard = ref<HomeSession | null>(null);
 const libraryEmpty = ref(false);
 const bedsideState = ref<Load>('loading');
 
@@ -90,9 +97,18 @@ async function loadBedside() {
     bedside.value = pickBedside(library, active, myClubs);
     libraryEmpty.value = library.length === 0;
     bedsideState.value = 'ready';
+    if (active) void loadSessionCard(active, library);
   } catch {
     bedsideState.value = 'error';
   }
+}
+
+// A session can run on a book that is no longer on the shelf: fetch it then, and still
+// show the card without details if that fails.
+async function loadSessionCard(active: ApiReadingSession, library: ApiLibraryItem[]) {
+  const shelved = library.find((item) => item.book.id === active.bookId)?.book;
+  const book = shelved ?? (await getBook(active.bookId).catch(() => null));
+  sessionCard.value = toHomeSession(active, book);
 }
 
 async function loadGroups() {
@@ -226,6 +242,8 @@ async function respondToInvite(invite: HomeInvitation, accept: boolean) {
       </h1>
       <p class="greeting-line">{{ dateLine }}</p>
     </header>
+
+    <SessionCard v-if="sessionCard" :session="sessionCard" />
 
     <section
       class="bedside"
@@ -377,19 +395,18 @@ async function respondToInvite(invite: HomeInvitation, accept: boolean) {
               <RouterLink class="text-link" to="/groups/new">Create one</RouterLink>
             </p>
             <ul v-else key="list" class="group-list">
-              <li v-for="challenge in challenges" :key="challenge.id">
-                <RouterLink
-                  class="rank-tile"
-                  :to="`/groups/${challenge.id}`"
-                  tabindex="-1"
-                  aria-hidden="true"
-                >
+              <li
+                v-for="challenge in challenges"
+                :key="challenge.id"
+                class="group-row clickable-card clickable-row"
+              >
+                <span class="rank-tile card-lift" aria-hidden="true">
                   {{ challenge.rank ? `#${challenge.rank}` : '—'
                   }}<span>of {{ challenge.readers }}</span>
-                </RouterLink>
+                </span>
                 <div class="group-body">
                   <div class="group-line">
-                    <RouterLink class="group-name" :to="`/groups/${challenge.id}`">
+                    <RouterLink class="group-name card-link" :to="`/groups/${challenge.id}`">
                       {{ challenge.name }}
                     </RouterLink>
                     <span class="section-meta">
@@ -405,18 +422,17 @@ async function respondToInvite(invite: HomeInvitation, accept: boolean) {
                   ></progress>
                 </div>
               </li>
-              <li v-for="club in clubs" :key="club.id">
-                <RouterLink
-                  class="small-cover"
-                  :to="`/groups/${club.id}`"
-                  tabindex="-1"
-                  aria-hidden="true"
-                >
+              <li
+                v-for="club in clubs"
+                :key="club.id"
+                class="group-row clickable-card clickable-row"
+              >
+                <span class="small-cover card-lift" aria-hidden="true">
                   <BookCoverImage :src="club.cover" :title="club.bookTitle" />
-                </RouterLink>
+                </span>
                 <div class="group-body">
                   <div class="group-line">
-                    <RouterLink class="group-name" :to="`/groups/${club.id}`">
+                    <RouterLink class="group-name card-link" :to="`/groups/${club.id}`">
                       {{ club.name }} · {{ club.bookTitle }}
                     </RouterLink>
                     <span class="section-meta">deadline {{ club.deadline }}</span>
@@ -472,21 +488,31 @@ async function respondToInvite(invite: HomeInvitation, accept: boolean) {
         <section v-if="hasRequests" class="section" aria-labelledby="waiting-title">
           <h2 id="waiting-title" class="section-title heading-gap">Waiting for you</h2>
           <div class="requests">
-            <div v-for="request in friendRequests" :key="request.id">
+            <div
+              v-for="request in friendRequests"
+              :key="request.id"
+              :class="['request', { 'clickable-card clickable-row': request.username }]"
+            >
               <p class="request-line">
-                <strong>{{ request.name }}</strong> wants to be friends
+                <RouterLink
+                  v-if="request.username"
+                  class="request-name card-link"
+                  :to="{ name: 'user-profile', params: { username: request.username } }"
+                  >{{ request.name }}</RouterLink
+                >
+                <strong v-else>{{ request.name }}</strong> wants to be friends
               </p>
               <div class="request-actions">
                 <button
                   type="button"
-                  class="button button-small"
+                  class="button button-small card-action"
                   @click="respondToFriend(request, true)"
                 >
                   Accept
                 </button>
                 <button
                   type="button"
-                  class="button-outline"
+                  class="button-outline card-action"
                   @click="respondToFriend(request, false)"
                 >
                   Decline
@@ -747,10 +773,12 @@ async function respondToInvite(invite: HomeInvitation, accept: boolean) {
   list-style: none;
 }
 
-.group-list li {
+.group-row {
   display: flex;
   gap: 20px;
   align-items: center;
+  margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-3));
+  padding: var(--space-2) var(--space-3);
 }
 
 .rank-tile {
@@ -798,13 +826,8 @@ async function respondToInvite(invite: HomeInvitation, accept: boolean) {
 }
 
 .group-name {
-  color: var(--color-text);
   font-weight: 600;
-  text-decoration: none;
-}
-
-.group-name:hover {
-  color: var(--color-primary);
+  transition: color var(--duration-fast);
 }
 
 .group-meta {
@@ -903,8 +926,15 @@ cite {
   margin: 0;
 }
 
-.request-line strong {
+.request.clickable-card {
+  margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-3));
+  padding: var(--space-2) var(--space-3);
+}
+
+.request-line strong,
+.request-name {
   font-weight: 600;
+  transition: color var(--duration-fast);
 }
 
 .request-actions {
