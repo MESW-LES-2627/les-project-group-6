@@ -4,7 +4,13 @@ import type { NewBookPayload } from '@/services/api';
 
 // F-BOOK-02: a reader adds a book that no source knows. Only the title is required;
 // the cover is the default one that shows the title (no upload yet).
-const props = defineProps<{ initialTitle?: string; saving: boolean; error?: string }>();
+const props = defineProps<{
+  initialTitle?: string;
+  saving: boolean;
+  error?: string;
+  /** The server's answer about the ISBN (e.g. another book has it), shown on its field. */
+  isbnError?: string;
+}>();
 const emit = defineEmits<{ submit: [book: NewBookPayload]; cancel: [] }>();
 
 const title = ref(props.initialTitle ?? '');
@@ -16,6 +22,15 @@ const publishedYear = ref('');
 const titleError = ref(false);
 const pagesError = ref(false);
 const yearError = ref(false);
+const isbnInvalid = ref(false);
+
+/** An ISBN-13 as the API takes it: 13 digits (hyphens and spaces allowed) with a valid check digit. */
+function validIsbn13(raw: string): boolean {
+  const digits = raw.replace(/[-\s]/g, '');
+  if (!/^\d{13}$/.test(digits)) return false;
+  const sum = [...digits].reduce((acc, d, i) => acc + Number(d) * (i % 2 === 0 ? 1 : 3), 0);
+  return sum % 10 === 0;
+}
 
 // #197: the year breaks ties in Trending; the API takes 1000 up to the current UTC year.
 const MIN_YEAR = 1000;
@@ -32,14 +47,16 @@ function submit() {
   const year = yearText ? (/^\d+$/.test(yearText) ? Number(yearText) : NaN) : undefined;
   yearError.value =
     year !== undefined && (!Number.isInteger(year) || year < MIN_YEAR || year > currentYear);
-  if (titleError.value || pagesError.value || yearError.value) return;
+  const isbnText = isbn13.value.trim();
+  isbnInvalid.value = isbnText !== '' && !validIsbn13(isbnText);
+  if (titleError.value || pagesError.value || yearError.value || isbnInvalid.value) return;
 
   const book: NewBookPayload = { title: trimmedTitle };
   const authorName = author.value.trim();
   if (authorName) book.authors = [authorName];
   if (year !== undefined) book.publishedYear = year;
   if (pages !== undefined) book.pageCount = pages;
-  if (isbn13.value.trim()) book.isbn13 = isbn13.value.trim();
+  if (isbnText) book.isbn13 = isbnText;
   if (description.value.trim()) book.description = description.value.trim();
   emit('submit', book);
 }
@@ -115,7 +132,15 @@ function submit() {
             class="field-input"
             type="text"
             inputmode="numeric"
+            :aria-invalid="isbnInvalid || !!isbnError"
+            aria-describedby="add-book-isbn-error"
           />
+          <p v-if="isbnInvalid" id="add-book-isbn-error" class="error" role="alert">
+            Enter a valid 13-digit ISBN, or leave it empty
+          </p>
+          <p v-else-if="isbnError" id="add-book-isbn-error" class="error" role="alert">
+            {{ isbnError }}. Check the number, or leave it empty.
+          </p>
         </div>
       </div>
 

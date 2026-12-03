@@ -14,7 +14,7 @@ import type { BookCatalog, CatalogBook } from './book-catalog.js';
 /** #178: another reader already added a private book with this ISBN-13. */
 export class IsbnTakenError extends BusinessRuleViolationError {
   constructor() {
-    super('A book with this ISBN already exists');
+    super('A book with this ISBN already exists', 'ISBN_TAKEN');
   }
 }
 
