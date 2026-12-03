@@ -35,13 +35,13 @@ Wiring: [`apps/backend/src/api/router.ts`](../../apps/backend/src/api/router.ts)
 
 | Method | Path | Description |
 |---|---|---|
-| POST | `/book` | Registers a book in the catalog (title, description, ISBN-13, page count, cover, optional `publishedYear`). `publishedYear` must be a JSON number holding a whole year from 1000 to the current (UTC) year, or `null`/omitted; anything else, including a string such as `"1965"`, is `400`. The server marks it community-added. |
-| GET | `/book?q=` | Searches the catalog by title, author or ISBN (F-EXP-01). Tolerates small typos and missing accents (`pg_trgm` + `unaccent`); 6 to 13 digits (hyphens and spaces ignored) also match an ISBN-13 prefix. Best match first, at most 20. An empty `q` returns `[]`. When fewer than 5 books match, Open Library is searched too; its books (with an ISBN-13) are added to the catalog and returned after the local ones. |
-| GET | `/book/:id` | Returns one book by id. |
+| POST | `/book` | Registers a book in the catalog (title, description, ISBN-13, page count, cover, optional `publishedYear`). `publishedYear` must be a JSON number holding a whole year from 1000 to the current (UTC) year, or `null`/omitted; anything else, including a string such as `"1965"`, is `400`. The server marks it community-added (private to the reader, #178) and puts it on the reader's shelf as "Not started" (`201`). An ISBN already in the catalogue shelves that book instead; the ISBN of another reader's private book answers `409 ISBN_TAKEN` and shows nothing of it. |
+| GET | `/book?q=` | Searches the catalog by title, author or ISBN (F-EXP-01). Tolerates small typos and missing accents (`pg_trgm` + `unaccent`); 6 to 13 digits (hyphens and spaces ignored) also match an ISBN-13 prefix. Best match first, at most 20. Reader-added books are left out (#178). An empty `q` returns `[]`. When fewer than 5 books match, Open Library is searched too; its books (with an ISBN-13) are added to the catalog and returned after the local ones. |
+| GET | `/book/:id` | Returns one book by id. A reader-added book answers `404` to everyone who does not have it in their library (#178); the same applies wherever a book is reached by id (library, reading status, sessions, reviews, book clubs). |
 
 Every book in a response (`BookDto`, also the `book` of library items and of the Explore lists) carries `publishedYear`: the year of first publication, or `null` when unknown. It comes from Open Library's `first_publish_year` on import, from `POST /book`, or from the one-off `db:backfill-years` script (#197).
 
-There is no `DELETE /book/:id`: other readers' statuses, reviews and sessions depend on a book, and no reader owns the shared catalog.
+There is no `DELETE /book/:id`: other readers' statuses, reviews and sessions depend on a book, and no reader owns the shared catalog. A reader-added book is deleted when its last reader removes it from their library (#178).
 
 ### Reading status (`features/reading-status/reading-status-routes.ts`)
 
@@ -54,7 +54,7 @@ There is no `DELETE /book/:id`: other readers' statuses, reviews and sessions de
 | DELETE | `/reading-status/:id` | Deletes one of the reader's own entries (`204`; `404` for another reader's). |
 | DELETE | `/reading-status?bookId=` | Deletes the reader's entry for that book. |
 | PUT | `/library/:bookId` | Adds or updates the book in the reader's library (status, page, `startedOn`, `finishedOn`). |
-| DELETE | `/library/:bookId` | Removes the book from the reader's library (also `DELETE /me/library/:bookId`). |
+| DELETE | `/library/:bookId` | Removes the book from the reader's library (also `DELETE /me/library/:bookId`). A reader-added book that no reader has any more is deleted, with its sessions, reviews and tags (#178). |
 
 ### Library (`features/library/library-routes.ts`)
 
@@ -117,8 +117,23 @@ Tags are private to the reader. They are created on first use, stored in lower c
 | Method | Path | Description |
 |---|---|---|
 | POST | `/groups/challenges` | Creates a reading challenge (name, description, start date, duration, win metric, goal) with the reader as admin. |
-| GET | `/groups/challenges/:id` | Returns a challenge with its status and current standings. Members only; others get `404`. |
+| GET | `/groups/challenges/:id` | Returns a challenge with its status and current standings. Members only; others get `404`. A reader-added book counts only for the member whose request the admin approved, and only for reading after the approval; the standings show its title, never more (#178). |
 | GET | `/me/groups` | Lists the challenges the reader is a member of. |
+
+### Book requests in challenges (`features/group-book/group-book-routes.ts`, #178)
+
+A member asks the admin to let one of their reader-added books count for them in a challenge. Book clubs only use catalogue books: picking the reader's own added book answers `409`, another reader's `404`.
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/groups/:id/book-requests/options` | The member's reader-added books they may still ask for: on their shelf, not finished, never asked for in this group (`bookId`, `title`, `authors`, `description`). Members only (`403`). |
+| GET | `/groups/:id/book-requests/mine` | The member's own requests in the group, newest first, with their `status` (`requested`, `approved`, `rejected`). Members only (`403`). |
+| POST | `/groups/:id/book-requests` | Asks for a book (`bookId`) to count (`201`, `{ bookId, status }`). The admin's own request is approved at once. A book that is not in the options answers `409`; a book club answers `409`. |
+| GET | `/groups/:id/book-requests` | The requests waiting for an answer, oldest first, with only `title`, `authors` and `description`. Admin only (`403`). |
+| POST | `/groups/:id/book-requests/:bookId/approve` | Approves a request (`200`); reading in the book counts from now on. Admin only (`403`); answered once (`409`); unknown request `404`. |
+| POST | `/groups/:id/book-requests/:bookId/reject` | Rejects a request (`200`); the book cannot be asked for again in that group. Same rules as approve. |
+
+A member's requests are deleted when they leave the group, so they can ask again after being invited back.
 
 ### Book clubs and polls (`features/book-club/book-club-routes.ts`)
 
