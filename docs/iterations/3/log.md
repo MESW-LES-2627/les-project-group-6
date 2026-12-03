@@ -31,14 +31,11 @@ A running record of project work and decisions for iteration 3, with the newest 
 ## Next steps
 
 - Run the live reading session browser test when the shared test fixtures are available.
-- Run the new clickable cards e2e test once the e2e fixtures are set up (#192).
 - Link Home's "Reading now" and "From your circle" to profiles when they move from mock data to the API.
-- Run the live `streak.spec.ts` browser tests (#193) when the shared test fixtures are available.
 - Home still says "0 freezes left" while streak freeze is not built; drop it there too or build the freeze (Extras #9).
 - Make the backend tests safe by default: [`test-db.ts`](../../../apps/backend/tests/helpers/test-db.ts) falls back to `DATABASE_URL`, then to `bookmarked_dev`, and `pnpm test` does not load `.env`, so a local run truncates the dev database. Default to `bookmarked_test` (migrated) or refuse a database whose name lacks `test`.
-- Run the updated Explore e2e test (`explore.spec.ts`) against the shared fixtures before merging #195.
-- Run `pnpm --filter @bookmarked/backend db:backfill-years` once on staging and once on production after migration `0016` is deployed (#197).
-- #191: apply migration `0017_reading_session_start_page` to the shared database after merge (renumbered from 0016 when merging #197, which took 0016), and run the e2e suite, which was not run locally.
+- Run `pnpm --filter @bookmarked/backend db:backfill-years` once on staging and once on production (#197); migration `0016` is on production since `a78f22b` and on the shared database.
+- Migrate the shared database automatically (for example a `db:migrate` step in [`e2e.yml`](../../../.github/workflows/e2e.yml)), so a new migration on `main` no longer breaks E2E until someone applies it by hand.
 
 ## Log
 
@@ -140,6 +137,13 @@ A running record of project work and decisions for iteration 3, with the newest 
 
 ### 2026-12-03: Land #191, #195, #197 and #201 on main; new story #226
 
-- PRs #213, #214, #215 and #216 were merged into `chore/before-and-after-skill` after that branch had already reached `main` through #212, so their code never reached `main`. Branch `chore/land-191-195-197-201` brings them over and merges `main` into them.
+- PRs #213, #214, #215 and #216 were merged into `chore/before-and-after-skill` after that branch had already reached `main` through #212, so their code never reached `main`. Branch `chore/land-191-195-197-201` brings them over and merges `main` into them (#227, merged as `a78f22b`).
 - **Conflicts.** `ReadingSessionService.finish` keeps #191's best-effort steps after a saved finish, around #193's new `recordSession` streak rule. `explore.spec.ts` keeps #195's Books/Readers tabs with #192's title links and whole-row test. The logs keep both sides' entries.
 - New story [#226](https://github.com/MESW-LES-2627/les-project-group-6/issues/226): show my active or paused reading session on the home page (F-HOME-01, F-READ-01), added to Iteration 3 on the Sprint goals board. Pause is not built yet, so only its active-session scenarios apply for now.
+- New task [#228](https://github.com/MESW-LES-2627/les-project-group-6/issues/228), a sub-issue of #226: close a reading session automatically after 15 hours (or after 15 hours paused), saving exactly 15 hours to the stats. It replaces the 12-hour counting cap.
+
+### 2026-12-03: E2E on main fixed after landing #227
+
+- E2E on `main` had failed since #211: its whole-row test passed a panel-rooted locator to `has`, which Playwright matches inside each row, so the row was never found. It also checked `cursor` on the row, but the pointer comes from the title link's `::after`, which covers the row. The test now finds the row by its own link and checks that the point over the cover belongs to that link.
+- After #227, the book page and Explore search also failed: E2E runs `main` against the shared database, and no workflow migrates it (production CD only migrates the production database). Migrations `0016` and `0017` were applied to it by hand with `pnpm --filter @bookmarked/backend db:migrate`.
+- E2E on `fix/e2e-explore-row-locator`: 22 passed.

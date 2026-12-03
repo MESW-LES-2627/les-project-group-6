@@ -28,12 +28,23 @@ test('a book search result opens from anywhere on its row, by click or by Enter'
   await page.getByRole('searchbox', { name: 'Search books and readers' }).fill(book.title);
   await page.keyboard.press('Enter');
 
-  const link = page
+  // `has` is matched inside each row, so it takes the link alone, not a panel-rooted locator.
+  const row = page
     .getByRole('tabpanel', { name: /^Books/ })
-    .getByRole('link', { name: book.title })
+    .locator('li', { has: page.getByRole('link', { name: book.title }) })
     .first();
-  const row = page.locator('li', { has: link });
-  await expect(row).toHaveCSS('cursor', 'pointer');
+  const link = row.getByRole('link', { name: book.title });
+  // The title link's ::after covers the row: the point over the cover belongs to that
+  // link, so it shows a pointer and opens the book (the row itself keeps cursor: auto).
+  await row.scrollIntoViewIfNeeded();
+  const box = await row.boundingBox();
+  expect(box).not.toBeNull();
+  const hit = await page.evaluate(
+    ({ x, y }) => document.elementFromPoint(x, y)?.closest('a')?.textContent?.trim(),
+    { x: box!.x + 12, y: box!.y + 12 },
+  );
+  expect(hit).toBe(book.title);
+  await expect(link).toHaveCSS('cursor', 'pointer');
 
   // The cover, away from the title, still opens the book
   await row.click({ position: { x: 12, y: 12 } });
