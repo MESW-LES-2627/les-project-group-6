@@ -1,9 +1,10 @@
-import { inArray } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { books, users } from '../../database/schema.js';
-import { memberWindows, type MemberWindow } from '../group/member-window.js';
+import { books, groupBooks, users } from '../../database/schema.js';
+import { memberWindows } from '../group/member-window.js';
 import {
   DrizzleReadingActivityQuery,
+  type ReaderWindow,
   type ReadingActivityQuery,
 } from '../reading-session/reading-activity-query.js';
 import {
@@ -96,26 +97,54 @@ export interface BookScore {
 export abstract class PerBookScore implements ScoreStrategy {
   constructor(protected readonly db: NodePgDatabase) {}
 
-  /** The member's scores per book, read inside each member's window. */
-  protected abstract read(windows: MemberWindow[], group: ChallengeGroup): Promise<BookScore[]>;
+  /** The member's scores per book, read inside each reader's window. */
+  protected abstract read(
+    windows: readonly ReaderWindow[],
+    group: ChallengeGroup,
+  ): Promise<BookScore[]>;
 
   async byBook(group: ChallengeGroup): Promise<Map<string, BookMinutesView[]>> {
     const windows = memberWindows(group.members, group.challenge.period.startsAt);
-    const rows = await this.read(windows, group);
-    const bookIds = [...new Set(rows.map((r) => r.bookId))];
+    // #178: a reader-added book counts only for the member whose request to count it in
+    // this group the admin approved, and only for reading after the approval. Once approved,
+    // the group sees its title (only the title: the book page stays private).
+    const approvals = await this.db
+      .select({
+        bookId: groupBooks.bookId,
+        userId: groupBooks.requestedBy,
+        answeredAt: groupBooks.answeredAt,
+      })
+      .from(groupBooks)
+      .where(and(eq(groupBooks.groupId, group.id.value), eq(groupBooks.status, 'approved')));
+    const approvedWindows = approvals.flatMap((a): ReaderWindow[] => {
+      const member = windows.find((w) => w.userId === a.userId);
+      if (!member || !a.answeredAt) return [];
+      const approvedAt = new Date(a.answeredAt);
+      const from = approvedAt > member.from ? approvedAt : member.from;
+      return [{ userId: a.userId, bookId: a.bookId, from }];
+    });
+
+    const [anyBook, approvedBooks] = await Promise.all([
+      this.read(windows, group),
+      approvedWindows.length === 0 ? [] : this.read(approvedWindows, group),
+    ]);
+    const bookIds = [...new Set([...anyBook, ...approvedBooks].map((r) => r.bookId))];
     const titles =
       bookIds.length === 0
         ? []
         : await this.db
-            .select({ id: books.id, title: books.title })
+            .select({ id: books.id, title: books.title, private: books.isCommunityAdded })
             .from(books)
             .where(inArray(books.id, bookIds));
+    const isPrivate = (bookId: string) => titles.find((t) => t.id === bookId)?.private ?? false;
+    // Reader-added books come only from their approval windows.
+    const rows = [...anyBook.filter((r) => !isPrivate(r.bookId)), ...approvedBooks];
 
     const byUser = new Map<string, BookMinutesView[]>();
     for (const row of rows) {
-      const title = titles.find((t) => t.id === row.bookId)?.title ?? 'Unknown book';
+      const book = titles.find((t) => t.id === row.bookId);
       const list = byUser.get(row.userId) ?? [];
-      list.push({ bookId: row.bookId, title, minutes: row.value });
+      list.push({ bookId: row.bookId, title: book?.title ?? 'Unknown book', minutes: row.value });
       byUser.set(row.userId, list);
     }
     for (const list of byUser.values()) {
@@ -134,7 +163,10 @@ export class CountedMinutesScore extends PerBookScore {
     super(db);
   }
 
-  protected async read(windows: MemberWindow[], group: ChallengeGroup): Promise<BookScore[]> {
+  protected async read(
+    windows: readonly ReaderWindow[],
+    group: ChallengeGroup,
+  ): Promise<BookScore[]> {
     const read = await this.activity.countedMinutes({ windows, to: group.challenge.period.endsAt });
     return read.map((r) => ({ userId: r.userId, bookId: r.bookId, value: r.minutes }));
   }
@@ -149,7 +181,10 @@ export class PagesReadScore extends PerBookScore {
     super(db);
   }
 
-  protected async read(windows: MemberWindow[], group: ChallengeGroup): Promise<BookScore[]> {
+  protected async read(
+    windows: readonly ReaderWindow[],
+    group: ChallengeGroup,
+  ): Promise<BookScore[]> {
     const read = await this.activity.pagesRead({ windows, to: group.challenge.period.endsAt });
     return read.map((r) => ({ userId: r.userId, bookId: r.bookId, value: r.pages }));
   }
@@ -164,7 +199,10 @@ export class BooksFinishedScore extends PerBookScore {
     super(db);
   }
 
-  protected async read(windows: MemberWindow[], group: ChallengeGroup): Promise<BookScore[]> {
+  protected async read(
+    windows: readonly ReaderWindow[],
+    group: ChallengeGroup,
+  ): Promise<BookScore[]> {
     const finished = await this.progress.booksFinished({
       windows,
       endDate: group.challenge.period.endDate,

@@ -482,7 +482,8 @@ describe('LibraryView', () => {
         authors: ['Ursula K. Le Guin'],
         pageCount: 304,
       });
-      expect(api.addToLibrary).toHaveBeenCalledWith('new-book');
+      // The server shelves the new book itself.
+      expect(api.addToLibrary).not.toHaveBeenCalled();
       expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
       expect(wrapper.findAll('article')).toHaveLength(7);
     });

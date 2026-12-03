@@ -26,13 +26,32 @@ describe('DrizzleBookRepository Integration', () => {
   const titles = (found: Book[]) => found.map((b) => b.title.value);
 
   beforeEach(async () => {
-    await truncateTables(pool, ['books', 'authors']);
+    await truncateTables(pool, ['books', 'authors', 'users', 'groups']);
   });
 
   after(async () => {
-    await truncateTables(pool, ['books', 'authors']);
+    await truncateTables(pool, ['books', 'authors', 'users', 'groups']);
     await pool.end();
   });
+
+  const READER = 'd0eebc99-9c0b-4ef8-bb6d-6bb9bd380a41';
+  const OTHER = 'd0eebc99-9c0b-4ef8-bb6d-6bb9bd380a42';
+
+  async function addReader(id: string): Promise<void> {
+    await pool.query(
+      'INSERT INTO users (id, email, username, display_name) VALUES ($1, $2, $3, $4)',
+      [id, `${id}@example.com`, `reader_${id.slice(-4)}`, 'Reader'],
+    );
+  }
+
+  async function shelve(userId: string, book: Book): Promise<void> {
+    await pool.query(
+      "INSERT INTO reading_status (user_id, book_id, status) VALUES ($1, $2, 'not-started')",
+      [userId, book.id.value],
+    );
+  }
+
+  const exists = async (book: Book) => (await repo.findById(book.id)) !== null;
 
   test('saves and finds book by ID', async () => {
     const book = Book.create({
@@ -113,6 +132,72 @@ describe('DrizzleBookRepository Integration', () => {
       'Emma',
     ]);
     assert.deepEqual(await repo.random(0), []);
+  });
+
+  test('random never picks a reader-added book (#178)', async () => {
+    await repo.save(Book.create({ title: 'Dune' }));
+    await repo.save(Book.create({ title: 'The Lost Notebook', isCommunityAdded: true }));
+
+    assert.deepEqual(titles(await repo.random(10)), ['Dune']);
+  });
+
+  describe('deleteIfUnshelvedCommunityBook (#178)', () => {
+    test('deletes a reader-added book that no reader has', async () => {
+      const book = Book.create({ title: 'The Lost Notebook', isCommunityAdded: true });
+      await repo.save(book);
+
+      assert.equal(await repo.deleteIfUnshelvedCommunityBook(book.id), true);
+      assert.equal(await exists(book), false);
+    });
+
+    test('keeps a reader-added book another reader still has', async () => {
+      await addReader(OTHER);
+      const book = Book.create({ title: 'The Lost Notebook', isCommunityAdded: true });
+      await repo.save(book);
+      await shelve(OTHER, book);
+
+      assert.equal(await repo.deleteIfUnshelvedCommunityBook(book.id), false);
+      assert.equal(await exists(book), true);
+    });
+
+    test('never deletes a catalogue book', async () => {
+      const book = Book.create({ title: 'Dune' });
+      await repo.save(book);
+
+      assert.equal(await repo.deleteIfUnshelvedCommunityBook(book.id), false);
+      assert.equal(await exists(book), true);
+    });
+
+    test('keeps a reader-added book a book club reads or votes on', async () => {
+      await addReader(READER);
+      const round = Book.create({ title: 'Round book', isCommunityAdded: true });
+      const proposed = Book.create({ title: 'Proposed book', isCommunityAdded: true });
+      await repo.save(round);
+      await repo.save(proposed);
+      const { rows } = await pool.query<{ id: string }>(
+        "INSERT INTO groups (name, description, kind, admin_id) VALUES ('Club', '', 'book-club', $1) RETURNING id",
+        [READER],
+      );
+      const clubId = rows[0]!.id;
+      await pool.query('INSERT INTO book_clubs (group_id) VALUES ($1)', [clubId]);
+      await pool.query(
+        "INSERT INTO book_club_rounds (book_club_id, round_number, start, deadline, book_id) VALUES ($1, 1, '2026-12-01', '2026-12-31', $2)",
+        [clubId, round.id.value],
+      );
+      const poll = await pool.query<{ id: string }>(
+        "INSERT INTO book_club_polls (id, group_id, closes_at) VALUES (gen_random_uuid(), $1, '2026-12-31T00:00:00Z') RETURNING id",
+        [clubId],
+      );
+      await pool.query(
+        'INSERT INTO book_club_proposals (id, poll_id, book_id, proposed_by) VALUES (gen_random_uuid(), $1, $2, $3)',
+        [poll.rows[0]!.id, proposed.id.value, READER],
+      );
+
+      assert.equal(await repo.deleteIfUnshelvedCommunityBook(round.id), false);
+      assert.equal(await repo.deleteIfUnshelvedCommunityBook(proposed.id), false);
+      assert.equal(await exists(round), true);
+      assert.equal(await exists(proposed), true);
+    });
   });
 
   test('findByIsbn returns the book with that ISBN-13, or null', async () => {
@@ -204,6 +289,21 @@ describe('DrizzleBookRepository Integration', () => {
   });
 
   describe('search', () => {
+    test('never finds a reader-added book, by title, author or ISBN (#178)', async () => {
+      const book = Book.create({
+        title: 'The Lost Notebook',
+        isbn13: '9780451524935',
+        isCommunityAdded: true,
+      });
+      await repo.save(book);
+      await addAuthor(book, 'Rosa Pereira');
+      await repo.save(Book.create({ title: 'The Lost World' }));
+
+      assert.deepEqual(titles(await repo.search('lost', 20)), ['The Lost World']);
+      assert.deepEqual(await repo.search('Rosa Pereira', 20), []);
+      assert.deepEqual(await repo.search('9780451524935', 20), []);
+    });
+
     test('finds a title despite a typo', async () => {
       await repo.save(Book.create({ title: "Harry Potter and the Philosopher's Stone" }));
       await repo.save(Book.create({ title: 'Dune' }));

@@ -1,4 +1,4 @@
-// @req F-EXP-04
+// @req F-EXP-04 F-BOOK-02
 import { test, describe, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../../src/app.js';
@@ -99,6 +99,50 @@ describe('Explore API', () => {
         body.trending.map((e) => [e.book.id, e.readers]),
         [[dune.id.value, 1]],
       );
+      assert.deepEqual(body.suggestions, []);
+    });
+  });
+
+  test('GET /explore leaves out reader-added books, which are private (#178)', async () => {
+    const notebook = Book.create({ title: 'The Lost Notebook', isCommunityAdded: true });
+    await bookRepository.save(notebook);
+    for (const book of [dune, notebook]) {
+      await pool.query(
+        `INSERT INTO reading_sessions (user_id, book_id, started_at, ended_at, duration_seconds, counted_minutes)
+         VALUES ($1, $2, now() - interval '1 hour', now() - interval '30 minutes', 1800, 30)`,
+        [USER_ID, book.id.value],
+      );
+      await pool.query(
+        `INSERT INTO reading_status (user_id, book_id, status, created_at)
+         VALUES ($1, $2, 'in-progress', now() - interval '1 minute')`,
+        [USER_ID, book.id.value],
+      );
+    }
+
+    await withApp(app, async (baseUrl) => {
+      const response = await fetch(`${baseUrl}/explore`, { headers: authHeader(USER_ID) });
+      const body = (await response.json()) as {
+        mostReadThisWeek: { book: { id: string } }[];
+        trending: { book: { id: string } }[];
+      };
+      assert.deepEqual(
+        body.mostReadThisWeek.map((e) => e.book.id),
+        [dune.id.value],
+      );
+      assert.deepEqual(
+        body.trending.map((e) => e.book.id),
+        [dune.id.value],
+      );
+    });
+  });
+
+  test('GET /explore never suggests a reader-added book', async () => {
+    await truncateTables(pool, ['books']);
+    await bookRepository.save(Book.create({ title: 'The Lost Notebook', isCommunityAdded: true }));
+
+    await withApp(app, async (baseUrl) => {
+      const response = await fetch(`${baseUrl}/explore`, { headers: authHeader(USER_ID) });
+      const body = (await response.json()) as { suggestions: unknown[] };
       assert.deepEqual(body.suggestions, []);
     });
   });

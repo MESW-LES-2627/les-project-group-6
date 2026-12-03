@@ -261,11 +261,13 @@ Feature: Home
 **Rules**
 
 1. When a search returns no result, the user sees an "Add this book" option.
-2. Required: title. Optional: author, genre, page count, ISBN, cover image.
+2. Required: title. Optional: author, genre, page count, ISBN, cover image. An ISBN must be a valid ISBN-13 (13 digits, hyphens or spaces allowed, valid check digit); if another book already has it, the form says so on the ISBN field.
 3. With no cover uploaded, the book gets a **default cover** showing its title.
 4. A user-added book is immediately usable by its creator (library, sessions, groups).
-5. A user-added book is visible to other users in search and marked as "added by the community". **[Proposed default]**
-6. Before creating it, the system warns if a book with a very similar title and author already exists, to avoid duplicates.
+5. A user-added book is **private to its creator**: other users do not find it in search, Explore lists or by its link (its page answers "not found"). It never becomes public; there is no app-level approval. It is tied to its creator only by being in their library: removing it from the library deletes the book, with its reading sessions. *(Decided 2026-12-03, #178.)*
+6. In a challenge, a member can **ask the admin to let one of their added books count**. They can ask for a book they have not finished, once per challenge; a rejected book cannot be asked for again. The admin sees only the title, authors and description the creator typed in, and accepts or rejects it. The admin's own added books count as soon as the admin adds them. Next to the request button, the member sees each of their requests in that challenge and where it stands (waiting, counts, rejected). Leaving the challenge deletes the member's requests there; after being invited back, they can ask again. Book clubs only use catalogue books, never added ones.
+7. Reading an added book counts in a challenge (minutes, pages, finished books) **only for its creator and only from the moment the admin accepts it** there: sessions that end after the acceptance, and the book if it is finished on or after that day. Reading done before, even inside the challenge, never counts. Once accepted, the other members see only its **title** on the leaderboard, as plain text that never opens the book page; its page and other details stay hidden from them (the page answers "not found").
+8. Before creating it, the system warns if a book with a very similar title and author already exists, to avoid duplicates.
 
 **Acceptance scenarios**
 
@@ -282,6 +284,31 @@ Feature: Add a missing book
     Given the catalog has "The Hobbit" by J.R.R. Tolkien
     When I try to add "The Hobbit" by Tolkien
     Then I am shown the existing book and asked whether I still want to create a new one
+
+  Scenario: An added book is private to its creator
+    Given I added "The Lost Notebook"
+    When another user searches the catalog or opens the book's link
+    Then the book is not listed
+    And the book page answers "not found"
+
+  Scenario: Ask for an added book to count in a challenge
+    Given I added "The Lost Notebook", have not finished it, and I am a member of the challenge "Night Readers"
+    When I ask for it to count and the admin accepts
+    Then my reading in "The Lost Notebook" from then on counts on the leaderboard
+    And my request shows "Counts" next to it
+    And the other members see its title there, as plain text
+    But they cannot open the book's page
+
+  Scenario: An added book does not count until accepted
+    Given I am in a challenge ranked by minutes and "The Lost Notebook" is not accepted there
+    When I read "The Lost Notebook" for 30 minutes
+    Then those 30 minutes do not count on the leaderboard
+    And they still do not count after the admin accepts the book
+
+  Scenario: The admin's own added book
+    Given I am the admin of "Night Readers" and I added "My Diary"
+    When I add it to the challenge
+    Then it counts for me at once, with no request to answer
 ```
 
 #### F-BOOK-03 — Find a book by ISBN · Should
@@ -1050,6 +1077,6 @@ Feature: Badges
 | Q7 | Can sessions be added manually (e.g. "I read 30 min on paper yesterday")? | Allowed for the profile only, never for groups |
 | Q8 | Can a user be in a challenge and a book club at the same time, with one session counting in both? | Yes, if the session matches both groups' rules |
 | Q9 | Interface language? | To decide (NFR-17) |
-| Q10 | Is there an app-level administrator (moderation, merging duplicate books)? | Yes, a minimal admin role (TFR-19) |
+| Q10 | Is there an app-level administrator (moderation, merging duplicate books)? | No. Added books stay private to their creator and can only be shared with a group by its admin (F-BOOK-02, decided 2026-12-03) |
 | Q11 | Maximum group size? | 50 members (NFR-10) |
 | Q12 | Is the "Top books this weekend" list global or only among friends? | Global, with a friends variant |

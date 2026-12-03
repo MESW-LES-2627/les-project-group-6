@@ -2,7 +2,7 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ApiBook } from '@/services/api';
+import { ApiError, type ApiBook } from '@/services/api';
 import AddBookModal from '../AddBookModal.vue';
 
 const api = vi.hoisted(() => ({
@@ -111,8 +111,27 @@ describe('AddBookModal', () => {
     await flushPromises();
 
     expect(api.addBook).toHaveBeenCalledWith({ title: 'Middlemarch' });
-    expect(api.addToLibrary).toHaveBeenCalledWith('b9');
+    // The server shelves the new book itself.
+    expect(api.addToLibrary).not.toHaveBeenCalled();
     expect(wrapper.emitted('added')).toHaveLength(1);
+  });
+
+  it('shows a taken ISBN on the ISBN field and keeps the form open', async () => {
+    api.addBook.mockRejectedValue(
+      new ApiError('A book with this ISBN already exists', 409, 'ISBN_TAKEN'),
+    );
+    const wrapper = mountModal();
+
+    await wrapper.get('.manual-link').trigger('click');
+    await wrapper.get('#add-book-title-input').setValue('Middlemarch');
+    await wrapper.get('#add-book-isbn').setValue('9780451524935');
+    await wrapper.get('.add-book form').trigger('submit');
+    await flushPromises();
+
+    expect(wrapper.get('#add-book-isbn-error').text()).toContain(
+      'A book with this ISBN already exists',
+    );
+    expect(wrapper.emitted('added')).toBeUndefined();
   });
 
   it('opens the manual form without a search', async () => {

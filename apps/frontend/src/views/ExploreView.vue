@@ -10,7 +10,7 @@ import PageHeader from '@/components/layout/PageHeader.vue';
 import PageSkeleton from '@/components/layout/PageSkeleton.vue';
 import {
   addBook,
-  addToLibrary,
+  ApiError,
   getExplore,
   mapApiBookToLibraryBook,
   searchBooks,
@@ -245,21 +245,25 @@ function onResultTabKeydown(event: KeyboardEvent, pressed: ResultTabId) {
 const adding = ref(false);
 const saving = ref(false);
 const addError = ref('');
+const isbnError = ref('');
 
 watch(query, () => {
   adding.value = false;
   addError.value = '';
+  isbnError.value = '';
 });
 
 async function saveBook(payload: NewBookPayload) {
   saving.value = true;
   addError.value = '';
+  isbnError.value = '';
   try {
+    // The server shelves the new book as "Not started" itself.
     const book = await addBook(payload);
-    await addToLibrary(book.id);
     await router.push({ name: 'book-detail', params: { bookId: book.id } });
   } catch (e) {
-    addError.value = (e as Error).message || "Couldn't add the book.";
+    if (e instanceof ApiError && e.code === 'ISBN_TAKEN') isbnError.value = e.message;
+    else addError.value = (e as Error).message || "Couldn't add the book.";
   } finally {
     saving.value = false;
   }
@@ -325,6 +329,7 @@ onBeforeUnmount(() => {
             :initial-title="query"
             :saving="saving"
             :error="addError"
+            :isbn-error="isbnError"
             @submit="saveBook"
             @cancel="adding = false"
           />

@@ -7,6 +7,7 @@ import AppModal from '@/components/layout/AppModal.vue';
 import {
   addBook,
   addToLibrary,
+  ApiError,
   mapApiBookToLibraryBook,
   searchBooks,
   type NewBookPayload,
@@ -107,6 +108,7 @@ const manualOpen = ref(false);
 const manualTitle = ref('');
 const saving = ref(false);
 const saveError = ref('');
+const isbnError = ref('');
 
 function openManualForm() {
   manualTitle.value = query.value;
@@ -116,12 +118,14 @@ function openManualForm() {
 async function saveBook(payload: NewBookPayload) {
   saving.value = true;
   saveError.value = '';
+  isbnError.value = '';
   try {
-    const book = await addBook(payload);
-    await addToLibrary(book.id);
+    // The server shelves the new book as "Not started" itself.
+    await addBook(payload);
     emit('added');
   } catch (e) {
-    saveError.value = (e as Error).message || "Couldn't add the book.";
+    if (e instanceof ApiError && e.code === 'ISBN_TAKEN') isbnError.value = e.message;
+    else saveError.value = (e as Error).message || "Couldn't add the book.";
   } finally {
     saving.value = false;
   }
@@ -184,6 +188,7 @@ onBeforeUnmount(() => {
       :initial-title="manualTitle"
       :saving="saving"
       :error="saveError"
+      :isbn-error="isbnError"
       @submit="saveBook"
       @cancel="manualOpen = false"
     />

@@ -174,6 +174,21 @@ CREATE TABLE member (
     PRIMARY KEY (group_id, user_id)
 );
 
+-- A reader-added (private) book a member asked the group admin to share with the group (#178).
+-- Tied to the requester's membership: it is deleted when they leave the group.
+CREATE TABLE group_books (
+    group_id UUID NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+    book_id UUID NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+    requested_by UUID NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'requested'
+        CHECK (status IN ('requested', 'approved', 'rejected')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    -- When the admin answered; reading in an approved book counts from then on.
+    answered_at TIMESTAMPTZ,
+    PRIMARY KEY (group_id, book_id),
+    FOREIGN KEY (group_id, requested_by) REFERENCES member(group_id, user_id) ON DELETE CASCADE
+);
+
 -- Specific group subtype focused on structured communal reading of designated books.
 CREATE TABLE book_clubs (
     group_id UUID PRIMARY KEY REFERENCES groups(id) ON DELETE CASCADE

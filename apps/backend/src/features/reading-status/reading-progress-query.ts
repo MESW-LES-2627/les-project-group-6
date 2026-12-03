@@ -2,7 +2,11 @@ import { and, eq, gte, inArray, lte, or, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { readingStatus } from '../../database/schema.js';
 import { isoDay } from '../../utils/calendar.js';
-import type { RankingWindow, ReaderWindow } from '../reading-session/reading-activity-query.js';
+import {
+  catalogueBook,
+  type RankingWindow,
+  type ReaderWindow,
+} from '../reading-session/reading-activity-query.js';
 
 /**
  * `mostAdded` returns the books tied at the last place, but never more than this many times
@@ -50,7 +54,7 @@ export interface ReadingProgressQuery {
    * Books ranked by how many readers added them to their library in [from, to). Every
    * book tied at the last place is returned too, so there may be more than `limit` (at most
    * `limit * MOST_ADDED_CEILING_FACTOR`); tied books come in no set order and the caller
-   * breaks the ties.
+   * breaks the ties. Reader-added books are private to their readers (#178) and left out.
    */
   mostAdded(window: RankingWindow): Promise<BookReaders[]>;
 
@@ -94,6 +98,7 @@ export class DrizzleReadingProgressQuery implements ReadingProgressQuery {
         from ${readingStatus}
         where ${readingStatus.createdAt} >= ${window.from.toISOString()}
           and ${readingStatus.createdAt} < ${window.to.toISOString()}
+          and ${catalogueBook(readingStatus.bookId)}
         group by ${readingStatus.bookId}
         order by "readers" desc
         fetch first ${window.limit} rows with ties
@@ -116,6 +121,7 @@ export class DrizzleReadingProgressQuery implements ReadingProgressQuery {
               and(
                 eq(readingStatus.userId, w.userId),
                 gte(readingStatus.finishedOn, isoDay(w.from)),
+                w.bookId ? eq(readingStatus.bookId, w.bookId) : undefined,
               ),
             ),
           ),

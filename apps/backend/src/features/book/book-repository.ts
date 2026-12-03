@@ -1,15 +1,30 @@
-import { eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, exists, inArray, notExists, or, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { authors, bookAuthors, books } from '../../database/schema.js';
+import {
+  authors,
+  bookAuthors,
+  bookClubProposals,
+  bookClubRounds,
+  books,
+  readingStatus,
+} from '../../database/schema.js';
 import { bookMatch, folded, withWordSimilarityThreshold } from '../../database/text-search.js';
 import { authorNamesByBook } from './book-authors-query.js';
+import type { UserId } from '../user/user.js';
 import { Book, BookId, BookTitle, Isbn13, PageCount } from './book.js';
 
 export interface IBookRepository {
   findById(id: BookId): Promise<Book | null>;
   /**
+   * #178: the book if `viewer` may see it: a catalogue book, or a reader-added book that is
+   * in their library. Otherwise null, as if it did not exist. Approval in a group only lets
+   * the book count for its reader there; it shows the book to nobody else.
+   */
+  findVisibleTo(id: BookId, viewer: UserId): Promise<Book | null>;
+  /**
    * F-EXP-01: books whose title or author looks like `query` (small typos,
    * missing accents) or whose ISBN starts with its digits, best match first.
+   * Reader-added books are private (#178) and never match.
    */
   search(query: string, limit: number): Promise<Book[]>;
   /** The books that exist among these ids, in no particular order. */
@@ -22,10 +37,15 @@ export interface IBookRepository {
    * book already has this ISBN-13, nothing is written and that book is returned instead.
    */
   saveWithAuthors(book: Book, authorNames: readonly string[]): Promise<Book>;
-  /** Up to `limit` books picked at random from the catalogue. */
+  /** Up to `limit` catalogue books picked at random; reader-added books are never picked (#178). */
   random(limit: number): Promise<Book[]>;
   save(book: Book): Promise<void>;
   delete(id: BookId): Promise<boolean>;
+  /**
+   * #178: deletes a reader-added book once no reader has it in their library. A book a book
+   * club uses (a round or a vote proposal) is kept. True when the book was deleted.
+   */
+  deleteIfUnshelvedCommunityBook(id: BookId): Promise<boolean>;
 }
 
 type BookRow = typeof books.$inferSelect;
@@ -80,6 +100,30 @@ export class DrizzleBookRepository implements IBookRepository {
     return (await withAuthors(this.db, rows))[0] ?? null;
   }
 
+  async findVisibleTo(id: BookId, viewer: UserId): Promise<Book | null> {
+    const rows = await this.db
+      .select()
+      .from(books)
+      .where(
+        and(
+          eq(books.id, id.value),
+          or(
+            eq(books.isCommunityAdded, false),
+            exists(
+              this.db
+                .select({ one: sql`1` })
+                .from(readingStatus)
+                .where(
+                  and(eq(readingStatus.bookId, books.id), eq(readingStatus.userId, viewer.value)),
+                ),
+            ),
+          ),
+        ),
+      )
+      .limit(1);
+    return (await withAuthors(this.db, rows))[0] ?? null;
+  }
+
   async search(query: string, limit: number): Promise<Book[]> {
     const text = query.trim();
     if (!text || limit <= 0) return [];
@@ -89,7 +133,7 @@ export class DrizzleBookRepository implements IBookRepository {
       const rows = await tx
         .select()
         .from(books)
-        .where(sql`${books.id} in (${ids})`)
+        .where(and(sql`${books.id} in (${ids})`, eq(books.isCommunityAdded, false)))
         .orderBy(...order)
         .limit(limit);
       return withAuthors(tx, rows);
@@ -181,6 +225,7 @@ export class DrizzleBookRepository implements IBookRepository {
     const rows = await this.db
       .select()
       .from(books)
+      .where(eq(books.isCommunityAdded, false))
       .orderBy(sql`random()`)
       .limit(limit);
     return withAuthors(this.db, rows);
@@ -209,6 +254,38 @@ export class DrizzleBookRepository implements IBookRepository {
     const deleted = await this.db
       .delete(books)
       .where(eq(books.id, id.value))
+      .returning({ id: books.id });
+    return deleted.length > 0;
+  }
+
+  async deleteIfUnshelvedCommunityBook(id: BookId): Promise<boolean> {
+    // One statement, so a reader shelving the book at the same moment cannot be lost.
+    const deleted = await this.db
+      .delete(books)
+      .where(
+        and(
+          eq(books.id, id.value),
+          eq(books.isCommunityAdded, true),
+          notExists(
+            this.db
+              .select({ one: sql`1` })
+              .from(readingStatus)
+              .where(eq(readingStatus.bookId, books.id)),
+          ),
+          notExists(
+            this.db
+              .select({ one: sql`1` })
+              .from(bookClubRounds)
+              .where(eq(bookClubRounds.bookId, books.id)),
+          ),
+          notExists(
+            this.db
+              .select({ one: sql`1` })
+              .from(bookClubProposals)
+              .where(eq(bookClubProposals.bookId, books.id)),
+          ),
+        ),
+      )
       .returning({ id: books.id });
     return deleted.length > 0;
   }

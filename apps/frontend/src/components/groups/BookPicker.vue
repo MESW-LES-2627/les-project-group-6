@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
 
-import { addBook, authorLine, searchBooks, type ApiBook } from '@/services/api';
+import { authorLine, searchBooks, type ApiBook } from '@/services/api';
 
 export interface PickedBook {
   id: string;
   title: string;
 }
 
-// Picks a book from the catalog by title. A missing book can be added with only
-// its title (F-BOOK-02), so a club never waits for the catalog.
+// Picks a book from the catalog by title. A club reads catalogue books only: a book a
+// reader adds is private to them (#178), so it cannot be created or chosen here.
 const props = withDefaults(
   defineProps<{
     inputId: string;
@@ -26,7 +26,6 @@ const model = defineModel<PickedBook | null>({ default: null });
 const query = ref('');
 const results = ref<ApiBook[]>([]);
 const searched = ref('');
-const busy = ref(false);
 const error = ref('');
 let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -54,24 +53,6 @@ watch(query, (value) => {
 function pick(book: ApiBook) {
   model.value = { id: book.id, title: book.title };
   query.value = '';
-}
-
-async function addTyped() {
-  const title = query.value.trim();
-  if (!title) return;
-  busy.value = true;
-  try {
-    pick(await addBook({ title }));
-  } catch (e) {
-    error.value = (e as Error).message;
-  } finally {
-    busy.value = false;
-  }
-}
-
-function hasExact(): boolean {
-  const title = searched.value.toLowerCase();
-  return results.value.some((b) => b.title.toLowerCase() === title);
 }
 </script>
 
@@ -103,10 +84,8 @@ function hasExact(): boolean {
             </span>
           </button>
         </li>
-        <li v-if="!hasExact()">
-          <button type="button" class="result add" :disabled="busy" @click="addTyped">
-            Add “{{ searched }}” as a new book
-          </button>
+        <li v-if="results.length === 0" class="none">
+          No catalogue book matches “{{ searched }}”.
         </li>
       </ul>
     </template>
@@ -175,10 +154,10 @@ input {
   font-size: var(--font-size-xs);
 }
 
-.add {
-  color: var(--color-primary);
+.none {
+  padding: var(--space-2) var(--space-3);
+  color: var(--color-text-muted);
   font-size: var(--font-size-sm);
-  font-weight: 600;
 }
 
 .picked {

@@ -1,6 +1,23 @@
-import { and, asc, desc, eq, gte, isNotNull, lt, or, sql, type SQL } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  isNotNull,
+  lt,
+  or,
+  sql,
+  type AnyColumn,
+  type SQL,
+} from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { readingSessions } from '../../database/schema.js';
+import { books, readingSessions } from '../../database/schema.js';
+
+/** Only catalogue books: a reader-added book is private to its readers (#178). */
+export function catalogueBook(bookId: AnyColumn): SQL {
+  return sql`${bookId} in (select ${books.id} from ${books} where ${books.isCommunityAdded} = false)`;
+}
 
 /** Counted minutes one reader read in one book. */
 export interface MinutesRead {
@@ -36,6 +53,8 @@ export interface ReaderWindow {
   userId: string;
   /** Inclusive. */
   from: Date;
+  /** Only this book, when given (a reader-added book counts from its approval, #178). */
+  bookId?: string;
 }
 
 export interface ActivityWindow {
@@ -68,7 +87,8 @@ export interface ReadingActivityQuery {
 
   /**
    * Books ranked by the counted minutes of all readers, with the same rule as
-   * `countedMinutes`. Books with no counted minutes are left out.
+   * `countedMinutes`. Books with no counted minutes are left out, and so are reader-added
+   * books, which are private to their readers (#178).
    */
   topBooks(window: RankingWindow): Promise<BookMinutes[]>;
 }
@@ -114,6 +134,7 @@ export class DrizzleReadingActivityQuery implements ReadingActivityQuery {
           isNotNull(readingSessions.endedAt),
           gte(readingSessions.endedAt, window.from.toISOString()),
           lt(readingSessions.endedAt, window.to.toISOString()),
+          catalogueBook(readingSessions.bookId),
         ),
       )
       .groupBy(readingSessions.bookId)
@@ -131,6 +152,7 @@ function endedInWindows(window: ActivityWindow): SQL | undefined {
         and(
           eq(readingSessions.userId, w.userId),
           gte(readingSessions.endedAt, w.from.toISOString()),
+          w.bookId ? eq(readingSessions.bookId, w.bookId) : undefined,
         ),
       ),
     ),

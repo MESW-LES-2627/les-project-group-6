@@ -1,4 +1,4 @@
-// @req F-GRP-04 F-GRP-03
+// @req F-GRP-04 F-GRP-03 F-BOOK-02
 import { test, describe, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createDb } from '../../src/database/pool.js';
@@ -24,7 +24,7 @@ import { createTestPool, truncateTables } from '../helpers/test-db.js';
 
 const ANA = 'a1eebc99-9c0b-4ef8-bb6d-6bb9bd380a11';
 const BEN = 'b2eebc99-9c0b-4ef8-bb6d-6bb9bd380a22';
-const TABLES = ['users', 'books', 'reading_sessions', 'reading_status'];
+const TABLES = ['users', 'books', 'reading_sessions', 'reading_status', 'groups'];
 
 /**
  * A challenge from 5 to 11 November. Ana (admin) joined on 3 November, before the
@@ -194,6 +194,98 @@ describe('Challenge standings per member window Integration', () => {
     assert.deepStrictEqual(
       standings.map((s) => [s.username, s.score, s.books]),
       [['ana', 0, []]],
+    );
+  });
+
+  /** Ana (admin) and Ben as stored members of the challenge, so requests can point at them. */
+  const storeMembers = async (group: ChallengeGroup): Promise<void> => {
+    await pool.query(
+      "INSERT INTO groups (id, name, description, kind, admin_id) VALUES ($1, 'November', '', 'challenge', $2)",
+      [group.id.value, ANA],
+    );
+    await pool.query(
+      "INSERT INTO member (group_id, user_id, role) VALUES ($1, $2, 'admin'), ($1, $3, 'member')",
+      [group.id.value, ANA, BEN],
+    );
+  };
+
+  const request = (group: ChallengeGroup, book: Book, status: string, answeredAt?: string) =>
+    pool.query(
+      `INSERT INTO group_books (group_id, book_id, requested_by, status, answered_at)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [group.id.value, book.id.value, ANA, status, answeredAt ?? null],
+    );
+
+  test('a reader-added book counts only for its approved requester, from the approval on (#178)', async () => {
+    const books = new DrizzleBookRepository(db);
+    const notebook = Book.create({ title: 'The Lost Notebook', isCommunityAdded: true });
+    const diary = Book.create({ title: 'My Diary', isCommunityAdded: true });
+    await books.save(notebook);
+    await books.save(diary);
+    await session(ANA, notebook, '2026-11-06T10:00:00Z', 20); // before the approval
+    await session(ANA, notebook, '2026-11-09T10:00:00Z', 15); // after it
+    await session(ANA, diary, '2026-11-07T10:00:00Z', 10);
+    await session(ANA, dune, '2026-11-08T10:00:00Z', 5);
+    await session(BEN, notebook, '2026-11-08T10:00:00Z', 40);
+    const group = challenge('minutes');
+    await storeMembers(group);
+    const scores = async () =>
+      (await new StandingsQuery(db).forGroup(group)).map((s) => [s.username, s.score, s.books]);
+    const catalogueOnly = [
+      ['ana', 5, [{ bookId: dune.id.value, title: 'Dune', minutes: 5 }]],
+      ['ben', 0, []],
+    ];
+
+    // Not asked for, or asked for and not answered: only the catalogue book counts.
+    const before = await scores();
+    assert.deepStrictEqual(before, catalogueOnly);
+    assert.ok(!JSON.stringify(before).includes('Notebook'));
+    await request(group, notebook, 'requested');
+    assert.deepStrictEqual(await scores(), catalogueOnly);
+
+    // Approved on 7 November: Ana's reading from then on counts, with the title shown to the
+    // group (the book page stays private). Ben's reading in it never counts.
+    await pool.query(
+      "UPDATE group_books SET status = 'approved', answered_at = '2026-11-07T00:00:00Z'",
+    );
+    assert.deepStrictEqual(await scores(), [
+      [
+        'ana',
+        20,
+        [
+          { bookId: notebook.id.value, title: 'The Lost Notebook', minutes: 15 },
+          { bookId: dune.id.value, title: 'Dune', minutes: 5 },
+        ],
+      ],
+      ['ben', 0, []],
+    ]);
+
+    // Rejected: left out again.
+    await pool.query("UPDATE group_books SET status = 'rejected'");
+    assert.deepStrictEqual(await scores(), catalogueOnly);
+  });
+
+  test('a finished reader-added book counts once approved, if finished after the approval day (#178)', async () => {
+    const books = new DrizzleBookRepository(db);
+    const notebook = Book.create({ title: 'The Lost Notebook', isCommunityAdded: true });
+    const diary = Book.create({ title: 'My Diary', isCommunityAdded: true });
+    const letters = Book.create({ title: 'Old Letters', isCommunityAdded: true });
+    for (const book of [notebook, diary, letters]) await books.save(book);
+    await finished(ANA, notebook, '2026-11-08');
+    await finished(ANA, diary, '2026-11-08'); // never approved
+    await finished(ANA, letters, '2026-11-06'); // finished before its approval
+    await finished(ANA, dune, '2026-11-09');
+    const group = challenge('books');
+    await storeMembers(group);
+    await request(group, notebook, 'approved', '2026-11-07T12:00:00Z');
+    await request(group, letters, 'approved', '2026-11-07T12:00:00Z');
+
+    const standings = await new StandingsQuery(db).forGroup(group);
+
+    assert.deepStrictEqual(standings[0]!.score, 2);
+    assert.deepStrictEqual(
+      standings[0]!.books.map((b) => b.title),
+      ['Dune', 'The Lost Notebook'],
     );
   });
 });

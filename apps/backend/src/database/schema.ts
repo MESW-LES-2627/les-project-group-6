@@ -386,6 +386,46 @@ export const member = pgTable(
   ],
 );
 
+// #178 (F-BOOK-02): a reader-added book is private to the readers who shelve it; a member
+// asks the group admin to share it with one group. The request points at the requester's
+// membership, so it goes away when they leave the group (or the group or user is deleted).
+export const groupBooks = pgTable(
+  'group_books',
+  {
+    groupId: uuid('group_id').notNull(),
+    bookId: uuid('book_id').notNull(),
+    requestedBy: uuid('requested_by').notNull(),
+    status: varchar({ length: 20 }).default('requested').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' })
+      .default(sql`CURRENT_TIMESTAMP`)
+      .notNull(),
+    // When the admin answered; reading in an approved book counts from then on (#178).
+    answeredAt: timestamp('answered_at', { withTimezone: true, mode: 'string' }),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.groupId],
+      foreignColumns: [groups.id],
+      name: 'group_books_group_id_fkey',
+    }).onDelete('cascade'),
+    foreignKey({
+      columns: [table.bookId],
+      foreignColumns: [books.id],
+      name: 'group_books_book_id_fkey',
+    }).onDelete('cascade'),
+    foreignKey({
+      columns: [table.groupId, table.requestedBy],
+      foreignColumns: [member.groupId, member.userId],
+      name: 'group_books_requested_by_fkey',
+    }).onDelete('cascade'),
+    primaryKey({ columns: [table.groupId, table.bookId], name: 'group_books_pkey' }),
+    check(
+      'group_books_status_check',
+      sql`${table.status} IN ('requested', 'approved', 'rejected')`,
+    ),
+  ],
+);
+
 // Group chat (ADR-0006). `seq` orders messages and is the catch-up cursor;
 // (author_id, client_id) makes a retried send idempotent.
 export const groupMessages = pgTable(

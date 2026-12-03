@@ -48,13 +48,39 @@ describe('AddBookForm', () => {
 
   it('sends the ISBN and description when filled in', async () => {
     const wrapper = mountForm('Diary');
-    await wrapper.get('#add-book-isbn').setValue(' 9780000000001 ');
+    await wrapper.get('#add-book-isbn').setValue(' 978-0-451-52493-5 ');
     await wrapper.get('#add-book-description').setValue('  Family notes  ');
     await wrapper.get('form').trigger('submit');
 
     expect(wrapper.emitted('submit')).toEqual([
-      [{ title: 'Diary', isbn13: '9780000000001', description: 'Family notes' }],
+      [{ title: 'Diary', isbn13: '978-0-451-52493-5', description: 'Family notes' }],
     ]);
+  });
+
+  it.each(['12345', '9780000000001', '978045152493X'])(
+    'rejects %s, which is not a valid ISBN-13, and sends nothing',
+    async (isbn) => {
+      const wrapper = mountForm('Diary');
+      await wrapper.get('#add-book-isbn').setValue(isbn);
+      await wrapper.get('form').trigger('submit');
+
+      expect(wrapper.get('#add-book-isbn-error').text()).toBe(
+        'Enter a valid 13-digit ISBN, or leave it empty',
+      );
+      expect(wrapper.get('#add-book-isbn').attributes('aria-invalid')).toBe('true');
+      expect(wrapper.emitted('submit')).toBeUndefined();
+    },
+  );
+
+  it("shows the server's ISBN error on the ISBN field", () => {
+    const wrapper = mount(AddBookForm, {
+      props: { saving: false, isbnError: 'A book with this ISBN already exists' },
+    });
+
+    expect(wrapper.get('#add-book-isbn-error').text()).toBe(
+      'A book with this ISBN already exists. Check the number, or leave it empty.',
+    );
+    expect(wrapper.get('#add-book-isbn').attributes('aria-invalid')).toBe('true');
   });
 
   it('sends the year published when filled in', async () => {
