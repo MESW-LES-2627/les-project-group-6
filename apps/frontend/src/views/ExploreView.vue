@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import AddBookForm from '@/components/explore/AddBookForm.vue';
 import BookSearchResults from '@/components/explore/BookSearchResults.vue';
@@ -250,6 +250,18 @@ watch(query, () => {
   addError.value = '';
 });
 
+const addBookForm = useTemplateRef<InstanceType<typeof AddBookForm>>('addBookForm');
+
+/** Opens the add form and moves focus to its title, so the reader sees where it opened. */
+async function openAddForm() {
+  addError.value = '';
+  adding.value = true;
+  await nextTick();
+  const el = addBookForm.value?.$el as HTMLElement | undefined;
+  el?.scrollIntoView?.({ block: 'nearest' });
+  el?.querySelector<HTMLInputElement>('#add-book-title-input')?.focus();
+}
+
 async function saveBook(payload: NewBookPayload) {
   saving.value = true;
   addError.value = '';
@@ -281,6 +293,14 @@ onBeforeUnmount(() => {
 
     <div class="search-column">
       <ExploreSearchBar v-model="draft" @submit="search" />
+
+      <!-- F-BOOK-02: adding a missing book is reachable before any search, without scrolling -->
+      <p v-if="!adding" class="muted add-entry">
+        Can't find a book?
+        <button type="button" class="button-outline button-small" @click="openAddForm">
+          Add book
+        </button>
+      </p>
 
       <template v-if="query">
         <div class="page-tabs result-tabs" role="tablist" aria-label="Search results">
@@ -316,16 +336,7 @@ onBeforeUnmount(() => {
             :loading="booksLoading && bookResults.length === 0"
             :error="bookError"
             @clear="search('')"
-            @add="adding = true"
-          />
-
-          <AddBookForm
-            v-if="adding"
-            :initial-title="query"
-            :saving="saving"
-            :error="addError"
-            @submit="saveBook"
-            @cancel="adding = false"
+            @add="openAddForm"
           />
         </div>
 
@@ -345,6 +356,16 @@ onBeforeUnmount(() => {
           />
         </div>
       </template>
+
+      <AddBookForm
+        v-if="adding"
+        ref="addBookForm"
+        :initial-title="query"
+        :saving="saving"
+        :error="addError"
+        @submit="saveBook"
+        @cancel="adding = false"
+      />
     </div>
 
     <section class="trending" aria-labelledby="trending-title">
@@ -401,6 +422,15 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+}
+
+.add-entry {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+  margin: 0;
+  font-size: var(--font-size-sm);
 }
 
 .result-tabs .count {

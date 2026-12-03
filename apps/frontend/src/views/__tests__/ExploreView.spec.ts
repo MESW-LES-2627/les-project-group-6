@@ -1,4 +1,4 @@
-// @req F-EXP-01 F-EXP-04 F-SOC-02
+// @req F-EXP-01 F-EXP-04 F-SOC-02 F-BOOK-02
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -313,10 +313,7 @@ describe('ExploreView', () => {
     api.addToLibrary.mockReset().mockResolvedValue();
     const { wrapper, router } = await mountView("/explore?q=My grandmother's diary");
 
-    await wrapper
-      .findAll('.link-button')
-      .find((b) => b.text() === 'Add this book')!
-      .trigger('click');
+    await wrapper.get('.add-missing').trigger('click');
     await wrapper.get('.add-book form').trigger('submit');
     await flushPromises();
 
@@ -499,11 +496,55 @@ describe('ExploreView', () => {
   });
 
   async function openAddForm(wrapper: VueWrapper) {
-    await wrapper
-      .findAll('.link-button')
-      .find((b) => b.text() === 'Add this book')!
-      .trigger('click');
+    await wrapper.get('.add-missing').trigger('click');
   }
+
+  describe('Add book entry (F-BOOK-02)', () => {
+    const addEntry = (wrapper: VueWrapper) =>
+      wrapper.findAll('.add-entry button').find((b) => b.text() === 'Add book');
+
+    it('shows "Add book" next to the search bar before any search', async () => {
+      const { wrapper } = await mountView();
+
+      expect(addEntry(wrapper)?.exists()).toBe(true);
+      expect(wrapper.find('.add-book').exists()).toBe(false);
+    });
+
+    it('opens an empty add form without a search and saves the book', async () => {
+      api.addBook.mockReset().mockResolvedValue(book('b7', 'Zine'));
+      api.addToLibrary.mockReset().mockResolvedValue();
+      const { wrapper, router } = await mountView();
+
+      await addEntry(wrapper)!.trigger('click');
+      await flushPromises();
+
+      const title = wrapper.get<HTMLInputElement>('#add-book-title-input');
+      expect(title.element.value).toBe('');
+      expect(addEntry(wrapper)).toBeUndefined();
+
+      await title.setValue('Zine');
+      await wrapper.get('.add-book form').trigger('submit');
+      await flushPromises();
+
+      expect(api.addBook).toHaveBeenCalledWith({ title: 'Zine' });
+      expect(router.currentRoute.value.fullPath).toBe('/library/b7');
+    });
+
+    it('prefills the title with the search and brings the entry back on cancel', async () => {
+      const { wrapper } = await mountView('/explore?q=Dune');
+
+      await addEntry(wrapper)!.trigger('click');
+      await flushPromises();
+      expect(wrapper.get<HTMLInputElement>('#add-book-title-input').element.value).toBe('Dune');
+
+      await wrapper
+        .findAll('.add-book button')
+        .find((b) => b.text() === 'Cancel')!
+        .trigger('click');
+      expect(wrapper.find('.add-book').exists()).toBe(false);
+      expect(addEntry(wrapper)?.exists()).toBe(true);
+    });
+  });
 
   it('shows the error and stays on the page when adding a book fails', async () => {
     api.searchBooks.mockResolvedValue([]);
