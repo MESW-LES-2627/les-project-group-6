@@ -1,7 +1,6 @@
 import type { Clock } from '../../utils/clock.js';
 import { NotFoundError } from '../../utils/errors.js';
 import type { IBookRepository } from '../book/book-repository.js';
-import { BookId } from '../book/book.js';
 import type { SystemMessages } from '../group-chat/chat-service.js';
 import { GroupId } from '../group/group.js';
 import { UserId } from '../user/user.js';
@@ -9,6 +8,7 @@ import type { BookClub } from './book-club.js';
 import type { IBookClubRepository } from './book-club-repository.js';
 import { BookPoll, PollRuleError, ProposalId } from './book-poll.js';
 import type { IBookPollRepository } from './book-poll-repository.js';
+import { clubBook } from './club-book.js';
 
 export interface OpenPollCommand {
   userId: unknown;
@@ -56,10 +56,10 @@ export class BookPollService {
   async propose(groupId: unknown, userId: unknown, bookId: unknown): Promise<BookPoll> {
     const club = await this.club(groupId);
     const poll = await this.current(club);
-    const book = await this.books.findById(BookId.of(bookId));
-    if (!book) throw new NotFoundError('Book');
+    const by = UserId.of(userId);
+    const book = await clubBook(this.books, bookId, by);
 
-    poll.propose(club, UserId.of(userId), book.id, this.now());
+    poll.propose(club, by, book.id, this.now());
     await this.polls.save(poll);
     return poll;
   }

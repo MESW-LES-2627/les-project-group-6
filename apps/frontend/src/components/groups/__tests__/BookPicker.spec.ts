@@ -42,26 +42,24 @@ describe('BookPicker', () => {
     await wrapper.get('#pick').setValue('Emma');
     await vi.waitFor(() => expect(wrapper.findAll('.result')).toHaveLength(2));
     expect(searchBooks).toHaveBeenCalledWith('Emma');
-    // An exact match exists, so there is no "add" option
-    expect(wrapper.text()).not.toContain('as a new book');
 
     await wrapper.findAll('.result')[0]!.trigger('click');
 
     expect(wrapper.emitted('update:modelValue')![0]).toEqual([{ id: 'b1', title: 'Emma' }]);
   });
 
-  it('adds a missing book with only its title', async () => {
+  it('only offers catalogue books and cannot create one (#178)', async () => {
     searchBooks.mockResolvedValue([]);
-    addBook.mockResolvedValue(book('b9', 'Middlemarch'));
     const wrapper = mountPicker();
 
     await wrapper.get('#pick').setValue('Middlemarch');
-    await vi.waitFor(() => expect(wrapper.text()).toContain('Add “Middlemarch” as a new book'));
-    await wrapper.get('.add').trigger('click');
-    await vi.waitFor(() => expect(wrapper.emitted('update:modelValue')).toBeTruthy());
+    await vi.waitFor(() =>
+      expect(wrapper.text()).toContain('No catalogue book matches “Middlemarch”.'),
+    );
 
-    expect(addBook).toHaveBeenCalledWith({ title: 'Middlemarch' });
-    expect(wrapper.emitted('update:modelValue')![0]).toEqual([{ id: 'b9', title: 'Middlemarch' }]);
+    expect(wrapper.find('.result').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain('as a new book');
+    expect(addBook).not.toHaveBeenCalled();
   });
 
   it('shows the error when the search fails', async () => {
@@ -72,19 +70,6 @@ describe('BookPicker', () => {
 
     await vi.waitFor(() => expect(wrapper.text()).toContain('Search is down'));
     expect(wrapper.find('.result').exists()).toBe(false);
-  });
-
-  it('shows the error when adding a new book fails', async () => {
-    searchBooks.mockResolvedValue([]);
-    addBook.mockRejectedValue(new Error('Could not add the book'));
-    const wrapper = mountPicker();
-
-    await wrapper.get('#pick').setValue('Middlemarch');
-    await vi.waitFor(() => expect(wrapper.find('.add').exists()).toBe(true));
-    await wrapper.get('.add').trigger('click');
-
-    await vi.waitFor(() => expect(wrapper.text()).toContain('Could not add the book'));
-    expect(wrapper.emitted('update:modelValue')).toBeUndefined();
   });
 
   it('shows the picked book and clears it on Change', async () => {

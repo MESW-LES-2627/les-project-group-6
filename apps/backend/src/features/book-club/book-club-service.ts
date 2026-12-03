@@ -1,7 +1,7 @@
 import type { Clock } from '../../utils/clock.js';
 import { NotFoundError } from '../../utils/errors.js';
 import type { IBookRepository } from '../book/book-repository.js';
-import { BookId, type Book } from '../book/book.js';
+import type { BookId } from '../book/book.js';
 import type { SystemMessages } from '../group-chat/chat-service.js';
 import {
   GroupId,
@@ -16,6 +16,7 @@ import { UserId } from '../user/user.js';
 import { BookClub, type Round, type RoundOutcome } from './book-club.js';
 import type { IBookClubRepository } from './book-club-repository.js';
 import type { IBookPollRepository } from './book-poll-repository.js';
+import { clubBook } from './club-book.js';
 
 export interface CreateBookClubCommand {
   userId: unknown;
@@ -76,7 +77,7 @@ export class BookClubService implements MemberJoinedListener {
     const adminId = UserId.of(command.userId);
     const admin = await this.users.findById(adminId);
     if (!admin) throw new NotFoundError('User');
-    const book = await this.book(command.bookId);
+    const book = await clubBook(this.books, command.bookId, adminId);
     const now = this.now();
 
     const club = BookClub.create(
@@ -117,7 +118,7 @@ export class BookClubService implements MemberJoinedListener {
   async startNextRound(id: unknown, command: StartRoundCommand): Promise<BookClubView> {
     const club = await this.load(id);
     const by = UserId.of(command.userId);
-    const book = await this.book(command.bookId);
+    const book = await clubBook(this.books, command.bookId, by);
     const now = this.now();
     const current = await this.roundView(club, club.currentRound, now);
 
@@ -170,12 +171,6 @@ export class BookClubService implements MemberJoinedListener {
   private async addToLibrary(userId: UserId, bookId: BookId): Promise<void> {
     if (await this.statuses.findByUserAndBook(userId, bookId)) return;
     await this.statuses.save(ReadingStatus.create(userId, bookId));
-  }
-
-  private async book(raw: unknown): Promise<Book> {
-    const book = await this.books.findById(BookId.of(raw));
-    if (!book) throw new NotFoundError('Book');
-    return book;
   }
 
   private async load(id: unknown): Promise<BookClub> {
