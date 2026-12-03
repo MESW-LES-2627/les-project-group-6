@@ -46,6 +46,9 @@ import { groupInviteRoutes } from '../features/group-invite/group-invite-routes.
 import { groupMembershipRoutes } from '../features/group/group-membership-routes.js';
 import { GroupMembershipService } from '../features/group/group-membership-service.js';
 import { GroupInviteService } from '../features/group-invite/group-invite-service.js';
+import type { IGroupBookRepository } from '../features/group-book/group-book-repository.js';
+import { groupBookRoutes } from '../features/group-book/group-book-routes.js';
+import { GroupBookService } from '../features/group-book/group-book-service.js';
 import type { IGroupRosterRepository } from '../features/group/group-roster-repository.js';
 import type { MemberJoinedListener } from '../features/group/group.js';
 import type { IChatMessageRepository } from '../features/group-chat/chat-message-repository.js';
@@ -84,6 +87,8 @@ export interface ApiDependencies {
   groupRosterRepository?: IGroupRosterRepository;
   friendRepository?: IFriendRepository;
   groupInviteRepository?: IGroupInviteRepository;
+  /** Members' requests for their reader-added books to count in a challenge (#178). */
+  groupBookRepository?: IGroupBookRepository;
   bookClubRepository?: IBookClubRepository;
   bookPollRepository?: IBookPollRepository;
   clubProgressQuery?: ClubProgressQuery;
@@ -120,6 +125,7 @@ export function apiRouter(deps: ApiDependencies = {}): Router {
     groupRosterRepository,
     friendRepository,
     groupInviteRepository,
+    groupBookRepository,
     bookClubRepository,
     bookPollRepository,
     clubProgressQuery,
@@ -277,6 +283,10 @@ export function apiRouter(deps: ApiDependencies = {}): Router {
         ),
       ),
     );
+  }
+
+  if (groupRosterRepository && groupBookRepository) {
+    router.use(groupBookRoutes(new GroupBookService(groupBookRepository, groupRosterRepository)));
   }
 
   if (groupRosterRepository) {

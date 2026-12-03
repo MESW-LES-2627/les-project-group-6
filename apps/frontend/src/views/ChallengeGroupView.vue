@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue';
 import { RouterLink } from 'vue-router';
 
+import GroupBookRequests from '@/components/groups/GroupBookRequests.vue';
 import GroupChat from '@/components/groups/GroupChat.vue';
 import GroupLeaderboard from '@/components/groups/GroupLeaderboard.vue';
 import InviteFriends from '@/components/groups/InviteFriends.vue';
@@ -162,6 +163,8 @@ const ranked = computed(() => (myEntry.value?.rank ?? 0) > 0);
             A rematch with the same members and rules is ready to set up.
           </p>
         </section>
+
+        <GroupBookRequests :group-id="challenge.id" :is-admin="isAdmin" />
 
         <LeaveGroup :group-id="challenge.id" :group-name="challenge.name" />
       </div>

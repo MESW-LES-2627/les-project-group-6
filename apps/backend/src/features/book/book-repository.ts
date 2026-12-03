@@ -6,8 +6,6 @@ import {
   bookClubProposals,
   bookClubRounds,
   books,
-  groupBooks,
-  member,
   readingStatus,
 } from '../../database/schema.js';
 import { bookMatch, folded, withWordSimilarityThreshold } from '../../database/text-search.js';
@@ -19,7 +17,8 @@ export interface IBookRepository {
   findById(id: BookId): Promise<Book | null>;
   /**
    * #178: the book if `viewer` may see it: a catalogue book, or a reader-added book that is
-   * in their library or approved for one of their groups. Otherwise null, as if it did not exist.
+   * in their library. Otherwise null, as if it did not exist. Approval in a group only lets
+   * the book count for its reader there; it shows the book to nobody else.
    */
   findVisibleTo(id: BookId, viewer: UserId): Promise<Book | null>;
   /**
@@ -116,19 +115,6 @@ export class DrizzleBookRepository implements IBookRepository {
                 .from(readingStatus)
                 .where(
                   and(eq(readingStatus.bookId, books.id), eq(readingStatus.userId, viewer.value)),
-                ),
-            ),
-            exists(
-              this.db
-                .select({ one: sql`1` })
-                .from(groupBooks)
-                .innerJoin(member, eq(member.groupId, groupBooks.groupId))
-                .where(
-                  and(
-                    eq(groupBooks.bookId, books.id),
-                    eq(groupBooks.status, 'approved'),
-                    eq(member.userId, viewer.value),
-                  ),
                 ),
             ),
           ),

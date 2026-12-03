@@ -121,6 +121,7 @@ export class DrizzleReadingProgressQuery implements ReadingProgressQuery {
               and(
                 eq(readingStatus.userId, w.userId),
                 gte(readingStatus.finishedOn, isoDay(w.from)),
+                w.bookId ? eq(readingStatus.bookId, w.bookId) : undefined,
               ),
             ),
           ),

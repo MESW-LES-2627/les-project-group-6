@@ -711,7 +711,7 @@ export function mapApiGroupToChallengeDetail(
     history: [],
     rules: [{ label: 'Simple timer', on: true }],
     rulesNote:
-      'Any book counts during the competition period. Only reading done after you joined counts. Only finished reading sessions count; cancelled sessions never do.',
+      'Any catalogue book counts during the competition period; a book you added yourself counts only for you, once the admin allows it, and other members see only its title. Only reading done after you joined counts. Only finished reading sessions count; cancelled sessions never do.',
   };
 }
 
@@ -1167,6 +1167,70 @@ export async function answerInvite(
   answer: 'accept' | 'decline',
 ): Promise<ApiGroupInvite> {
   return sendJson('POST', `/group-invites/${id(inviteId)}/${answer}`, {}, `Failed to ${answer}`);
+}
+
+// ---------------------------------------------------------------------------
+// Reader-added books in a challenge (#178)
+// ---------------------------------------------------------------------------
+
+/** A reader-added book in a request: only what its reader typed in. */
+export interface ApiRequestedBook {
+  bookId: string;
+  title: string;
+  authors: string[];
+  description: string | null;
+}
+
+export type ApiBookRequestStatus = 'requested' | 'approved' | 'rejected';
+
+export interface ApiBookRequest {
+  bookId: string;
+  status: ApiBookRequestStatus;
+}
+
+/** One of the reader's own requests in a challenge, with where it stands. */
+export interface ApiMyBookRequest {
+  bookId: string;
+  title: string;
+  authors: string[];
+  status: ApiBookRequestStatus;
+}
+
+/** The reader's added books they may still ask the challenge to count. */
+export async function getRequestableBooks(groupId: string): Promise<ApiRequestedBook[]> {
+  return getJson(`/groups/${id(groupId)}/book-requests/options`, 'Failed to load your books');
+}
+
+/** The reader's own requests in the challenge, newest first. */
+export async function getMyBookRequests(groupId: string): Promise<ApiMyBookRequest[]> {
+  return getJson(`/groups/${id(groupId)}/book-requests/mine`, 'Failed to load your requests');
+}
+
+export async function requestGroupBook(groupId: string, bookId: string): Promise<ApiBookRequest> {
+  return sendJson(
+    'POST',
+    `/groups/${id(groupId)}/book-requests`,
+    { bookId },
+    'Failed to send the request',
+  );
+}
+
+/** The requests waiting for an answer; only the admin may read them. */
+export async function getBookRequests(groupId: string): Promise<ApiRequestedBook[]> {
+  return getJson(`/groups/${id(groupId)}/book-requests`, 'Failed to load book requests');
+}
+
+export async function answerBookRequest(
+  groupId: string,
+  bookId: string,
+  answer: 'approve' | 'reject',
+): Promise<ApiBookRequest> {
+  return sendJson(
+    'POST',
+    `/groups/${id(groupId)}/book-requests/${id(bookId)}/${answer}`,
+    {},
+    `Failed to ${answer} the request`,
+  );
 }
 
 // ---------------------------------------------------------------------------

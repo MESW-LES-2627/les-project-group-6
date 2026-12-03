@@ -53,6 +53,8 @@ export interface ReaderWindow {
   userId: string;
   /** Inclusive. */
   from: Date;
+  /** Only this book, when given (a reader-added book counts from its approval, #178). */
+  bookId?: string;
 }
 
 export interface ActivityWindow {
@@ -150,6 +152,7 @@ function endedInWindows(window: ActivityWindow): SQL | undefined {
         and(
           eq(readingSessions.userId, w.userId),
           gte(readingSessions.endedAt, w.from.toISOString()),
+          w.bookId ? eq(readingSessions.bookId, w.bookId) : undefined,
         ),
       ),
     ),
