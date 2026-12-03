@@ -163,7 +163,10 @@ describe('Book API Endpoints', () => {
       const response = await postBook(baseUrl, { title: 'Mine', isbn13: '9780451524935' });
       assert.strictEqual(response.status, 409);
       const body = (await response.json()) as Record<string, unknown>;
-      assert.ok(!JSON.stringify(body).includes('The Lost Notebook'));
+      assert.deepStrictEqual(body, {
+        error: 'A book with this ISBN already exists',
+        code: 'ISBN_TAKEN',
+      });
       assert.strictEqual(
         await readingStatusRepository.findByUserAndBook(UserId.of(USER_ID), BookId.of(id)),
         null,

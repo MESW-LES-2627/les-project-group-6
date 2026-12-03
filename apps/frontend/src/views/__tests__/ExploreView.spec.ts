@@ -2,7 +2,7 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ApiBook, ApiExplore, UserSearchResult } from '@/services/api';
+import { ApiError, type ApiBook, type ApiExplore, type UserSearchResult } from '@/services/api';
 import ExploreView from '../ExploreView.vue';
 
 const api = vi.hoisted(() => ({
@@ -322,7 +322,8 @@ describe('ExploreView', () => {
     await flushPromises();
 
     expect(api.addBook).toHaveBeenCalledWith({ title: "My grandmother's diary" });
-    expect(api.addToLibrary).toHaveBeenCalledWith('b9');
+    // The server shelves the new book itself.
+    expect(api.addToLibrary).not.toHaveBeenCalled();
     expect(router.currentRoute.value.fullPath).toBe('/library/b9');
   });
 
@@ -518,6 +519,24 @@ describe('ExploreView', () => {
 
     expect(wrapper.get('.add-book').text()).toContain('That ISBN already exists');
     expect(api.addToLibrary).not.toHaveBeenCalled();
+    expect(router.currentRoute.value.path).toBe('/explore');
+  });
+
+  it('shows a taken ISBN on the ISBN field', async () => {
+    api.searchBooks.mockResolvedValue([]);
+    api.addBook
+      .mockReset()
+      .mockRejectedValue(new ApiError('A book with this ISBN already exists', 409, 'ISBN_TAKEN'));
+    const { wrapper, router } = await mountView('/explore?q=Diary');
+
+    await openAddForm(wrapper);
+    await wrapper.get('#add-book-isbn').setValue('9780451524935');
+    await wrapper.get('.add-book form').trigger('submit');
+    await flushPromises();
+
+    expect(wrapper.get('#add-book-isbn-error').text()).toContain(
+      'A book with this ISBN already exists',
+    );
     expect(router.currentRoute.value.path).toBe('/explore');
   });
 
