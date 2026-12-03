@@ -166,7 +166,7 @@ const ranked = computed(() => (myEntry.value?.rank ?? 0) > 0);
 
         <GroupBookRequests :group-id="challenge.id" :is-admin="isAdmin" />
 
-        <LeaveGroup :group-id="challenge.id" :group-name="challenge.name" />
+        <LeaveGroup class="leave" :group-id="challenge.id" :group-name="challenge.name" />
       </div>
     </div>
   </main>
@@ -276,6 +276,11 @@ const ranked = computed(() => (myEntry.value?.rank ?? 0) > 0);
 
 .rematch {
   margin-top: 18px;
+}
+
+/* Clear of the ruled section above it, and of the page bottom. */
+.leave {
+  padding: var(--space-8) 0 var(--space-10);
 }
 
 @media (max-width: 899px) {
