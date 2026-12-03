@@ -21,6 +21,7 @@ A running record of project work and decisions for iteration 3, with the newest 
 |---|---|
 | Library search (#201, F-LIB-01) | `GET /me/library?q=` matches like Explore (typos, accents, ISBN prefix), best match first; the Library page searches on the server while typing with a **Best match** sort. Backend 472 tests, frontend 630 tests pass on `docs/201-library-fuzzy-search` |
 | Reading sessions (#188, F-READ-01) | Home/book actions continue the existing session; the timer reads it without a start request. 605 unit/component tests and 10 mocked desktop/mobile scenarios pass on `feat/188-continue-session` |
+| Reading progress (#189, F-READ-01) | Session completion saves the end page via PR #227. The reading room keeps the entered page when group data arrives late. |
 | Clickable cards | People, books and groups open from anywhere on their card (Explore readers, books and trending, groups list and cards, Home groups and friend requests, library, leaderboard), with a hover tint or cover lift, pointer cursor and Enter on the focused link. Not committed yet; 602 frontend tests pass |
 | Streak (#193, #194, F-READ-04, F-PROF-01) | A day counts from 5 counted minutes in total; Home, my profile and a friend's profile share one streak summary; new `ReadingStreak` component with empty states. Not committed yet |
 | Friend profile (#194, F-PROF-01) | Same layout as my profile: currently reading, shelf, reviews with my own rating on shared books, streak and reading time. Not committed yet |
@@ -208,3 +209,7 @@ A running record of project work and decisions for iteration 3, with the newest 
 - [F-BOOK-02](../../requirements/requirements.md) rules 2, 5, 6 and 7 and two scenarios updated. The [API routes](../../architecture/api_routes.md) list the book request routes and the private-book rules of `POST /book`, `GET /book/:id`, library removal and the standings; the [table UML](../../architecture/table_UML.md) has `GROUP_BOOK`.
 - **Tests.** Standings tests for counting from the acceptance (minutes and finished books); API tests for `/mine`, its status after each answer and the 403 for outsiders; `ISBN_TAKEN` in the book API test; form, modal, Explore, Library and panel component tests. Backend: 593 tests, 96.99% lines; frontend: 716 tests, 98.21% lines; lint, Prettier, typecheck and build pass in both. Not checked in a browser yet.
 
+### 2026-12-03: Keep the entered page when finishing a reading session (#189, F-READ-01)
+
+- PR [#227](https://github.com/MESW-LES-2627/les-project-group-6/pull/227) already sends the end page to the server and saves it to library progress. In the [reading room](../../../apps/frontend/src/views/ActiveSessionView.vue), initialise the page field from the session's start page so late group data cannot overwrite the reader's input.
+- The [regression test](../../../apps/frontend/src/views/__tests__/ActiveSessionView.server.spec.ts) starts on page 100, enters 130, resolves the delayed group request, and verifies that finishing the session still sends page 130.

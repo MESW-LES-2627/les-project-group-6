@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watchEffect } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
 
 import PageSkeleton from '@/components/layout/PageSkeleton.vue';
@@ -105,11 +105,15 @@ function percentOf(page: number): number {
   return pageCount.value ? Math.round((page / pageCount.value) * 100) : 0;
 }
 
-watchEffect(() => {
-  if (!book.value || !session.value) return;
-  currentPage.value = session.value.startPage;
-  percentage.value = percentOf(session.value.startPage);
-});
+// Group details can arrive after the reader has entered their end page.
+watch(
+  () => session.value?.startPage,
+  (startPage) => {
+    if (startPage === undefined) return;
+    currentPage.value = startPage;
+    percentage.value = percentOf(startPage);
+  },
+);
 
 /** A session started before pages were tracked has no start page and counts 0 pages. */
 const tracksPages = computed(() => serverSession.value?.startPage !== null);

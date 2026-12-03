@@ -537,3 +537,20 @@ The gaps:
 #### Explanation of Changes
 Added the member's request status list to the challenge panel; made an accepted book count only from the acceptance (new `answered_at` column, migration `0020`, and reader windows limited to one book); added migration `0021` to delete reader-added books no reader has; validated the ISBN-13 in the add-book form and showed the server's `ISBN_TAKEN` on the ISBN field; removed the extra `addToLibrary` call after adding a book. Updated F-BOOK-02 and the tests. Details are in the [iteration log](log.md).
 
+### 2026-12-03: Keep the entered end page in the reading room
+
+- **Date:** 2026-12-03
+- **Author:** Segun Israel Adesanya
+- **Model:** GPT-6
+- **Tool:** Codex
+- **Domain:** frontend, testing
+
+#### Prompt
+
+```text
+now lets work on issue #189
+```
+
+#### Explanation of Changes
+
+Traced the existing page persistence from PR #227 and fixed a reading-room regression where the group request reset an edited end page. Added a component test for the page 100 to 130 scenario.
