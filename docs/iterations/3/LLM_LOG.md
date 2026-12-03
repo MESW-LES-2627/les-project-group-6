@@ -414,3 +414,42 @@ Can you look at my database schema and clean or remove the tables / columns that
 
 #### Explanation of Changes
 Searched the backend for every table and column in the schema, then asked which ones to drop. The answer was to drop everything unused, including `reading_goals` and `notifications`. Generated migration `0018_drop_unused_schema` (12 tables, 8 columns) and fixed its statement order by hand. Updated `schema.ts`, `schema.sql`, the folder and book club repositories and the seed. Checked the migration on a throwaway Postgres with seeded data and ran the backend tests. Details are in the [iteration log](log.md).
+
+### 2026-12-03: Private reader-added books decision (#178)
+
+- **Date:** 2026-12-03
+- **Author:** Vasco Gonçalves
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** docs
+
+#### Prompt
+```text
+Let's make it this way, added books are visible to the user only and they can request aproval of a group admin for that book but nothing more than that, the book stays private, only barely public to count on groups.
+```
+
+#### Explanation of Changes
+Rewrote F-BOOK-02 rule 5 (books private to their creator), added rules and scenarios for group-admin approval and for reading a private book in a group, answered Q10 (no app-level admin), and logged the decision in the iteration log.
+
+### 2026-12-03: Private reader-added books, first part (#178)
+
+- **Date:** 2026-12-03
+- **Author:** Vasco Gonçalves
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** database, backend, testing
+
+#### Prompt
+```text
+Let's start the implementation of issue #178, do not commit without my aproval:
+
+1 - Database migration for the group books with the group, book, member with cascade on delete
+2 - Start by filtering all books that are community added into not appearing in normal searches, can be altered in the backend level in the book retrieval query.
+3 - When a community book is added, the user that added it has it automatically added to it's reading status as not started yet (if the user removes it from its reading status then the book should be deleted altogether)
+
+Implement this part for now, the group part will come after.
+```
+
+#### Explanation of Changes
+Added the `group_books` table (migration 0019) with a composite foreign key to `member`; filtered reader-added books out of book search, Explore lists and suggestions; made `POST /book` shelve the new book as "Not started" and refuse the ISBN of another reader's private book; deleted a reader-added book when its last reader removes it, unless a book club uses it. Added integration and unit tests.
+

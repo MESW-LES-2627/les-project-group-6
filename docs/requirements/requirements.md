@@ -264,8 +264,10 @@ Feature: Home
 2. Required: title. Optional: author, genre, page count, ISBN, cover image.
 3. With no cover uploaded, the book gets a **default cover** showing its title.
 4. A user-added book is immediately usable by its creator (library, sessions, groups).
-5. A user-added book is visible to other users in search and marked as "added by the community". **[Proposed default]**
-6. Before creating it, the system warns if a book with a very similar title and author already exists, to avoid duplicates.
+5. A user-added book is **private to its creator**: other users do not find it in search, Explore lists or by its link (its page answers "not found"). It never becomes public; there is no app-level approval. *(Decided 2026-12-03, #178.)*
+6. The creator can **ask a group admin to approve** the book for one of their groups. Once approved, that group's members can see the book's details in the group. The book stays hidden everywhere else.
+7. Reading a private book still counts in a group (minutes, pages). Until the book is approved for that group, other members see the reading time but not the book's details.
+8. Before creating it, the system warns if a book with a very similar title and author already exists, to avoid duplicates.
 
 **Acceptance scenarios**
 
@@ -282,6 +284,24 @@ Feature: Add a missing book
     Given the catalog has "The Hobbit" by J.R.R. Tolkien
     When I try to add "The Hobbit" by Tolkien
     Then I am shown the existing book and asked whether I still want to create a new one
+
+  Scenario: An added book is private to its creator
+    Given I added "The Lost Notebook"
+    When another user searches the catalog or opens the book's link
+    Then the book is not listed
+    And the book page answers "not found"
+
+  Scenario: Share an added book with a group
+    Given I added "The Lost Notebook" and I am a member of the group "Night Readers"
+    When I ask the group admin to approve it for "Night Readers" and the admin approves
+    Then the members of "Night Readers" can see the book's details in the group
+    But users outside the group still cannot find it
+
+  Scenario: Reading a private book still counts in groups
+    Given I am in a group ranked by minutes and "The Lost Notebook" is not approved for it
+    When I read "The Lost Notebook" for 30 minutes
+    Then my 30 minutes count on the leaderboard
+    But the other members do not see the book's details
 ```
 
 #### F-BOOK-03 — Find a book by ISBN · Should
@@ -1050,6 +1070,6 @@ Feature: Badges
 | Q7 | Can sessions be added manually (e.g. "I read 30 min on paper yesterday")? | Allowed for the profile only, never for groups |
 | Q8 | Can a user be in a challenge and a book club at the same time, with one session counting in both? | Yes, if the session matches both groups' rules |
 | Q9 | Interface language? | To decide (NFR-17) |
-| Q10 | Is there an app-level administrator (moderation, merging duplicate books)? | Yes, a minimal admin role (TFR-19) |
+| Q10 | Is there an app-level administrator (moderation, merging duplicate books)? | No. Added books stay private to their creator and can only be shared with a group by its admin (F-BOOK-02, decided 2026-12-03) |
 | Q11 | Maximum group size? | 50 members (NFR-10) |
 | Q12 | Is the "Top books this weekend" list global or only among friends? | Global, with a friends variant |
