@@ -8,7 +8,15 @@ How Bookmarked is designed, and how that design changed from one iteration to th
 2. [Domain discovery and modeling](#2-domain-discovery-and-modeling)
    - [2.1. EventStorming results](#21-eventstorming-results)
    - [2.2. Domain model](#22-domain-model)
+     - [2.2.1. Iteration 0](#221-iteration-0)
+     - [2.2.2. Iteration 1](#222-iteration-1)
+     - [2.2.3. Iteration 2](#223-iteration-2)
+     - [2.2.4. Iteration 3](#224-iteration-3)
 3. [High-level architecture](#3-high-level-architecture)
+   - [3.1. Iteration 0](#31-iteration-0)
+   - [3.2. Iteration 1](#32-iteration-1)
+   - [3.3. Iteration 2](#33-iteration-2)
+   - [3.4. Iteration 3](#34-iteration-3)
 4. [Future change scenarios: coupling, cohesion, and design decisions](#4-future-change-scenarios-coupling-cohesion-and-design-decisions)
    - [4.1. Scenario 1 — Adding book clubs (Iteration 1)](#41-scenario-1--adding-book-clubs-iteration-1)
    - [4.2. Scenario 2 — Adding reader badges (Iteration 2)](#42-scenario-2--adding-reader-badges-iteration-2)
@@ -16,8 +24,12 @@ How Bookmarked is designed, and how that design changed from one iteration to th
    - [5.1. Reading status transitions — State](#51-reading-status-transitions--state)
    - [5.2. Reacting to domain events — Observer](#52-reacting-to-domain-events--observer)
    - [5.3. Finding books outside our database — Adapter (port)](#53-finding-books-outside-our-database--adapter-port)
+   - [5.4. Scoring the challenge leaderboard (Strategy)](#54-scoring-the-challenge-leaderboard-strategy)
 6. [Existing code smells and possible refactorings](#6-existing-code-smells-and-possible-refactorings)
    - [6.1. Shotgun surgery: the streak rules](#61-shotgun-surgery-the-streak-rules)
+   - [6.2. Duplicated code: challenge and round periods](#62-duplicated-code-challenge-and-round-periods)
+   - [6.3. Duplicated code: group membership](#63-duplicated-code-group-membership)
+   - [6.4. Duplicated code: profile visibility (fixed)](#64-duplicated-code-profile-visibility-fixed)
 
 ## 1. Project overview
 
@@ -89,6 +101,20 @@ The domain model at the end of iteration 2 (`iter-2`), following the [iteration 
 - **Domain events (Observer).** **SessionCompleted** is published when a session finishes and **MemberJoined** when an invite is accepted. SessionCompleted has no listener yet.
 - **Badges (planned).** **Badge**, **BadgeAward** and a **BadgeRule** per badge (ThousandMinutes, WeekWarrior and Marathon first) react to SessionCompleted, MemberJoined and the new planned event **StreakExtended**, and publish **BadgeEarned**. This is the decision of the [change analysis](#42-scenario-2--adding-reader-badges-iteration-2).
 
+#### 2.2.4. Iteration 3
+
+The domain model at the end of iteration 3 (`iter-3`), following the [iteration 3 component diagram](#34-iteration-3). It is the [iteration 2 model](#223-iteration-2) plus the behaviour added during the sprint; no new aggregate was needed.
+
+![Class diagram, iteration 3](oop_assets/class_diagram_iteration_3.png)
+
+##### What changed from iteration 2
+
+- **ChatMessage records edits (new).** A text message now stores `editedAt` and exposes `editBy(userId, body, now)`. Only the author may edit, and a system or deleted message cannot be edited; the admin's extra power stays delete, not rewrite. The body is now mutable through the entity, so the rule lives in one place instead of the route or service.
+- **GroupRoster is the shared membership read model.** The pending-invite list (`GET /groups/:id/invites`) and the group membership service use the same small view of a group (id, name, kind, admin, members). This keeps invites and membership changes from loading the whole `ChallengeGroup` or `BookClub` aggregate; the chat has its own smaller `GroupMembership` port because it only needs the reader's role. The abstract `Group` in the diagram is still the target shared model; in code membership is duplicated (see [6.3](#63-duplicated-code-group-membership)).
+- **The leaderboard Strategy is part of the model.** `ScoreStrategy` with `CountedMinutesScore` makes the win metric an interchangeable algorithm ([5.4](#54-scoring-the-challenge-leaderboard-strategy)); `WinMetric` names the variant.
+- **Profile visibility is a Specification.** `CanViewProfile` answers "may this reader see that profile?" for both the profile page and a profile's reviews, replacing the duplicated rule ([6.4](#64-duplicated-code-profile-visibility-fixed)).
+- **No new aggregates.** Continuing a reading session, adding a book from the library and listing pending invites are application-service behaviour on the existing `ReadingSession`, `ReadingStatus`, `Book` and `GroupInvite` classes.
+
 ## 3. High-level architecture
 
 ### 3.1. Iteration 0
@@ -154,6 +180,21 @@ The architecture at the end of iteration 2. It keeps the simple style of the [it
 #### Why we moved from draw.io to Mermaid
 
 The iteration 0 and 1 component diagrams were drawn in draw.io. From iteration 2 the diagram is written in Mermaid and the PNG is generated from it. Mermaid is text, so it is easier to change, and a change shows up as a normal diff in a pull request, which makes it easier to review. The layout is done automatically, so adding a service does not mean moving boxes by hand.
+
+### 3.4. Iteration 3
+
+![Component diagram, iteration 3](oop_assets/component_diagram_iteration_3.png)
+
+The architecture at the end of iteration 3. It keeps the iteration 2 components and shows the responsibilities added during the sprint in green.
+
+#### What changed from iteration 2
+
+- **Group invite service (shown separately).** Invites were part of Group management in iteration 2; the diagram now shows the invite feature on its own because iteration 3 added the admin's pending-invite list. It sends invites, lists the pending ones for a group, and accepts or declines them. It asks Social links whether the two readers are friends and Users for the invitee's profile, and it publishes `MemberJoined` when an invite is accepted.
+- **Group membership service (renamed).** The old Group management service now only covers membership changes that work on any group, such as leaving a group; it uses the shared `GroupRoster`.
+- **Chat service (changed).** Besides sending and loading messages, it edits and soft-deletes them, and pushes `message:edited` and `message:deleted` over Socket.IO. The rules stay in `ChatMessage`; the service stores first and then notifies (ADR-0006).
+- **Reading session service (changed).** It restores the reader's active session when the timer opens, so a refresh or a second tab continues the same session instead of starting a new one. Starting on the same book resumes; starting on another book while one runs is rejected.
+- **Books management service (changed).** It also adds a book from the library page, using the same book and reading-status rules as search.
+- **The frontend still reaches every service through the auth middleware.** The new invite list and chat actions use the same protected routes as the rest.
 
 ## 4. Future change scenarios: coupling, cohesion, and design decisions
 
@@ -273,6 +314,31 @@ When a search finds few local books, the backend asks Open Library. Its JSON for
 
 Another catalogue (for example Google Books) is one new adapter; the service and its tests do not change. Calling Open Library directly from the service was simpler but would tie the use case to one external API.
 
+### 5.4. Scoring the challenge leaderboard (Strategy)
+
+#### Problem in context
+
+A challenge can be won on minutes, pages, books or a streak (`WIN_METRICS` in [`challenge-group.ts`](../apps/backend/src/features/challenge-group/challenge-group.ts)). Only minutes is scored today, but the other metrics are planned. A single `scoreFor(metric)` method with a `switch` would put every metric's query in one class and force edits there whenever a metric is added.
+
+#### The pattern: selection and implementation
+
+**Pattern and rationale.** Strategy: each win metric is an interchangeable scoring algorithm behind one small interface; `StandingsQuery` picks the strategy for the challenge's metric and does not know how the score is calculated.
+
+**Mapping to the implementation.**
+
+| Pattern role | Concrete implementation | Explanation |
+| --- | --- | --- |
+| Strategy | [`ScoreStrategy`](../apps/backend/src/features/challenge-group/standings-query.ts) | One method, `byBook(group, memberIds)`, returning each member's per-book score |
+| Concrete strategy | [`CountedMinutesScore`](../apps/backend/src/features/challenge-group/standings-query.ts) | Counts the minutes that count inside the challenge period, through `ReadingActivityQuery` |
+| Context | [`StandingsQuery`](../apps/backend/src/features/challenge-group/standings-query.ts) | Looks up `strategies[winMetric]` and returns `null` for a metric that is not scored yet |
+| Variant key | [`WinMetric`](../apps/backend/src/features/challenge-group/challenge-group.ts) | `minutes`, `pages`, `books`, `streak`; validates the metric coming from the API |
+
+**Illustration:** `ScoreStrategy` and `CountedMinutesScore` in the [iteration 3 class diagram](#224-iteration-3).
+
+#### Consequences and alternatives
+
+A new metric is one new class registered in the map; `StandingsQuery` and the leaderboard view do not change. The cost is one interface and a map for a single implementation today. The alternative, a `switch` on the metric inside `StandingsQuery`, is shorter now but becomes the place every metric edits, which is exactly the open/closed problem the State pattern avoids for reading statuses.
+
 ## 6. Existing code smells and possible refactorings
 
 ### 6.1. Shotgun surgery: the streak rules
@@ -284,3 +350,33 @@ Another catalogue (for example Google Books) is one new adapter; the service and
 **Possible refactoring.** Move the streak into its own module that listens to `SessionCompleted` and a progress event (Observer, as for badges), so Reading session and Reading status no longer know the rules.
 
 **Implementation status (if applicable).** Not done. Accepted as debt in iteration 2; to be revisited when "streak freeze" starts.
+
+### 6.2. Duplicated code: challenge and round periods
+
+**Location and evidence.** [`ChallengePeriod`](../apps/backend/src/features/challenge-group/challenge-group.ts) and [`RoundPeriod`](../apps/backend/src/features/book-club/book-club.ts) both parse a start and an end day, reject an end before the start, cap the length at 365 days, and expose `startsAt` and `endsAt` as half-open ranges. The two implementations differ only in the field names (`endDate` vs `deadline`) and the error type.
+
+**Design consequences.** A change to the date rules (for example a timezone, a maximum length or a leap-day rule) has to be made twice. The two aggregates are far apart and the rules change together, so this is duplicated knowledge rather than a deliberate copy.
+
+**Possible refactoring.** Extract a `DatePeriod` value object (start day, end day, `days`, `startsAt`, `endsAt`, validation) and let `ChallengePeriod` and `RoundPeriod` be thin named wrappers or type aliases. The challenge and round code keeps its own error messages by passing the label. Not done in iteration 3; it is a small, low-risk follow-up.
+
+**Implementation status (if applicable).** Not done. The duplication is stable today, so it is a follow-up rather than a blocker.
+
+### 6.3. Duplicated code: group membership
+
+**Location and evidence.** [`ChallengeGroup`](../apps/backend/src/features/challenge-group/challenge-group.ts) and [`BookClub`](../apps/backend/src/features/book-club/book-club.ts) each keep a private `_members` array, an `adminId`, a `members` getter and an `isMember` method, and each creates the admin's first `Membership` in its `create` factory. [`GroupRoster`](../apps/backend/src/features/group/group.ts) repeats `isMember`, `isAdmin`, `requireCanLeave` and `requireMember` for the read side. The [iteration 3 class diagram](#224-iteration-3) still shows the target `Group` abstraction, but the code does not implement it.
+
+**Design consequences.** A membership rule (for example "the admin cannot leave while others remain") has to be kept in three places. The two aggregates are separate roots, which is correct, but the membership value is the same concept in both.
+
+**Possible refactoring.** Prefer composition over a new base class: extract a `MembershipList` value object that holds the members, the admin check, `isMember`, `requireCanLeave` and `requireMember`; `ChallengeGroup`, `BookClub` and `GroupRoster` compose it. The aggregates keep their own identity and lifecycle, and the shared rule lives once. This is the refactoring to do before a third kind of group is added.
+
+**Implementation status (if applicable).** Not done in iteration 3. It is the next refactoring to schedule, because a third group kind would otherwise copy the rules again.
+
+### 6.4. Duplicated code: profile visibility (fixed)
+
+**Location and evidence (before).** The rule "the owner, anyone for a public profile, or a friend" was written twice: in [`UserService.getProfileByUsername`](../apps/backend/src/features/user/user-service.ts) (`isVisible = isSelf || target.profileVisibility === 'public' || friendshipStatus === 'friends'`) and in [`ReviewService.forProfile`](../apps/backend/src/features/review/review-service.ts) (`allowed = ownerId.equals(viewer) || owner.profileVisibility === 'public' || await friends.areFriends(...)`). The profile page and the profile's reviews could drift apart, for example when a new visibility value is added.
+
+**Design consequences.** The rule is a policy about a `User` and a viewer, not a detail of either service. Keeping it in two application services means the same business rule changes in two places (shotgun surgery) and the services know the internals of `User`.
+
+**Refactoring applied in iteration 3.** A `CanViewProfile` Specification in [`profile-visibility.ts`](../apps/backend/src/features/user/profile-visibility.ts) now owns the rule. `UserService` and `ReviewService` ask the specification, and `needsFriendship` lets the review service skip the friend lookup for the owner and public profiles. The specification has its own unit tests and the existing user and review service tests still pass. See the [iteration 3 log](iterations/3/log.md#2026-12-02-oop-design-assets-for-iteration-3).
+
+**Implementation status (if applicable).** Done. This is the pattern implementation for iteration 3; the other smells above remain possible refactorings.

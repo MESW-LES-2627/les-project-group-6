@@ -8,6 +8,7 @@ import type { IFriendRepository } from '../friend/friend-repository.js';
 import type { LibraryItemView, LibraryQuery } from '../library/library-query.js';
 import type { IReadingSessionRepository } from '../reading-session/reading-session-repository.js';
 import type { Clock } from '../../utils/clock.js';
+import { CanViewProfile } from './profile-visibility.js';
 import { StreakService, type StreakSummaryDto } from './streak-service.js';
 import type { IUserRepository } from './user-repository.js';
 import { User, UserId, Username, UsernameTakenError } from './user.js';
@@ -161,8 +162,10 @@ export class UserService {
       }
     }
 
-    const isVisible =
-      isSelf || target.profileVisibility === 'public' || friendshipStatus === 'friends';
+    const isVisible = new CanViewProfile(target.id, target.profileVisibility).isSatisfiedBy(
+      viewer,
+      friendshipStatus === 'friends',
+    );
 
     let totalMinutes = 0;
     let sessionsCount = 0;
