@@ -211,8 +211,8 @@ describe('DrizzleReadingActivityQuery Integration', () => {
     const byUser = await new CountedMinutesScore(db).byBook(challenge);
 
     assert.deepEqual(byUser.get(ANA), [
-      { bookId: emma.id.value, title: 'Emma', minutes: 45 },
-      { bookId: dune.id.value, title: 'Dune', minutes: 30 },
+      { bookId: emma.id.value, title: 'Emma', coverUrl: null, minutes: 45 },
+      { bookId: dune.id.value, title: 'Dune', coverUrl: null, minutes: 30 },
     ]);
     assert.equal(byUser.get(BEN), undefined);
   });
