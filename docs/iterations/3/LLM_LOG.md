@@ -118,6 +118,23 @@ Remember, this is iteration 3, so logs and co should be under dedicated folders 
 #### Explanation of Changes
 Updated Home and book details to continue a running session and made the timer restore the existing session before deciding whether a start request is needed. Added unit and component coverage and mocked desktop and mobile browser tests for continuation, refresh, and session creation. Recorded the work in iteration 3 and updated the documentation index and agent instructions to point to the current logs.
 
+### 2026-12-02: OOP design assets for iteration 3
+
+- **Date:** 2026-12-02
+- **Author:**  Nimot Imran
+- **Model:** DeepSeek V4.1 Flash Free
+- **Tool:** OpenCode
+- **Domain:** docs, architecture, backend, testing
+
+#### Prompt
+```text
+
+
+Add 2-4 patterns. implement one design pattern implementation and document existing code smells and possible refactorings
+```
+
+#### Explanation of Changes
+Updated `docs/design.md` with the iteration 3 domain model (2.2.4) and component diagram (3.4), added the Strategy pattern (5.4) to the existing State, Observer and Adapter sections, and added three code smells (6.2 challenge/round periods, 6.3 group membership, 6.4 profile visibility) next to the existing streak smell. Added `docs/oop_assets/class_diagram_iteration_3.md`/`.png` and `docs/oop_assets/component_diagram_iteration_3.md`/`.png` as Mermaid sources and generated PNGs, plus `docs/oop_assets/iteration_3.md` as the OOP index. Implemented one pattern: the duplicated profile-visibility rule is now the `CanViewProfile` Specification in `apps/backend/src/features/user/profile-visibility.ts`, used by `UserService` and `ReviewService`, with unit tests in `apps/backend/tests/unit/profile-visibility.test.ts`. Updated `docs/README.md`, the iteration 3 log and this LLM log. Verified the three affected backend test files (43 tests), backend typecheck and ESLint.
 ### 2026-12-01: Before/after screenshots skill for pull requests
 
 - **Date:** 2026-12-01
