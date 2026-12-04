@@ -682,3 +682,22 @@ AGENTS.md for requirement tags and iteration logs.
 #### Explanation of Changes
 
 Added cover metadata to the batched standings lookup and returned catalogue covers after the existing approval filtering. The frontend maps each cover and book ID into the disclosure and renders the shared cover component on expansion. Updated the query, API, mapper and component tests for cover visibility and book identity. [Iteration log](log.md#2026-12-04-show-book-covers-in-challenge-standings-182-f-grp-03)
+
+### 2026-12-04: Iteration 3 claim and retrospective file
+
+- **Date:** 2026-12-04
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** docs
+
+#### Prompt
+
+```text
+ok, so, I ran the iter-3 tag. Can you generate a retrospective.md in iter 3
+with empty file, than Create a CLAIM.md for me with the correct links?
+```
+
+#### Explanation of Changes
+
+Wrote `CLAIM.md` from the iteration 2 claim, with every repository link pinned to `iter-3` and checked against the tag, the Iteration 3 project view, `v0.29.0` and the design report. Created an empty `retrospective.md`. [Iteration log](log.md#2026-12-04-iteration-3-claim-and-retrospective-file)
