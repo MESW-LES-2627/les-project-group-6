@@ -24,6 +24,7 @@ import { createTestPool, truncateTables } from '../helpers/test-db.js';
 
 const ANA = 'a1eebc99-9c0b-4ef8-bb6d-6bb9bd380a11';
 const BEN = 'b2eebc99-9c0b-4ef8-bb6d-6bb9bd380a22';
+const DUNE_COVER = 'https://covers.example.com/dune.jpg';
 const TABLES = ['users', 'books', 'reading_sessions', 'reading_status', 'groups'];
 
 /**
@@ -95,7 +96,7 @@ describe('Challenge standings per member window Integration', () => {
         }),
       );
     }
-    dune = Book.create({ title: 'Dune', pageCount: 688 });
+    dune = Book.create({ title: 'Dune', pageCount: 688, coverUrl: DUNE_COVER });
     emma = Book.create({ title: 'Emma', pageCount: 474 });
     const books = new DrizzleBookRepository(db);
     await books.save(dune);
@@ -118,8 +119,8 @@ describe('Challenge standings per member window Integration', () => {
     assert.deepStrictEqual(
       standings.map((s) => [s.username, s.score, s.books]),
       [
-        ['ana', 20, [{ bookId: dune.id.value, title: 'Dune', minutes: 20 }]],
-        ['ben', 20, [{ bookId: emma.id.value, title: 'Emma', minutes: 20 }]],
+        ['ana', 20, [{ bookId: dune.id.value, title: 'Dune', coverUrl: DUNE_COVER, minutes: 20 }]],
+        ['ben', 20, [{ bookId: emma.id.value, title: 'Emma', coverUrl: null, minutes: 20 }]],
       ],
     );
   });
@@ -136,8 +137,8 @@ describe('Challenge standings per member window Integration', () => {
     const standings = await new StandingsQuery(db).forGroup(group);
 
     assert.deepStrictEqual(byBook.get(ANA), [
-      { bookId: dune.id.value, title: 'Dune', minutes: 40 },
-      { bookId: emma.id.value, title: 'Emma', minutes: 15 },
+      { bookId: dune.id.value, title: 'Dune', coverUrl: DUNE_COVER, minutes: 40 },
+      { bookId: emma.id.value, title: 'Emma', coverUrl: null, minutes: 15 },
     ]);
     assert.deepStrictEqual(
       standings.map((s) => [s.username, s.score]),
@@ -158,7 +159,9 @@ describe('Challenge standings per member window Integration', () => {
     const byBook = await new BooksFinishedScore(db).byBook(group);
     const standings = await new StandingsQuery(db).forGroup(group);
 
-    assert.deepStrictEqual(byBook.get(BEN), [{ bookId: dune.id.value, title: 'Dune', minutes: 1 }]);
+    assert.deepStrictEqual(byBook.get(BEN), [
+      { bookId: dune.id.value, title: 'Dune', coverUrl: DUNE_COVER, minutes: 1 },
+    ]);
     assert.deepStrictEqual(
       standings.map((s) => [s.username, s.score]),
       [
@@ -218,7 +221,11 @@ describe('Challenge standings per member window Integration', () => {
 
   test('a reader-added book counts only for its approved requester, from the approval on (#178)', async () => {
     const books = new DrizzleBookRepository(db);
-    const notebook = Book.create({ title: 'The Lost Notebook', isCommunityAdded: true });
+    const notebook = Book.create({
+      title: 'The Lost Notebook',
+      isCommunityAdded: true,
+      coverUrl: 'https://covers.example.com/private-notebook.jpg',
+    });
     const diary = Book.create({ title: 'My Diary', isCommunityAdded: true });
     await books.save(notebook);
     await books.save(diary);
@@ -232,7 +239,7 @@ describe('Challenge standings per member window Integration', () => {
     const scores = async () =>
       (await new StandingsQuery(db).forGroup(group)).map((s) => [s.username, s.score, s.books]);
     const catalogueOnly = [
-      ['ana', 5, [{ bookId: dune.id.value, title: 'Dune', minutes: 5 }]],
+      ['ana', 5, [{ bookId: dune.id.value, title: 'Dune', coverUrl: DUNE_COVER, minutes: 5 }]],
       ['ben', 0, []],
     ];
 
@@ -253,8 +260,8 @@ describe('Challenge standings per member window Integration', () => {
         'ana',
         20,
         [
-          { bookId: notebook.id.value, title: 'The Lost Notebook', minutes: 15 },
-          { bookId: dune.id.value, title: 'Dune', minutes: 5 },
+          { bookId: notebook.id.value, title: 'The Lost Notebook', coverUrl: null, minutes: 15 },
+          { bookId: dune.id.value, title: 'Dune', coverUrl: DUNE_COVER, minutes: 5 },
         ],
       ],
       ['ben', 0, []],

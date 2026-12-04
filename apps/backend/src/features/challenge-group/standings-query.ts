@@ -18,6 +18,7 @@ import type { ChallengeGroup, WinMetricType } from './challenge-group.js';
 export interface BookMinutesView {
   bookId: string;
   title: string;
+  coverUrl: string | null;
   /**
    * What the member scored in this book, in the unit of the win metric (minutes,
    * pages, or 1 per finished book). The name stays `minutes` to keep the wire contract.
@@ -129,22 +130,35 @@ export abstract class PerBookScore implements ScoreStrategy {
       approvedWindows.length === 0 ? [] : this.read(approvedWindows, group),
     ]);
     const bookIds = [...new Set([...anyBook, ...approvedBooks].map((r) => r.bookId))];
-    const titles =
+    const bookRows =
       bookIds.length === 0
         ? []
         : await this.db
-            .select({ id: books.id, title: books.title, private: books.isCommunityAdded })
+            .select({
+              id: books.id,
+              title: books.title,
+              coverUrl: books.coverUrl,
+              isCommunityAdded: books.isCommunityAdded,
+            })
             .from(books)
             .where(inArray(books.id, bookIds));
-    const isPrivate = (bookId: string) => titles.find((t) => t.id === bookId)?.private ?? false;
+    const booksById = new Map(bookRows.map((book) => [book.id, book]));
     // Reader-added books come only from their approval windows.
-    const rows = [...anyBook.filter((r) => !isPrivate(r.bookId)), ...approvedBooks];
+    const rows = [
+      ...anyBook.filter((row) => !booksById.get(row.bookId)?.isCommunityAdded),
+      ...approvedBooks,
+    ];
 
     const byUser = new Map<string, BookMinutesView[]>();
     for (const row of rows) {
-      const book = titles.find((t) => t.id === row.bookId);
+      const book = booksById.get(row.bookId);
       const list = byUser.get(row.userId) ?? [];
-      list.push({ bookId: row.bookId, title: book?.title ?? 'Unknown book', minutes: row.value });
+      list.push({
+        bookId: row.bookId,
+        title: book?.title ?? 'Unknown book',
+        coverUrl: book?.isCommunityAdded ? null : (book?.coverUrl ?? null),
+        minutes: row.value,
+      });
       byUser.set(row.userId, list);
     }
     for (const list of byUser.values()) {

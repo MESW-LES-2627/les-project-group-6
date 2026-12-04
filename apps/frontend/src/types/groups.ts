@@ -66,7 +66,7 @@ export interface LeaderboardEntry {
   progress?: number;
   finished?: boolean;
   /** Challenges only: what the score was read in, highest first */
-  books?: { title: string; score: string }[];
+  books?: { bookId: string; title: string; coverUrl: string | null; score: string }[];
 }
 
 export interface FairRule {

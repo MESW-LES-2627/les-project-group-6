@@ -1,4 +1,4 @@
-// @req F-GRP-04 F-GRP-03
+// @req F-GRP-04 F-GRP-03 F-BOOK-02
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/services/auth', () => ({
@@ -68,12 +68,13 @@ describe('challenge scores per metric', () => {
     standings,
   });
 
-  it('shows pages with their unit, in the total and per book', () => {
+  it('maps book IDs and nullable covers while formatting page scores', () => {
+    const emmaCover = 'https://covers.example.com/emma.jpg';
     const page = api.mapApiGroupToChallengeDetail(
       detail('pages', [
         standing('ana', 120, [
-          { bookId: 'b1', title: 'Emma', minutes: 119 },
-          { bookId: 'b2', title: 'Dune', minutes: 1 },
+          { bookId: 'b1', title: 'Emma', coverUrl: emmaCover, minutes: 119 },
+          { bookId: 'b2', title: 'The Lost Notebook', coverUrl: null, minutes: 1 },
         ]),
       ]),
       'ana',
@@ -82,8 +83,8 @@ describe('challenge scores per metric', () => {
 
     expect(page.leaderboard[0]!.score).toBe('120 pages');
     expect(page.leaderboard[0]!.books).toEqual([
-      { title: 'Emma', score: '119 pages' },
-      { title: 'Dune', score: '1 page' },
+      { bookId: 'b1', title: 'Emma', coverUrl: emmaCover, score: '119 pages' },
+      { bookId: 'b2', title: 'The Lost Notebook', coverUrl: null, score: '1 page' },
     ]);
     expect(page.metric).toEqual({ label: 'Pages', note: 'Pages recorded when a session stops' });
     expect(page.standing.label).toBe('#1 · 120 pages');
@@ -93,17 +94,19 @@ describe('challenge scores per metric', () => {
     const page = api.mapApiGroupToChallengeDetail(
       detail('books', [
         standing('ana', 2, [
-          { bookId: 'b1', title: 'Dune', minutes: 1 },
-          { bookId: 'b2', title: 'Emma', minutes: 1 },
+          { bookId: 'b1', title: 'Dune', coverUrl: null, minutes: 1 },
+          { bookId: 'b2', title: 'Emma', coverUrl: null, minutes: 1 },
         ]),
-        standing('ben', 1, [{ bookId: 'b1', title: 'Dune', minutes: 1 }]),
+        standing('ben', 1, [{ bookId: 'b1', title: 'Dune', coverUrl: null, minutes: 1 }]),
       ]),
       'ben',
       now,
     );
 
     expect(page.leaderboard.map((e) => e.score)).toEqual(['2 books', '1 book']);
-    expect(page.leaderboard[1]!.books).toEqual([{ title: 'Dune', score: '1 book' }]);
+    expect(page.leaderboard[1]!.books).toEqual([
+      { bookId: 'b1', title: 'Dune', coverUrl: null, score: '1 book' },
+    ]);
     expect(page.metric.note).toBe('Books finished in the period');
   });
 

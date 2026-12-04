@@ -1,11 +1,14 @@
-// @req F-BOOK-02 F-GRP-04
+// @req F-BOOK-02 F-GRP-04 F-GRP-03
 import { test, describe, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../../src/app.js';
 import { createDb } from '../../src/database/pool.js';
 import { DrizzleBookRepository } from '../../src/features/book/book-repository.js';
 import { DrizzleChallengeGroupRepository } from '../../src/features/challenge-group/challenge-group-repository.js';
-import { StandingsQuery } from '../../src/features/challenge-group/standings-query.js';
+import {
+  StandingsQuery,
+  type StandingView,
+} from '../../src/features/challenge-group/standings-query.js';
 import { DrizzleGroupBookRepository } from '../../src/features/group-book/group-book-repository.js';
 import { DrizzleGroupRosterRepository } from '../../src/features/group/group-roster-repository.js';
 import { DrizzleReadingStatusRepository } from '../../src/features/reading-status/reading-status-repository.js';
@@ -89,6 +92,7 @@ describe('Asking for a reader-added book to count in a challenge', () => {
         title: 'The Lost Notebook',
         authors: ['Ana Lima'],
         description: 'Found in an attic.',
+        coverUrl: 'https://covers.example.com/private-notebook.jpg',
       });
     });
     await pool.query(
@@ -229,35 +233,56 @@ describe('Asking for a reader-added book to count in a challenge', () => {
     });
   });
 
-  test('reading in the book counts only after the admin approves it, and only its title shows', async () => {
-    const readFor = (minutes: number, endedDaysAgo: number) =>
+  test('standings expose catalogue covers and redact reader-added book details by approval', async () => {
+    const catalogueCover = 'https://covers.example.com/dune.jpg';
+    const { rows } = await pool.query<{ id: string }>(
+      "INSERT INTO books (title, cover_url) VALUES ('Dune', $1) RETURNING id",
+      [catalogueCover],
+    );
+    const dune = rows[0]!.id;
+    const readFor = (bookId: string, minutes: number, endedDaysAgo: number) =>
       pool.query(
         `INSERT INTO reading_sessions (user_id, book_id, started_at, ended_at, counted_minutes)
          VALUES ($1, $2, $3, $3, $4)`,
-        [READER, notebook, new Date(Date.now() - endedDaysAgo * DAY).toISOString(), minutes],
+        [READER, bookId, new Date(Date.now() - endedDaysAgo * DAY).toISOString(), minutes],
       );
-    await readFor(30, 5);
+    await readFor(notebook, 30, 5);
+    await readFor(dune, 10, 5);
     await withApp(app, async (baseUrl) => {
       const standingOfReader = async (as = READER) => {
         const group = await call(baseUrl, as, 'GET', `/groups/challenges/${groupId}`);
-        const standings = (
-          group.body as {
-            standings: { userId: string; score: number; books: { title: string }[] }[];
-          }
-        ).standings;
+        assert.equal(group.status, 200);
+        const { standings } = group.body as { standings: StandingView[] };
         const reader = standings.find((s) => s.userId === READER)!;
-        return { score: reader.score, books: reader.books.map((b) => b.title) };
+        return { score: reader.score, books: reader.books };
       };
-      assert.deepEqual(await standingOfReader(), { score: 0, books: [] });
-
       const path = `/groups/${groupId}/book-requests`;
+      const diary = await addBook(baseUrl, READER, {
+        title: 'My Diary',
+        coverUrl: 'https://covers.example.com/private-diary.jpg',
+      });
+      await call(baseUrl, READER, 'POST', path, { bookId: diary });
+      assert.equal((await call(baseUrl, ADMIN, 'POST', `${path}/${diary}/reject`)).status, 200);
+      await readFor(diary, 50, 0);
+
+      const catalogueBook = { bookId: dune, title: 'Dune', coverUrl: catalogueCover, minutes: 10 };
+      const catalogueOnly = { score: 10, books: [catalogueBook] };
+      assert.deepEqual(await standingOfReader(), catalogueOnly);
       await call(baseUrl, READER, 'POST', path, { bookId: notebook });
+      assert.deepEqual(await standingOfReader(ADMIN), catalogueOnly);
+
       await call(baseUrl, ADMIN, 'POST', `${path}/${notebook}/approve`);
       // The 30 minutes read before the approval do not count.
-      assert.deepEqual(await standingOfReader(), { score: 0, books: [] });
+      assert.deepEqual(await standingOfReader(), catalogueOnly);
 
-      await readFor(20, 0);
-      const expected = { score: 20, books: ['The Lost Notebook'] };
+      await readFor(notebook, 20, 0);
+      const expected = {
+        score: 30,
+        books: [
+          { bookId: notebook, title: 'The Lost Notebook', coverUrl: null, minutes: 20 },
+          catalogueBook,
+        ],
+      };
       assert.deepEqual(await standingOfReader(), expected);
       // The other members see the title, but still cannot open the book.
       assert.deepEqual(await standingOfReader(ADMIN), expected);

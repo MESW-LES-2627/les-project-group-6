@@ -117,7 +117,7 @@ Tags are private to the reader. They are created on first use, stored in lower c
 | Method | Path | Description |
 |---|---|---|
 | POST | `/groups/challenges` | Creates a reading challenge (name, description, start date, duration, win metric, goal) with the reader as admin. |
-| GET | `/groups/challenges/:id` | Returns a challenge with its status and current standings. Members only; others get `404`. A reader-added book counts only for the member whose request the admin approved, and only for reading after the approval; the standings show its title, never more (#178). |
+| GET | `/groups/challenges/:id` | Returns a challenge with its status and current standings. Members only. Other readers get `404`. Each visible book includes `bookId`, `title`, `minutes` in the challenge metric, and nullable `coverUrl`. Catalogue books return their stored cover. An approved reader-added book returns `null` for its cover and counts only for the requesting member's reading after approval. Pending and rejected books are omitted from the standings. |
 | GET | `/me/groups` | Lists the challenges the reader is a member of. |
 
 ### Book requests in challenges (`features/group-book/group-book-routes.ts`, #178)

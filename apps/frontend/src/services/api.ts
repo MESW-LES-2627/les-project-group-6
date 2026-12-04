@@ -549,7 +549,7 @@ export interface ApiStanding {
   /** In the unit of the win metric; null when the server does not score the metric. */
   score: number | null;
   /** What the score was read in, highest first; `minutes` holds the metric's unit. */
-  books: { bookId: string; title: string; minutes: number }[];
+  books: { bookId: string; title: string; coverUrl: string | null; minutes: number }[];
 }
 
 export interface ApiChallengeGroupDetail extends ApiChallengeGroup {
@@ -676,7 +676,12 @@ export function mapApiGroupToChallengeDetail(
       rank,
       score: tracked && s.score !== null ? withUnit(metric, s.score) : '—',
       note: s.role === 'admin' ? 'Admin' : 'Member',
-      books: s.books.map((b) => ({ title: b.title, score: withUnit(metric, b.minutes) })),
+      books: s.books.map((b) => ({
+        bookId: b.bookId,
+        title: b.title,
+        coverUrl: b.coverUrl ?? null,
+        score: withUnit(metric, b.minutes),
+      })),
     };
   });
 

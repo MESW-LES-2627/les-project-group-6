@@ -1,4 +1,4 @@
-// @req F-AUTH-01
+// @req F-AUTH-01 F-GRP-03
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const auth = vi.hoisted(() => ({
@@ -907,7 +907,7 @@ describe('challenge mappers', () => {
         username: 'ana',
         role: 'admin',
         score: 90,
-        books: [{ bookId: 'b1', title: 'Emma', minutes: 90 }],
+        books: [{ bookId: 'b1', title: 'Emma', coverUrl: null, minutes: 90 }],
       },
       { userId: 'u2', displayName: 'Bo', username: 'bo', role: 'member', score: 90, books: [] },
       { userId: 'u3', displayName: 'Cy', username: 'cy', role: 'member', score: 10, books: [] },
@@ -922,7 +922,9 @@ describe('challenge mappers', () => {
       [1, '90 min', 'Member'],
       [2, '10 min', 'Member'],
     ]);
-    expect(page.leaderboard[0]!.books).toEqual([{ title: 'Emma', score: '90 min' }]);
+    expect(page.leaderboard[0]!.books).toEqual([
+      { bookId: 'b1', title: 'Emma', coverUrl: null, score: '90 min' },
+    ]);
     expect(page.members[0]).toEqual({ id: 'u1', name: 'Ana Lima', initials: 'AL', handle: 'ana' });
     expect(page).toMatchObject({
       tagline: 'Any book counts. Make time for the page.',

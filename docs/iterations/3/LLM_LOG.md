@@ -622,3 +622,63 @@ still pending. If a check fails, identify the code path before proposing a fix.
 #### Explanation of Changes
 
 All 24 tests passed. With the local branch frontend and staging API, verified that the finish request sent page 130 and both views showed it after reload. Restored the original fixture page. The verification made no file edits. [Verification results](log.md#2026-12-04-verify-reading-progress-from-session-finish-to-reload-189-f-read-01)
+
+### 2026-12-04: Implement the challenge leaderboard drill-down (#182)
+
+- **Date:** 2026-12-04
+- **Author:** Segun Israel Adesanya
+- **Model:** GPT-6
+- **Tool:** Codex
+- **Domain:** frontend, testing
+
+#### Prompt
+
+```text
+Implement the leaderboard drill-down for #182 (F-GRP-03).\
+\
+In GroupLeaderboard.vue, make clicking a challenge member's entry expand\
+or collapse their book list. Show the existing title and metric-formatted\
+score. Make the control keyboard accessible and expose its expanded state.\
+\
+The row currently opens the member's profile. Keep profile navigation\
+available through a separate link and make sure it does not toggle the row.\
+GroupLeaderboard is shared with book clubs, so preserve their current\
+progress layout and navigation.\
+\
+Add component tests for expanding and collapsing Ana's entry, showing her\
+books and scores, and keeping her leaderboard total the same. Keep pending\
+book visibility and scoring on the server.
+```
+
+#### Explanation of Changes
+
+Used a native disclosure button for challenge rows and provided a separate profile link. The component renders server-filtered books and formatted scores, with its tests checking Ana's total and the book club layout. Verified keyboard and pointer behavior in Chromium. [Iteration log](log.md#2026-12-04-expand-challenge-leaderboard-members-to-see-their-books-182-f-grp-03)
+
+### 2026-12-04: Add covers to the challenge leaderboard drill-down (#182)
+
+- **Date:** 2026-12-04
+- **Author:** Segun Israel Adesanya
+- **Model:** GPT-6
+- **Tool:** Codex
+- **Domain:** backend, frontend, testing
+
+#### Prompt
+
+```text
+Complete cover support for #182. Extend the existing standings response from\
+GET /groups/challenges/:id with a nullable coverUrl for each visible book.\
+Use the existing batched book lookup in standings-query.ts. Return actual\
+covers for catalogue books and null for approved reader-added books.\
+\
+Carry bookId and coverUrl through the frontend API mapper and types. Use\
+bookId as the list key and render BookCoverImage in the expanded row. Preserve\
+the current score, ranking, challenge dates, membership and approval rules.\
+Pending and rejected book details must stay out of the API response.\
+\
+Update the existing standings, API mapping and component tests. Follow\
+AGENTS.md for requirement tags and iteration logs.
+```
+
+#### Explanation of Changes
+
+Added cover metadata to the batched standings lookup and returned catalogue covers after the existing approval filtering. The frontend maps each cover and book ID into the disclosure and renders the shared cover component on expansion. Updated the query, API, mapper and component tests for cover visibility and book identity. [Iteration log](log.md#2026-12-04-show-book-covers-in-challenge-standings-182-f-grp-03)

@@ -163,10 +163,16 @@ const apiGroup: ApiChallengeGroupDetail = {
       role: 'admin',
       score: 40,
       books: [
-        { bookId: 'c0eebc99-9c0b-4ef8-bb6d-6bb9bd380a01', title: 'Emma', minutes: 25 },
+        {
+          bookId: 'c0eebc99-9c0b-4ef8-bb6d-6bb9bd380a01',
+          title: 'Emma',
+          coverUrl: null,
+          minutes: 25,
+        },
         {
           bookId: 'c0eebc99-9c0b-4ef8-bb6d-6bb9bd380a02',
           title: 'The Midnight Library',
+          coverUrl: null,
           minutes: 15,
         },
       ],
@@ -261,8 +267,12 @@ describe('GroupDetailView', () => {
     expect(wrapper.get('h1').text()).toBe('Halloween Sprint');
     expect(wrapper.findAll('.board > li')).toHaveLength(1);
     expect(wrapper.get('.board').text()).toContain('40 min');
-    const books = wrapper
-      .findAll('.board .books li')
+    const details = wrapper.get<HTMLDivElement>('.board .book-details');
+    expect(details.element.hidden).toBe(true);
+    await wrapper.get('.board button').trigger('click');
+    expect(details.element.hidden).toBe(false);
+    const books = details
+      .findAll('.books li')
       .map((li) => [li.get('.book-title').text(), li.get('.book-score').text()]);
     expect(books).toEqual([
       ['Emma', '25 min'],
