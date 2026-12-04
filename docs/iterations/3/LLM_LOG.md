@@ -701,3 +701,21 @@ with empty file, than Create a CLAIM.md for me with the correct links?
 #### Explanation of Changes
 
 Wrote `CLAIM.md` from the iteration 2 claim, with every repository link pinned to `iter-3` and checked against the tag, the Iteration 3 project view, `v0.29.0` and the design report. Created an empty `retrospective.md`. [Iteration log](log.md#2026-12-04-iteration-3-claim-and-retrospective-file)
+
+### 2026-12-04: Iteration 3 claim and retrospective
+
+- **Date:** 2026-12-04
+- **Author:** Segun Israel Adesanya
+- **Model:** GPT-6
+- **Tool:** Codex
+- **Domain:** documentation
+
+#### Prompt
+
+```text
+Remove the two specified bullets from “What went wrong,” then push the claim and retrospective.
+```
+
+#### Explanation of Changes
+
+Updated the claim and retrospective from the sprint review draft and team feedback. The retrospective identifies unfinished stories as the main problem and retains the proposed effort estimate and action points.

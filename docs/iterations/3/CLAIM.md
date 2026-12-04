@@ -4,11 +4,23 @@ Team: Group 6 — Bookmarked
 Tag: `iter-3`  
 Previous tag: [`iter-2`](https://github.com/MESW-LES-2627/les-project-group-6/tree/iter-2)
 
-This file lives on the tagged commit at `docs/iterations/3/CLAIM.md`. The review opens this file. We do not hunt the repository. A dead link scores that line at most 4.
+> The published `iter-3` tag points to `552f34e`, which predates the completed claim and retrospective. The tagged retrospective permalink is pending.
 
-From Iteration 1, a missing tag or a missing CLAIM.md caps the team mark at 10.
+## Sprint summary
 
----
+**21 November to 4 December 2026.** We closed 17 of the 24 original stories and delivered one additional story, the active-session card on Home (#226). Iteration 3 focused on improving existing flows and addressing technical debt after the core work in Iteration 2.
+
+| Area | Delivered |
+| :--- | :--- |
+| Reading and profiles | Resume an active session, save page progress across reloads, improve streak counting and update the profile display. |
+| Groups and chat | Invite readers after creating a group, scroll through chat history, identify message senders, and edit or delete your own messages. |
+| Challenge leaderboards | Count eligible reading after members join and expand a member’s entry to see the books, scores and covers available to the group. |
+| Library and Explore | Improve manual book entry, add fuzzy Library search, simplify Explore search, update trending order, and reduce flash during navigation. |
+| Technical work | Remove unused database schema, repair end-to-end tests, update design documentation, and add before-and-after screenshots to the review workflow. |
+
+**Open at sprint close.** Seven original stories remained open (#179–#181, #185, #190, #199 and #200). The automatic session timeout (#228) was added during the sprint and also remained open. See the retrospective for follow-up.
+
+**Effort.** The draft retrospective estimate is **92 points** (79 story points and 13 for technical work). The team still needs to confirm the sizes.
 
 ## Required permalinks
 
@@ -27,7 +39,7 @@ Use links that work on tag `iter-3`. If something does not exist yet, write `non
 | Stories in this increment | <https://github.com/orgs/MESW-LES-2627/projects/23/views/11> |
 | Design report (OOP) | <https://github.com/MESW-LES-2627/les-project-group-6/blob/iter-3/docs/design.md> |
 | OOP assets index | <https://github.com/MESW-LES-2627/les-project-group-6/blob/iter-3/docs/oop_assets/iteration_3.md> |
-| Retrospective | <https://github.com/MESW-LES-2627/les-project-group-6/blob/iter-3/docs/iterations/3/retrospective.md> |
+| Retrospective | [Iteration 3 retrospective](retrospective.md). Tagged permalink pending. |
 | Iteration log | <https://github.com/MESW-LES-2627/les-project-group-6/blob/iter-3/docs/iterations/3/log.md> |
 | AI log | <https://github.com/MESW-LES-2627/les-project-group-6/blob/iter-3/docs/iterations/3/LLM_LOG.md> |
 

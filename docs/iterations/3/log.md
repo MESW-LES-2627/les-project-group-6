@@ -249,3 +249,7 @@ A running record of project work and decisions for iteration 3, with the newest 
 - Filled in [CLAIM.md](CLAIM.md) for tag `iter-3`, following the iteration 2 claim: permalinks pinned to `iter-3` (MVP, Vision, Definition of Done, the [design report](../../design.md) and [OOP assets index](../../oop_assets/iteration_3.md)), the latest version `v0.29.0`, the [Iteration 3 board view](https://github.com/orgs/MESW-LES-2627/projects/23/views/11) and the eleven workflows.
 - Added an empty [retrospective.md](retrospective.md) for the team to fill in.
 - The `iter-3` tag was created on `552f34e`, before these two files. It has to be moved to the commit that adds them, or the retrospective link 404s and the claim is not on the tagged commit.
+
+### 2026-12-04: Iteration 3 sprint summary and retrospective
+
+- Updated the [claim](CLAIM.md) with the sprint outcomes and open work, and filled in the [retrospective](retrospective.md) with the team’s QA feedback, unfinished stories and proposed follow-up. The 92-point estimate remains provisional. The tagged retrospective permalink is pending.
