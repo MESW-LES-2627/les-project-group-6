@@ -39,7 +39,7 @@ Use links that work on tag `iter-3`. If something does not exist yet, write `non
 | Stories in this increment | <https://github.com/orgs/MESW-LES-2627/projects/23/views/11> |
 | Design report (OOP) | <https://github.com/MESW-LES-2627/les-project-group-6/blob/iter-3/docs/design.md> |
 | OOP assets index | <https://github.com/MESW-LES-2627/les-project-group-6/blob/iter-3/docs/oop_assets/iteration_3.md> |
-| Retrospective | [Iteration 3 retrospective](retrospective.md). Tagged permalink pending. |
+| Retrospective | <https://github.com/MESW-LES-2627/les-project-group-6/blob/main/docs/iterations/3/retrospective.md> |
 | Iteration log | <https://github.com/MESW-LES-2627/les-project-group-6/blob/iter-3/docs/iterations/3/log.md> |
 | AI log | <https://github.com/MESW-LES-2627/les-project-group-6/blob/iter-3/docs/iterations/3/LLM_LOG.md> |
 
