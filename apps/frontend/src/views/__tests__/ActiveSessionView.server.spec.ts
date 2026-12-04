@@ -362,6 +362,33 @@ describe('ActiveSessionView with a server session', () => {
         startPage,
       }));
 
+    it('keeps the entered end page when group information arrives late', async () => {
+      let resolveGroups!: (groups: unknown[]) => void;
+      api.getUserGroups.mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveGroups = resolve;
+        }),
+      );
+      api.getUserLibrary.mockResolvedValue([libraryEntry('in-progress', 100)]);
+      runningOn(100);
+      const wrapper = mountView();
+      try {
+        await flushPromises();
+        expect(pageInput(wrapper).element.value).toBe('100');
+
+        await pageInput(wrapper).setValue('130');
+        resolveGroups([]);
+        await flushPromises();
+        expect(pageInput(wrapper).element.value).toBe('130');
+
+        await wrapper.get('.timer-button--stop').trigger('click');
+        await flushPromises();
+        expect(api.finishReadingSession).toHaveBeenCalledWith(SESSION_ID, 130);
+      } finally {
+        wrapper.unmount();
+      }
+    });
+
     it('re-reading a finished book starts the page field from the server start page', async () => {
       api.getUserLibrary.mockResolvedValue([libraryEntry('finished', 474)]);
       runningOn(0);
