@@ -27,8 +27,6 @@
 
 ## Effort points
 
-The proposed total for team review is **92 points**, including 79 across 18 completed stories and 13 for technical work. We used the team’s Fibonacci scale after delivery. This comes to 18.4 points per person across five teammates, compared with about 17 in Iteration 2. The work differed between iterations, and the estimates were made at different times.
-
 | Points each | Completed stories | Subtotal |
 | ---: | :--- | ---: |
 | 13 | #178 | 13 |
