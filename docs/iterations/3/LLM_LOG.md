@@ -554,3 +554,54 @@ now lets work on issue #189
 #### Explanation of Changes
 
 Traced the existing page persistence from PR #227 and fixed a reading-room regression where the group request reset an edited end page. Added a component test for the page 100 to 130 scenario.
+
+### 2026-12-04: Review backend reading progress persistence (#206)
+
+- **Date:** 2026-12-04
+- **Author:** Segun Israel Adesanya
+- **Model:** GPT-6
+- **Tool:** Codex
+- **Domain:** backend, testing
+
+#### Prompt
+
+```text
+Review backend sub-issue #206 of #189 on fix/189-save-reading-progress.\
+Do not edit files. Trace how PATCH /reading-sessions/:id/finish validates\
+endPage, saves the reader's progress, and returns it on a later\
+GET /me/library request.\
+\
+Run the existing reading-session unit tests. Run reading-session-api.test.ts\
+only if DATABASE_URL_TEST explicitly points to a disposable local test\
+database, because the integration test truncates tables. Otherwise, report it\
+as pending. Tell me whether any backend implementation is still needed.
+```
+
+#### Explanation of Changes
+
+Reviewed the existing implementation and found it covers the acceptance case. All 40 reading-session unit tests passed. The API integration test remains pending because the configured local database could not be verified as the running test instance. The review made no file edits. [Verification results](log.md#2026-12-04-verify-reading-progress-from-session-finish-to-reload-189-f-read-01)
+
+### 2026-12-04: Verify frontend reading progress after reload (#207)
+
+- **Date:** 2026-12-04
+- **Author:** Segun Israel Adesanya
+- **Model:** GPT-6
+- **Tool:** Codex
+- **Domain:** frontend, testing
+
+#### Prompt
+
+```text
+Verify frontend sub-issue #207 of #189 on fix/189-save-reading-progress.\
+Do not edit files. Run the existing ActiveSessionView\.server.spec.ts and\
+api-group-scores.spec.ts tests, including the regression for late group data.\
+\
+If a local or staging test account is available, set a test book to page 100,\
+start a session, finish at page 130, and verify that Library and Book Details\
+both show page 130 after reload. Report which checks passed and which are\
+still pending. If a check fails, identify the code path before proposing a fix.
+```
+
+#### Explanation of Changes
+
+All 24 tests passed. With the local branch frontend and staging API, verified that the finish request sent page 130 and both views showed it after reload. Restored the original fixture page. The verification made no file edits. [Verification results](log.md#2026-12-04-verify-reading-progress-from-session-finish-to-reload-189-f-read-01)
