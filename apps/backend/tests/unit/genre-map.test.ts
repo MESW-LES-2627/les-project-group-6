@@ -26,7 +26,13 @@ describe('genre map', () => {
   });
 
   test('marks noise subjects', () => {
-    for (const raw of ['Fiction', 'General', 'Large type books', 'Accessible book', 'nyt:bestseller']) {
+    for (const raw of [
+      'Fiction',
+      'General',
+      'Large type books',
+      'Accessible book',
+      'nyt:bestseller',
+    ]) {
       assert.equal(classifySubject(raw)?.isNoise, true, raw);
       assert.equal(classifySubject(raw)?.genre, null, raw);
     }

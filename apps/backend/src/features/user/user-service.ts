@@ -25,7 +25,11 @@ export interface UpdateProfileInput {
 }
 
 export type FriendshipStatusWithViewer =
-  'self' | 'none' | 'friends' | 'pending_sent' | 'pending_received';
+  | 'self'
+  | 'none'
+  | 'friends'
+  | 'pending_sent'
+  | 'pending_received';
 
 export interface UserProfileView {
   id: string;
