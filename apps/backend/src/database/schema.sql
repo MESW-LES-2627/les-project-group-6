@@ -165,6 +165,22 @@ CREATE TABLE book_tags (
 );
 CREATE INDEX book_tags_book_id_idx ON book_tags (book_id);
 
+-- Open Library subjects of catalogue books (F-EXP-06): a genre, a theme (genre NULL) or noise.
+CREATE TABLE subjects (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name TEXT NOT NULL UNIQUE,
+    genre TEXT,
+    is_noise BOOLEAN NOT NULL DEFAULT false,
+    idf REAL NOT NULL DEFAULT 0
+);
+
+CREATE TABLE book_subjects (
+    book_id UUID NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+    subject_id UUID NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+    PRIMARY KEY (book_id, subject_id)
+);
+CREATE INDEX book_subjects_subject_id_idx ON book_subjects (subject_id);
+
 -- Association table managing user membership and roles within a group.
 CREATE TABLE member (
     group_id UUID NOT NULL REFERENCES groups(id) ON DELETE CASCADE,

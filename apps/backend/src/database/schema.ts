@@ -7,6 +7,7 @@ import {
   timestamp,
   integer,
   smallint,
+  real,
   boolean,
   foreignKey,
   check,
@@ -337,6 +338,39 @@ export const bookAuthors = pgTable(
       name: 'book_authors_author_id_fkey',
     }).onDelete('cascade'),
     primaryKey({ columns: [table.bookId, table.authorId], name: 'book_authors_pkey' }),
+  ],
+);
+
+// F-EXP-06 (#218): Open Library subjects of catalogue books. A subject maps to one of the fixed
+// genres (genre-map.ts) or is a theme (genre NULL); noise subjects are kept but never used.
+export const subjects = pgTable('subjects', {
+  id: uuid().defaultRandom().primaryKey().notNull(),
+  name: text().notNull().unique('subjects_name_key'),
+  genre: text(),
+  isNoise: boolean('is_noise').default(false).notNull(),
+  // ln(catalogue books / books with this subject); recomputed by recomputeIdf().
+  idf: real().default(0).notNull(),
+});
+
+export const bookSubjects = pgTable(
+  'book_subjects',
+  {
+    bookId: uuid('book_id').notNull(),
+    subjectId: uuid('subject_id').notNull(),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.bookId],
+      foreignColumns: [books.id],
+      name: 'book_subjects_book_id_fkey',
+    }).onDelete('cascade'),
+    foreignKey({
+      columns: [table.subjectId],
+      foreignColumns: [subjects.id],
+      name: 'book_subjects_subject_id_fkey',
+    }).onDelete('cascade'),
+    primaryKey({ columns: [table.bookId, table.subjectId], name: 'book_subjects_pkey' }),
+    index('book_subjects_subject_id_idx').using('btree', table.subjectId),
   ],
 );
 
