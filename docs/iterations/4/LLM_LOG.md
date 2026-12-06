@@ -41,3 +41,22 @@ Add images as group cover, to books added manually and to the group chat. I need
 #### Explanation of Changes
 
 Recommended Supabase Storage over a folder in the Render container, whose disk is wiped on every deploy. Wrote the #217 issue description and migration `0022_storage_buckets.sql`, which creates the `group-covers`, `book-covers` and `chat-media` buckets and is skipped on databases without Supabase's `storage` schema. [Iteration log](log.md#2026-12-06-storage-buckets-for-uploaded-images-217)
+
+### 2026-12-06: Design for "For you" recommendations (#218)
+
+- **Date:** 2026-12-06
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** architecture, docs
+
+#### Prompt
+
+```text
+here we need to add estimate 5 and description. the idea is to create in explore page a For you recomendation. For this we need to create a recommendation system. Idk where I can start. [...] based on the genres you read, similar books themes, similar authors [...] go straight with B [...] Create a PR with the spec
+```
+
+#### Explanation of Changes
+
+Brainstormed the recommender design: found that books store no genres although Open Library returns `subject`, chose join tables, TF-IDF with cosine similarity and genre display in scope. Wrote the design spec. [Iteration log](log.md#2026-12-06-design-for-for-you-recommendations-218)
+
