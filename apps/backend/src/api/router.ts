@@ -5,6 +5,10 @@ import type { IBookRepository } from '../features/book/book-repository.js';
 import { bookRoutes } from '../features/book/book-routes.js';
 import { exploreRoutes } from '../features/explore/explore-routes.js';
 import { ExploreService } from '../features/explore/explore-service.js';
+import type { BookFeatureQuery } from '../features/explore/recommendation/book-feature-query.js';
+import type { ReaderTasteQuery } from '../features/explore/recommendation/reader-taste-query.js';
+import { RecommendationService } from '../features/explore/recommendation/recommendation-service.js';
+import type { SubjectStore } from '../features/book/subject-repository.js';
 import { BookService } from '../features/book/book-service.js';
 import type { LibraryQuery } from '../features/library/library-query.js';
 import { libraryRoutes } from '../features/library/library-routes.js';
@@ -72,6 +76,11 @@ export interface ApiDependencies {
   bookRepository?: IBookRepository;
   /** Outside catalogue asked when a search finds few local books; local only without it. */
   bookCatalog?: BookCatalog;
+  /** Stores the subjects (genres, themes) of imported catalogue books (F-EXP-06). */
+  subjectStore?: SubjectStore;
+  /** With bookFeatureQuery, serves the For you row (F-EXP-06). */
+  readerTasteQuery?: ReaderTasteQuery;
+  bookFeatureQuery?: BookFeatureQuery;
   readingStatusRepository?: IReadingStatusRepository;
   libraryQuery?: LibraryQuery;
   folderRepository?: IFolderRepository;
@@ -110,6 +119,9 @@ export function apiRouter(deps: ApiDependencies = {}): Router {
     healthCheck,
     bookRepository,
     bookCatalog,
+    subjectStore,
+    readerTasteQuery,
+    bookFeatureQuery,
     readingStatusRepository,
     libraryQuery,
     folderRepository,
@@ -165,7 +177,11 @@ export function apiRouter(deps: ApiDependencies = {}): Router {
   router.use(authenticated, withUser);
 
   if (bookRepository) {
-    router.use(bookRoutes(new BookService(bookRepository, bookCatalog, readingStatusRepository)));
+    router.use(
+      bookRoutes(
+        new BookService(bookRepository, bookCatalog, readingStatusRepository, subjectStore),
+      ),
+    );
   }
 
   const readingStatuses =
@@ -320,9 +336,12 @@ export function apiRouter(deps: ApiDependencies = {}): Router {
   }
 
   if (bookRepository && readingActivityQuery && readingProgressQuery) {
-    router.use(
-      exploreRoutes(new ExploreService(readingActivityQuery, readingProgressQuery, bookRepository)),
-    );
+    const explore = new ExploreService(readingActivityQuery, readingProgressQuery, bookRepository);
+    const recommendations =
+      readerTasteQuery && bookFeatureQuery
+        ? new RecommendationService(readerTasteQuery, bookFeatureQuery, bookRepository, explore)
+        : undefined;
+    router.use(exploreRoutes(explore, recommendations));
   }
 
   return router;
