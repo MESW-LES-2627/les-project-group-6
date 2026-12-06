@@ -6,11 +6,12 @@ A running record of project work and decisions for iteration 4, with the newest 
 
 | Area | State |
 |---|---|
-| Image uploads (#217, F-GRP-01, F-BOOK-02, F-GRP-02) | Migration `0022` creates the Supabase Storage buckets `group-covers`, `book-covers` (public) and `chat-media` (private). Upload endpoints, the `ImageStorage` port and the UI are not built yet |
+| Image uploads (#217, F-GRP-01, F-BOOK-02, F-GRP-02) | Buckets (migration `0022`), signed-upload endpoints, the `ImageStorage` port, migration `0023` (`groups.cover_url`, `group_messages.image_path`) and the UI (chat pictures, group covers, manual book cover) are built. Not yet tried against a real Supabase project |
 
 ## Next steps
 
-- #217: write the ADR for Supabase Storage, add the `ImageStorage` port with a Supabase adapter, the upload endpoints (group cover, book cover, chat image) and the `cover_url` and attachment columns, then the UI. Update the "Asset bucket" in the component diagram.
+- #217: try the uploads end to end on staging, add before/after screenshots to the PR, and update the "Asset bucket" in the component diagram.
+- #217: files uploaded but never saved stay in the buckets; add a cleanup job if they pile up.
 - #217: add `SUPABASE_SERVICE_ROLE_KEY` to the backend's Render environment on staging and production (the backend needs it to upload).
 - Apply migration `0022` to staging: [`backend-cd-stg.yml`](../../../.github/workflows/backend-cd-stg.yml) does not run migrations, only production CD does.
 
@@ -20,3 +21,10 @@ A running record of project work and decisions for iteration 4, with the newest 
 
 - **Decision:** uploaded images go to Supabase Storage and the database keeps only their path or URL, as planned in [infra.md](../../architecture/infra.md#not-needed-in-core). A folder inside the backend container was rejected because Render wipes its disk on every deploy and restart. Cloudflare R2 and S3 were rejected for now because they add a provider and keys, while Supabase already hosts Auth and Postgres.
 - Migration [`0022_storage_buckets.sql`](../../../apps/backend/src/database/migrations/0022_storage_buckets.sql) creates `group-covers` and `book-covers` (public) and `chat-media` (private, served with signed URLs). Each one accepts JPG, PNG and WebP images up to 5 MB. Uploads go through the backend with the service role key, so the browser cannot write. The migration skips databases without a `storage` schema (local Docker and CI) and can run more than once. It was checked on a disposable PostgreSQL 16: skipped without `storage`, then created the three buckets and ran a second time without error. [Issue #217](https://github.com/MESW-LES-2627/les-project-group-6/issues/217)
+
+### 2026-12-06: Image uploads for chat, group covers and manual books (#217)
+
+- **Decision:** the browser uploads each image straight to Supabase Storage with a signed upload ticket; the backend only issues tickets and checks the returned path. Rejected: `multipart/form-data` through the backend, because every file would pass through the low-resource Render instance. The backend still builds every path (`groups/<id>/…`, `users/<id>/…`), checks it is in the reader's folder and that the file exists before saving it.
+- Backend: `features/image-upload` (`ImageFile`, `ImageFolder`, `ImageUploads`, the `ImageStorage` port and its Supabase adapter); `POST /groups/:groupId/chat/uploads`, `POST /groups/:id/cover/uploads`, `PUT`/`DELETE /groups/:id/cover` (admin only) and `POST /book/cover-uploads`. Chat messages can carry `imagePath` with an empty caption and are served with a 1-hour signed `imageUrl`; challenge and book club responses carry `coverUrl`. Migration [`0023`](../../../apps/backend/src/database/migrations/0023_group_cover_and_chat_images.sql) adds `groups.cover_url` and `group_messages.image_path`. Needs `SUPABASE_SERVICE_ROLE_KEY`; without it the upload routes answer `400`. Routes in [api_routes.md](../../architecture/api_routes.md).
+- Frontend: `services/image-upload.ts`, the `ImagePicker` (paperclip) and `GroupCover` (default cover with initials) components, wired into the group chat, the group pages and cards, and the add-book form.
+- Tests: backend 624 pass (97% lines), frontend 760 pass.
