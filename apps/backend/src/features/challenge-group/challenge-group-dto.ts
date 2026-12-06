@@ -8,6 +8,8 @@ export interface ChallengeGroupDto {
   name: string;
   description: string;
   adminId: string;
+  /** Null shows the default cover. */
+  coverUrl: string | null;
   status: ChallengeStatus;
   challenge: {
     startDate: string;
@@ -32,6 +34,7 @@ export function toChallengeGroupDto(
     name: group.name.value,
     description: group.description,
     adminId: group.adminId.value,
+    coverUrl: group.coverUrl,
     status,
     challenge: {
       startDate: group.challenge.period.startDate,

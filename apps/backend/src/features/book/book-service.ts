@@ -1,3 +1,6 @@
+import { bookCoverFolder } from '../image-upload/image.js';
+import type { UploadTicket } from '../image-upload/image-storage.js';
+import type { ImageUploads } from '../image-upload/image-uploads.js';
 import { InvalidIdError } from '../../utils/uuid.js';
 import {
   BusinessRuleViolationError,
@@ -31,7 +34,29 @@ export class BookService {
     private readonly books: IBookRepository,
     private readonly catalog?: BookCatalog,
     private readonly readingStatuses?: IReadingStatusRepository,
+    private readonly images?: ImageUploads,
   ) {}
+
+  /** #217: a ticket to upload the cover of a book the reader is about to add. */
+  async coverUploadTicket(
+    rawUserId: unknown,
+    contentType: unknown,
+    size: unknown,
+  ): Promise<UploadTicket> {
+    const userId = UserId.of(rawUserId);
+    return this.requireImages().issue(bookCoverFolder(userId.value), contentType, size);
+  }
+
+  /** #217: the public URL of a cover the reader uploaded with their ticket. */
+  async uploadedCoverUrl(rawUserId: unknown, path: unknown): Promise<string> {
+    const userId = UserId.of(rawUserId);
+    return this.requireImages().confirmPublic(bookCoverFolder(userId.value), path);
+  }
+
+  private requireImages(): ImageUploads {
+    if (!this.images) throw new InvalidValueError('Image uploads are not available');
+    return this.images;
+  }
 
   /**
    * F-BOOK-02, #178: a reader adds a book no source knows. It is private to the readers who

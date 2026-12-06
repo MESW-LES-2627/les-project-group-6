@@ -162,6 +162,13 @@
       "when": 1796556133293,
       "tag": "0022_storage_buckets",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796557954159,
+      "tag": "0023_group_cover_and_chat_images",
+      "breakpoints": true
     }
   ]
 }

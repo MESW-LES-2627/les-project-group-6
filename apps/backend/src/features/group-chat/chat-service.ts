@@ -7,6 +7,10 @@ import type { IChatMessageRepository, MessageCursor } from './chat-message-repos
 import { toChatMessageDto } from './chat-dto.js';
 import type { ChatNotifier } from './chat-notifier.js';
 import type { GroupMembership } from './group-membership-query.js';
+import type { ChatMessageDto } from './chat-dto.js';
+import { chatImageFolder } from '../image-upload/image.js';
+import type { UploadTicket } from '../image-upload/image-storage.js';
+import type { ImageUploads } from '../image-upload/image-uploads.js';
 
 export const DEFAULT_PAGE_SIZE = 50;
 export const MAX_PAGE_SIZE = 100;
@@ -16,6 +20,15 @@ export interface SendMessageCommand {
   userId: unknown;
   clientId: unknown;
   body: unknown;
+  /** Path returned by an upload ticket; the text may then be empty (#217). */
+  imagePath?: unknown;
+}
+
+export interface UploadImageCommand {
+  groupId: unknown;
+  userId: unknown;
+  contentType: unknown;
+  size: unknown;
 }
 
 export interface HistoryQuery {
@@ -61,20 +74,53 @@ export class ChatService implements SystemMessages {
     private readonly members: GroupMembership,
     private readonly notifier: ChatNotifier,
     private readonly now: Clock = () => new Date(),
+    private readonly images?: ImageUploads,
   ) {}
+
+  /** A ticket to upload a picture for the group's chat (members only). */
+  async uploadImage(command: UploadImageCommand): Promise<UploadTicket> {
+    const groupId = GroupId.of(command.groupId);
+    await this.requireRole(groupId, UserId.of(command.userId));
+    return this.requireImages().issue(
+      chatImageFolder(groupId.value),
+      command.contentType,
+      command.size,
+    );
+  }
+
+  /** Messages on the wire, with fresh links to their pictures. */
+  async toDtos(messages: ChatMessage[]): Promise<ChatMessageDto[]> {
+    const paths = messages.flatMap((m) => (m.imagePath && !m.isDeleted ? [m.imagePath] : []));
+    const urls =
+      this.images && paths.length > 0
+        ? await this.images.signedUrls('chat-media', paths)
+        : new Map<string, string>();
+    return messages.map((m) =>
+      toChatMessageDto(m, m.imagePath ? (urls.get(m.imagePath) ?? null) : null),
+    );
+  }
+
+  async toDto(message: ChatMessage): Promise<ChatMessageDto> {
+    const [dto] = await this.toDtos([message]);
+    return dto!;
+  }
 
   /** Sends a text message; a retry with the same client id returns the stored one. */
   async send(command: SendMessageCommand): Promise<{ message: ChatMessage; created: boolean }> {
     const groupId = GroupId.of(command.groupId);
     const userId = UserId.of(command.userId);
     const clientId = ClientMessageId.of(command.clientId);
-    const body = MessageBody.of(command.body);
+    const hasImage = command.imagePath !== undefined && command.imagePath !== null;
+    const body = hasImage ? MessageBody.caption(command.body) : MessageBody.of(command.body);
     await this.requireRole(groupId, userId);
+    const imagePath = hasImage
+      ? await this.requireImages().confirm(chatImageFolder(groupId.value), command.imagePath)
+      : null;
 
     const result = await this.messages.append(
-      ChatMessage.write({ groupId, authorId: userId, clientId, body }, this.now()),
+      ChatMessage.write({ groupId, authorId: userId, clientId, body, imagePath }, this.now()),
     );
-    if (result.created) this.notifier.messageCreated(toChatMessageDto(result.message));
+    if (result.created) this.notifier.messageCreated(await this.toDto(result.message));
     return result;
   }
 
@@ -101,15 +147,17 @@ export class ChatService implements SystemMessages {
     const groupId = GroupId.of(command.groupId);
     const userId = UserId.of(command.userId);
     const messageId = MessageId.of(command.messageId);
-    const body = MessageBody.of(command.body);
     await this.requireRole(groupId, userId);
 
     const message = await this.messages.findById(groupId, messageId);
     if (!message) throw new NotFoundError('Message');
+    const body = message.imagePath
+      ? MessageBody.caption(command.body)
+      : MessageBody.of(command.body);
     message.editBy(userId, body, this.now());
 
     await this.messages.markEdited(message);
-    this.notifier.messageEdited(toChatMessageDto(message));
+    this.notifier.messageEdited(await this.toDto(message));
     return message;
   }
 
@@ -146,6 +194,11 @@ export class ChatService implements SystemMessages {
       if (error instanceof InvalidValueError) return false;
       throw error;
     }
+  }
+
+  private requireImages(): ImageUploads {
+    if (!this.images) throw new InvalidValueError('Image uploads are not available');
+    return this.images;
   }
 
   private async requireRole(groupId: GroupId, userId: UserId): Promise<MemberRole> {

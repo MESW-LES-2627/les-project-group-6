@@ -42,6 +42,14 @@ export class MessageBody {
     if (text.length === 0 || text.length > MAX_MESSAGE_LENGTH) throw new InvalidMessageBodyError();
     return new MessageBody(text);
   }
+
+  /** The text of a message that carries an image: it may be empty (#217). */
+  static caption(raw: unknown): MessageBody {
+    if (raw === undefined || raw === null || (typeof raw === 'string' && raw.trim() === '')) {
+      return new MessageBody('');
+    }
+    return MessageBody.of(raw);
+  }
 }
 
 export const MESSAGE_KINDS = ['text', 'system'] as const;
@@ -64,6 +72,8 @@ export interface ChatMessageState {
   clientId: ClientMessageId | null;
   kind: MessageKind;
   body: MessageBody;
+  /** Object path in the private chat-media bucket, for a message with a picture (#217). */
+  imagePath: string | null;
   createdAt: Date;
   editedAt: Date | null;
   deletedAt: Date | null;
@@ -78,6 +88,7 @@ export class ChatMessage {
   readonly authorId: UserId | null;
   readonly clientId: ClientMessageId | null;
   readonly kind: MessageKind;
+  readonly imagePath: string | null;
   readonly createdAt: Date;
   private _body: MessageBody;
   private _editedAt: Date | null;
@@ -90,6 +101,7 @@ export class ChatMessage {
     this.authorId = state.authorId;
     this.clientId = state.clientId;
     this.kind = state.kind;
+    this.imagePath = state.imagePath;
     this._body = state.body;
     this.createdAt = state.createdAt;
     this._editedAt = state.editedAt;
@@ -97,11 +109,18 @@ export class ChatMessage {
   }
 
   static write(
-    props: { groupId: GroupId; authorId: UserId; clientId: ClientMessageId; body: MessageBody },
+    props: {
+      groupId: GroupId;
+      authorId: UserId;
+      clientId: ClientMessageId;
+      body: MessageBody;
+      imagePath?: string | null;
+    },
     now: Date,
   ): ChatMessage {
     return new ChatMessage({
       ...props,
+      imagePath: props.imagePath ?? null,
       id: MessageId.generate(),
       seq: null,
       kind: 'text',
@@ -120,6 +139,7 @@ export class ChatMessage {
       clientId: null,
       kind: 'system',
       body,
+      imagePath: null,
       createdAt: now,
       editedAt: null,
       deletedAt: null,

@@ -1,4 +1,4 @@
-// @req F-GRP-02
+// @req F-GRP-02 F-GRP-01
 import { after, beforeEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
@@ -17,7 +17,9 @@ import {
 import { DrizzleGroupMembership } from '../../src/features/group-chat/group-membership-query.js';
 import { DrizzleUserRepository } from '../../src/features/user/user-repository.js';
 import { Email, User, UserId, Username } from '../../src/features/user/user.js';
+import { DrizzleGroupRosterRepository } from '../../src/features/group/group-roster-repository.js';
 import { authHeader, FakeAuthProvider, tokenFor } from '../helpers/auth.js';
+import { InMemoryImageStorage } from '../helpers/in-memory-repositories.js';
 import { createTestPool, truncateTables } from '../helpers/test-db.js';
 
 const ADMIN = 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11';
@@ -30,6 +32,7 @@ describe('Group chat API and socket', () => {
   const users = new DrizzleUserRepository(db);
   const io = new SocketServer();
   const authProvider = new FakeAuthProvider();
+  const storage = new InMemoryImageStorage();
   const app = createApp({
     authProvider,
     userRepository: users,
@@ -38,6 +41,8 @@ describe('Group chat API and socket', () => {
     chatMessageRepository: new DrizzleChatMessageRepository(db),
     groupMembership: new DrizzleGroupMembership(db),
     chatNotifier: new SocketIoChatNotifier(io),
+    groupRosterRepository: new DrizzleGroupRosterRepository(db),
+    imageStorage: storage,
     onChatService: (chat) => registerChatSocket(io, authProvider, (g, u) => chat.canListen(g, u)),
   });
   const server = app.listen(0);
@@ -123,6 +128,53 @@ describe('Group chat API and socket', () => {
       ((await res.json()) as ChatMessageDto[]).map((m) => m.id),
       [sent.id],
     );
+  });
+
+  test('#217: a picture is uploaded with a ticket, sent and read back with a link', async () => {
+    const ticketRes = await request(ADMIN, 'POST', `/groups/${groupId}/chat/uploads`, {
+      contentType: 'image/webp',
+      size: 2048,
+    });
+    assert.equal(ticketRes.status, 201);
+    const ticket = (await ticketRes.json()) as { bucket: string; path: string; token: string };
+    assert.equal(ticket.bucket, 'chat-media');
+    storage.upload('chat-media', ticket.path);
+
+    const sent = await request(ADMIN, 'POST', `/groups/${groupId}/messages`, {
+      clientId: crypto.randomUUID(),
+      body: '',
+      imagePath: ticket.path,
+    });
+    assert.equal(sent.status, 201);
+
+    const res = await request(ADMIN, 'GET', `/groups/${groupId}/messages`);
+    const last = ((await res.json()) as ChatMessageDto[]).at(-1)!;
+    assert.equal(last.body, '');
+    assert.match(last.imageUrl!, new RegExp(ticket.path));
+
+    const outsider = await request(OUTSIDER, 'POST', `/groups/${groupId}/chat/uploads`, {
+      contentType: 'image/webp',
+      size: 2048,
+    });
+    assert.equal(outsider.status, 403);
+  });
+
+  test('#217: the admin sets the group cover and it shows on the group', async () => {
+    const ticketRes = await request(ADMIN, 'POST', `/groups/${groupId}/cover/uploads`, {
+      contentType: 'image/png',
+      size: 1000,
+    });
+    const { path } = (await ticketRes.json()) as { path: string };
+    storage.upload('group-covers', path);
+
+    const put = await request(ADMIN, 'PUT', `/groups/${groupId}/cover`, { path });
+    assert.equal(put.status, 200);
+    const group = await request(ADMIN, 'GET', `/groups/challenges/${groupId}`);
+    assert.match(((await group.json()) as { coverUrl: string }).coverUrl, new RegExp(path));
+
+    assert.equal((await request(ADMIN, 'DELETE', `/groups/${groupId}/cover`)).status, 204);
+    const after = await request(ADMIN, 'GET', `/groups/challenges/${groupId}`);
+    assert.equal(((await after.json()) as { coverUrl: string | null }).coverUrl, null);
   });
 
   test('outsiders get 403 and bad input gets 400', async () => {
