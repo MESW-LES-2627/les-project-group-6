@@ -60,3 +60,21 @@ here we need to add estimate 5 and description. the idea is to create in explore
 
 Brainstormed the recommender design: found that books store no genres although Open Library returns `subject`, chose join tables, TF-IDF with cosine similarity and genre display in scope. Wrote the design spec. [Iteration log](log.md#2026-12-06-design-for-for-you-recommendations-218)
 
+### 2026-12-06: For you recommendations implementation (#218)
+
+- **Date:** 2026-12-06
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** database, backend, frontend, testing, docs
+
+#### Prompt
+
+```text
+(https://github.com/MESW-LES-2627/les-project-group-6/pull/238) implement
+```
+
+#### Explanation of Changes
+
+Wrote the implementation plan from the spec and built it: subjects/genres storage and backfill, the TF-IDF recommender and `GET /api/explore/for-you`, the For you row, genre chips and the Library genre filter, with tests. [Iteration log](log.md#2026-12-06-for-you-recommendations-built-218)
+

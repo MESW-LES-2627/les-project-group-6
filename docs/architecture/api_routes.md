@@ -41,6 +41,8 @@ Wiring: [`apps/backend/src/api/router.ts`](../../apps/backend/src/api/router.ts)
 
 Every book in a response (`BookDto`, also the `book` of library items and of the Explore lists) carries `publishedYear`: the year of first publication, or `null` when unknown. It comes from Open Library's `first_publish_year` on import, from `POST /book`, or from the one-off `db:backfill-years` script (#197).
 
+Every `BookDto` also carries `genres` (F-EXP-06): the genres of the book's Open Library subjects, the genre most subjects map to first, `[]` when unknown. Subjects are stored when a catalogue book is imported, or by the one-off `db:backfill-subjects` script.
+
 There is no `DELETE /book/:id`: other readers' statuses, reviews and sessions depend on a book, and no reader owns the shared catalog. A reader-added book is deleted when its last reader removes it from their library (#178).
 
 ### Reading status (`features/reading-status/reading-status-routes.ts`)
@@ -90,6 +92,7 @@ Tags are private to the reader. They are created on first use, stored in lower c
 | Method | Path | Description |
 |---|---|---|
 | GET | `/explore` | The Explore lists (F-EXP-04): `mostReadThisWeek` (top 10 books by counted minutes of sessions that ended in the last 7 days, `{ book, minutes }`) and `trending` (top 10 books by readers who added them to their library in the last 30 days, `{ book, readers }`; equal counts go to the newest `publishedYear`, books with no year after, then title). Empty lists when there is no activity. `suggestions` holds up to 10 random catalogue books (`BookDto`) while `trending` is empty, so the Trending tab has something to show; it is `[]` once a book trends. |
+| GET | `/explore/for-you` | The reader's For you row (F-EXP-06): `{ source, items }`. With `source: "personal"`, up to 10 catalogue books not in the reader's library, ranked by TF-IDF cosine similarity between the book's genres, themes and authors and those of the books the reader liked (`{ book, score, reasons }`, `score` in (0, 1], up to 2 `reasons` `{ kind: "genre" \| "theme" \| "author", label }`). With fewer than 3 liked books, or no match, `source: "fallback"` and the trending books the reader does not have (random books while nothing trends), with `score: 0` and no reasons. |
 
 ### Reading sessions (`features/reading-session/reading-session-routes.ts`, ADR-0005)
 
