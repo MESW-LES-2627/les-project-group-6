@@ -38,9 +38,11 @@ function setup() {
     ),
     updateUser: vi.fn<
       (input: unknown) => Promise<{ error: { status?: number; message: string } | null }>
-    >(async (_input: unknown): Promise<{ error: { status?: number; message: string } | null }> => ({
-      error: null,
-    })),
+    >(
+      async (_input: unknown): Promise<{ error: { status?: number; message: string } | null }> => ({
+        error: null,
+      }),
+    ),
     signOut: vi.fn<(input: unknown) => Promise<{ error: object | null }>>(
       async (_input: unknown): Promise<{ error: object | null }> => ({ error: null }),
     ),

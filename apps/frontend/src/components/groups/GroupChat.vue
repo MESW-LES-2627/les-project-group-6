@@ -216,20 +216,20 @@ function send() {
 function canEdit(message: ChatMessage): boolean {
   return Boolean(
     props.groupId &&
-    message.author &&
-    message.seq !== undefined &&
-    !message.deleted &&
-    message.author.id === props.me.id,
+      message.author &&
+      message.seq !== undefined &&
+      !message.deleted &&
+      message.author.id === props.me.id,
   );
 }
 
 function canDelete(message: ChatMessage): boolean {
   return Boolean(
     props.groupId &&
-    message.author &&
-    message.seq !== undefined &&
-    !message.deleted &&
-    (message.author.id === props.me.id || props.isAdmin),
+      message.author &&
+      message.seq !== undefined &&
+      !message.deleted &&
+      (message.author.id === props.me.id || props.isAdmin),
   );
 }
 

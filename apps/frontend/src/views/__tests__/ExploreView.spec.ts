@@ -7,6 +7,8 @@ import ExploreView from '../ExploreView.vue';
 
 const api = vi.hoisted(() => ({
   getExplore: vi.fn<() => Promise<ApiExplore>>(),
+  // The For you row has its own spec; here it finds nothing and stays hidden.
+  getForYou: vi.fn(async () => ({ source: 'fallback' as const, items: [] })),
   searchBooks: vi.fn<(query: string, signal?: AbortSignal) => Promise<ApiBook[]>>(),
   searchUsers: vi.fn<(query: string, signal?: AbortSignal) => Promise<UserSearchResult[]>>(),
   addBook: vi.fn<(book: { title: string }) => Promise<ApiBook>>(),

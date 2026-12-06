@@ -25,7 +25,12 @@ import {
  * - `recovery`: recovery owns the session; finish or abandon it before loading a profile
  */
 export type SessionStatus =
-  'unknown' | 'signed-out' | 'profile-required' | 'ready' | 'error' | 'recovery';
+  | 'unknown'
+  | 'signed-out'
+  | 'profile-required'
+  | 'ready'
+  | 'error'
+  | 'recovery';
 
 export interface SessionState {
   status: SessionStatus;

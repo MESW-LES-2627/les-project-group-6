@@ -267,11 +267,11 @@ export function createAuthProvider(
     const session = await recoverySession();
     return Boolean(
       !invalidCallback &&
-      (!hasCallback || receivedRecovery) &&
-      context &&
-      !context.consumed &&
-      context.until > Date.now() &&
-      context.id === sessionId(session),
+        (!hasCallback || receivedRecovery) &&
+        context &&
+        !context.consumed &&
+        context.until > Date.now() &&
+        context.id === sessionId(session),
     );
   }
   async function finishRecovery(): Promise<void> {

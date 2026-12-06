@@ -168,6 +168,8 @@ export interface ApiBook {
   publishedYear?: number | null;
   isCommunityAdded?: boolean;
   createdAt?: string;
+  /** Genres from the catalogue's subjects, most frequent first (F-EXP-06). */
+  genres?: string[];
 }
 
 export interface ApiLibraryItem {
@@ -231,6 +233,8 @@ export function mapApiLibraryItemToBook(item: ApiLibraryItem): LibraryBook {
     folderIds: item.folderIds ?? [],
     tagIds: item.tagIds ?? [],
     chip,
+    // F-EXP-06: the book's main genre feeds the Library genre filter.
+    genre: book.genres?.[0],
     updatedAt: item.updatedAt,
     inLibrary: true,
     startedOn: item.startedOn ?? null,
@@ -910,6 +914,25 @@ export async function getExplore(): Promise<ApiExplore> {
   return getJson<ApiExplore>('/explore', 'Failed to load Explore');
 }
 
+/** Why a book is recommended: a genre, theme or author the reader already likes. */
+export interface ApiForYouReason {
+  kind: 'genre' | 'theme' | 'author';
+  label: string;
+}
+
+/**
+ * F-EXP-06: the reader's For you row. `fallback` means they like too few books yet, so the
+ * items are trending books with no reasons.
+ */
+export interface ApiForYou {
+  source: 'personal' | 'fallback';
+  items: { book: ApiBook; score: number; reasons: ApiForYouReason[] }[];
+}
+
+export async function getForYou(): Promise<ApiForYou> {
+  return getJson<ApiForYou>('/explore/for-you', 'Failed to load your recommendations');
+}
+
 /** What a reader types to add a book no source knows (F-BOOK-02). Only the title is required. */
 export interface NewBookPayload {
   title: string;
@@ -1046,7 +1069,11 @@ export async function getFriends(): Promise<GroupMember[]> {
 // ---------------------------------------------------------------------------
 
 export type FriendshipStatusWithViewer =
-  'self' | 'none' | 'friends' | 'pending_sent' | 'pending_received';
+  | 'self'
+  | 'none'
+  | 'friends'
+  | 'pending_sent'
+  | 'pending_received';
 
 export interface ApiUserProfile {
   id: string;
@@ -1454,6 +1481,7 @@ export function mapApiBookToDetail(book: ApiBook, clubs: readonly ApiBookClub[] 
     tagline: authorLine(book.authors),
     synopsis: book.description ?? '',
     edition: { isbn: book.isbn13 },
+    genres: (book.genres ?? []).slice(0, 3),
     club: club
       ? {
           groupId: club.id,
