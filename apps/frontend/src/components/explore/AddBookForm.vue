@@ -1,9 +1,13 @@
 <script setup lang="ts">
-import { ref } from 'vue';
-import type { NewBookPayload } from '@/services/api';
+import { computed, ref } from 'vue';
+
+import ImagePicker from '@/components/media/ImagePicker.vue';
+import { requestBookCoverUpload, type NewBookPayload } from '@/services/api';
+import { useImageUpload } from '@/services/image-upload';
 
 // F-BOOK-02: a reader adds a book that no source knows. Only the title is required;
-// the cover is the default one that shows the title (no upload yet).
+// the cover is optional (#217): it is uploaded first and the book is sent with its path.
+// Without one, the book shows the default cover with its title.
 const props = defineProps<{
   initialTitle?: string;
   saving: boolean;
@@ -23,6 +27,9 @@ const titleError = ref(false);
 const pagesError = ref(false);
 const yearError = ref(false);
 const isbnInvalid = ref(false);
+const cover = ref<File | null>(null);
+const { uploading, error: coverError, upload } = useImageUpload(requestBookCoverUpload);
+const busy = computed(() => props.saving || uploading.value);
 
 /** An ISBN-13 as the API takes it: 13 digits (hyphens and spaces allowed) with a valid check digit. */
 function validIsbn13(raw: string): boolean {
@@ -36,7 +43,7 @@ function validIsbn13(raw: string): boolean {
 const MIN_YEAR = 1000;
 const currentYear = new Date().getUTCFullYear();
 
-function submit() {
+async function submit() {
   const trimmedTitle = title.value.trim();
   const pagesText = pageCount.value.trim();
   const pages = pagesText ? Number(pagesText) : undefined;
@@ -58,6 +65,11 @@ function submit() {
   if (pages !== undefined) book.pageCount = pages;
   if (isbnText) book.isbn13 = isbnText;
   if (description.value.trim()) book.description = description.value.trim();
+  if (cover.value) {
+    const path = await upload(cover.value);
+    if (!path) return;
+    book.coverPath = path;
+  }
   emit('submit', book);
 }
 </script>
@@ -154,14 +166,23 @@ function submit() {
         />
       </div>
 
+      <div class="field">
+        <span id="add-book-cover-label" class="label">Cover · optional</span>
+        <div class="cover-row" aria-labelledby="add-book-cover-label" role="group">
+          <ImagePicker v-model="cover" label="Choose a cover image" :disabled="busy" />
+          <span v-if="!cover" class="muted hint">JPEG, PNG or WebP, up to 5 MB</span>
+        </div>
+        <p v-if="coverError" class="error" role="alert">{{ coverError }}</p>
+      </div>
+
       <p v-if="error" class="error" role="alert">{{ error }}</p>
 
       <div class="actions">
         <button type="button" class="button-outline button-small" @click="emit('cancel')">
           Cancel
         </button>
-        <button type="submit" class="button button-small" :disabled="saving">
-          {{ saving ? 'Adding…' : 'Add to my library' }}
+        <button type="submit" class="button button-small" :disabled="busy">
+          {{ uploading ? 'Uploading cover…' : saving ? 'Adding…' : 'Add to my library' }}
         </button>
       </div>
     </form>
@@ -187,9 +208,20 @@ function submit() {
   min-width: 0;
 }
 
-.field label {
+.field label,
+.field .label {
   font-size: var(--font-size-sm);
   font-weight: 600;
+}
+
+.cover-row {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.hint {
+  font-size: var(--font-size-sm);
 }
 
 .row {

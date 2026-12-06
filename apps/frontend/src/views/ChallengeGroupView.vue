@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import { RouterLink } from 'vue-router';
 
 import GroupBookRequests from '@/components/groups/GroupBookRequests.vue';
+import GroupCover from '@/components/groups/GroupCover.vue';
 import GroupChat from '@/components/groups/GroupChat.vue';
 import GroupLeaderboard from '@/components/groups/GroupLeaderboard.vue';
 import InviteFriends from '@/components/groups/InviteFriends.vue';
@@ -76,6 +77,15 @@ const ranked = computed(() => (myEntry.value?.rank ?? 0) > 0);
         </button>
       </template>
     </PagePlate>
+
+    <section class="page-column cover-section" aria-label="Group cover">
+      <GroupCover
+        :name="challenge.name"
+        :src="challenge.coverUrl ?? null"
+        :group-id="challenge.id"
+        :editable="isAdmin"
+      />
+    </section>
 
     <section
       v-if="isAdmin && showAdmin"
@@ -173,6 +183,10 @@ const ranked = computed(() => (myEntry.value?.rank ?? 0) > 0);
 </template>
 
 <style scoped>
+.cover-section {
+  padding-top: var(--space-6);
+}
+
 .challenge {
   padding: 0;
 }

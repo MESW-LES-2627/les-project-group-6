@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
 
+import GroupCover from '@/components/groups/GroupCover.vue';
 import MemberAvatar from '@/components/groups/MemberAvatar.vue';
 import BookCoverImage from '@/components/library/BookCoverImage.vue';
 import type { GroupSummary } from '@/types/groups';
@@ -29,23 +30,12 @@ const readersLabel = computed(() => {
 <template>
   <article v-if="variant === 'feature'" class="feature clickable-card">
     <span class="visual card-lift" aria-hidden="true">
-      <BookCoverImage v-if="group.book" :src="group.book.cover" :title="group.book.title" />
-      <span v-else class="tile">
-        <svg
-          width="40"
-          height="40"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.5"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        >
-          <circle cx="12" cy="13" r="8" />
-          <path d="M12 9v4l2 2" />
-          <path d="M9 2h6" />
-        </svg>
-      </span>
+      <BookCoverImage
+        v-if="group.book && !group.coverUrl"
+        :src="group.book.cover"
+        :title="group.book.title"
+      />
+      <GroupCover v-else :name="group.name" :src="group.coverUrl ?? null" variant="tile" />
     </span>
 
     <div class="body">
@@ -89,23 +79,12 @@ const readersLabel = computed(() => {
 
   <article v-else class="compact clickable-card clickable-row">
     <span class="small-visual" aria-hidden="true">
-      <BookCoverImage v-if="group.book" :src="group.book.cover" :title="group.book.title" />
-      <span v-else class="tile small">
-        <svg
-          width="22"
-          height="22"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.6"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        >
-          <circle cx="12" cy="13" r="8" />
-          <path d="M12 9v4l2 2" />
-          <path d="M9 2h6" />
-        </svg>
-      </span>
+      <BookCoverImage
+        v-if="group.book && !group.coverUrl"
+        :src="group.book.cover"
+        :title="group.book.title"
+      />
+      <GroupCover v-else :name="group.name" :src="group.coverUrl ?? null" variant="tile" />
     </span>
     <div class="compact-body">
       <RouterLink class="compact-name card-link" :to="route">{{ group.name }}</RouterLink>
@@ -133,18 +112,6 @@ const readersLabel = computed(() => {
 .visual {
   flex: none;
   width: 128px;
-}
-
-.tile {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  aspect-ratio: 2 / 3;
-  border: 1px solid var(--color-border);
-  border-radius: 3px;
-  background: var(--color-surface-muted);
-  color: var(--color-primary);
 }
 
 .body {
@@ -232,13 +199,6 @@ cite {
 .small-visual {
   flex: none;
   width: 64px;
-}
-
-.tile.small {
-  border-style: dashed;
-  border-color: var(--color-accent);
-  background: transparent;
-  color: var(--color-text-muted);
 }
 
 .compact-body {

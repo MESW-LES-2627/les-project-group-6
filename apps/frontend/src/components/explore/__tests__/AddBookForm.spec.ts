@@ -1,6 +1,26 @@
 // @req F-BOOK-02 F-BOOK-03 F-EXP-04
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const coverMocks = vi.hoisted(() => ({
+  requestBookCoverUpload: vi.fn<typeof import('@/services/api').requestBookCoverUpload>(),
+  uploadToSignedUrl: vi.fn<(...args: unknown[]) => Promise<{ error: { message: string } | null }>>(
+    async () => ({ error: null }),
+  ),
+}));
+
+vi.mock('@/services/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/api')>()),
+  requestBookCoverUpload: coverMocks.requestBookCoverUpload,
+}));
+vi.mock('@/services/auth', () => ({
+  authProvider: { accessToken: async () => null },
+  isAuthConfigured: () => false,
+  getSupabaseClient: () => ({
+    storage: { from: () => ({ uploadToSignedUrl: coverMocks.uploadToSignedUrl }) },
+  }),
+}));
+
 import AddBookForm from '../AddBookForm.vue';
 
 const mountForm = (initialTitle = '') =>
@@ -130,7 +150,57 @@ describe('AddBookForm', () => {
     expect(wrapper.get('button[type="submit"]').text()).toBe('Adding…');
     expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined();
 
-    await wrapper.get('button[type="button"]').trigger('click');
+    const cancel = wrapper.findAll('button').find((b) => b.text() === 'Cancel')!;
+    await cancel.trigger('click');
     expect(wrapper.emitted('cancel')).toHaveLength(1);
+  });
+});
+
+describe('AddBookForm cover upload', () => {
+  async function pick(wrapper: ReturnType<typeof mountForm>, file: File) {
+    const input = wrapper.get('input[type="file"]');
+    Object.defineProperty(input.element, 'files', { configurable: true, value: [file] });
+    await input.trigger('change');
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('uploads the cover first and sends its path with the book', async () => {
+    URL.createObjectURL = vi.fn<(obj: Blob | MediaSource) => string>(() => 'blob:x');
+    URL.revokeObjectURL = vi.fn<(url: string) => void>();
+    coverMocks.requestBookCoverUpload.mockResolvedValue({
+      bucket: 'book-covers',
+      path: 'u1/c.png',
+      token: 't',
+    });
+    const wrapper = mountForm('Diary');
+    const file = new File(['x'], 'c.png', { type: 'image/png' });
+    await pick(wrapper, file);
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+
+    expect(coverMocks.requestBookCoverUpload).toHaveBeenCalledWith({
+      contentType: 'image/png',
+      size: 1,
+    });
+    expect(coverMocks.uploadToSignedUrl).toHaveBeenCalledWith('u1/c.png', 't', file, {
+      contentType: 'image/png',
+    });
+    expect(wrapper.emitted('submit')).toEqual([[{ title: 'Diary', coverPath: 'u1/c.png' }]]);
+  });
+
+  it('sends nothing and shows the error when the upload fails', async () => {
+    URL.createObjectURL = vi.fn<(obj: Blob | MediaSource) => string>(() => 'blob:x');
+    URL.revokeObjectURL = vi.fn<(url: string) => void>();
+    coverMocks.requestBookCoverUpload.mockRejectedValue(new Error('Upload refused'));
+    const wrapper = mountForm('Diary');
+    await pick(wrapper, new File(['x'], 'c.png', { type: 'image/png' }));
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+
+    expect(wrapper.emitted('submit')).toBeUndefined();
+    expect(wrapper.text()).toContain('Upload refused');
   });
 });

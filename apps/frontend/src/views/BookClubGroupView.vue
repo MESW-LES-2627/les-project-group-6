@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import { RouterLink } from 'vue-router';
 
 import BookPicker, { type PickedBook } from '@/components/groups/BookPicker.vue';
+import GroupCover from '@/components/groups/GroupCover.vue';
 import GroupChat from '@/components/groups/GroupChat.vue';
 import GroupLeaderboard from '@/components/groups/GroupLeaderboard.vue';
 import InviteFriends from '@/components/groups/InviteFriends.vue';
@@ -141,6 +142,15 @@ async function startRound() {
         </button>
       </template>
     </PagePlate>
+
+    <section class="page-column cover-section" aria-label="Group cover">
+      <GroupCover
+        :name="club.name"
+        :src="club.coverUrl ?? null"
+        :group-id="club.id"
+        :editable="club.isAdmin"
+      />
+    </section>
 
     <div class="page-column">
       <p v-if="actionError" class="action-error" role="alert">{{ actionError }}</p>
@@ -320,6 +330,10 @@ async function startRound() {
 </template>
 
 <style scoped>
+.cover-section {
+  padding-top: var(--space-6);
+}
+
 .club {
   padding: 0;
 }
