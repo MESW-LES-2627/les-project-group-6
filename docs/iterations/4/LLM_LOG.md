@@ -24,3 +24,20 @@
 
 ## Logs
 
+### 2026-12-06: Storage buckets for uploaded images (#217)
+
+- **Date:** 2026-12-06
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** database, architecture
+
+#### Prompt
+
+```text
+Add images as group cover, to books added manually and to the group chat. I need an object storage that keeps the images and save only the URLs in the database. Should I create an object storage inside the backend container? [...] Add this migration to create the buckets in a PR.
+```
+
+#### Explanation of Changes
+
+Recommended Supabase Storage over a folder in the Render container, whose disk is wiped on every deploy. Wrote the #217 issue description and migration `0022_storage_buckets.sql`, which creates the `group-covers`, `book-covers` and `chat-media` buckets and is skipped on databases without Supabase's `storage` schema. [Iteration log](log.md#2026-12-06-storage-buckets-for-uploaded-images-217)
