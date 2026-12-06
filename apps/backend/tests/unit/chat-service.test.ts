@@ -10,9 +10,12 @@ import type { ChatNotifier } from '../../src/features/group-chat/chat-notifier.j
 import { ChatService } from '../../src/features/group-chat/chat-service.js';
 import { UserId } from '../../src/features/user/user.js';
 import { ForbiddenError, InvalidValueError, NotFoundError } from '../../src/utils/errors.js';
+import { InvalidImageError } from '../../src/features/image-upload/image.js';
+import { ImageUploads } from '../../src/features/image-upload/image-uploads.js';
 import {
   InMemoryChatMessageRepository,
   InMemoryGroupMembership,
+  InMemoryImageStorage,
 } from '../helpers/in-memory-repositories.js';
 
 const groupId = GroupId.generate();
@@ -210,5 +213,135 @@ describe('ChatService', () => {
     assert.equal(await chat.canListen(groupId.value, member.value), true);
     assert.equal(await chat.canListen(groupId.value, outsider.value), false);
     assert.equal(await chat.canListen('nope', member.value), false);
+  });
+
+  describe('pictures (#217)', () => {
+    let storage: InMemoryImageStorage;
+    let withImages: ChatService;
+
+    beforeEach(() => {
+      const members = new InMemoryGroupMembership();
+      members.add(groupId, admin, 'admin');
+      members.add(groupId, member);
+      storage = new InMemoryImageStorage();
+      withImages = new ChatService(
+        new InMemoryChatMessageRepository(),
+        members,
+        notifier,
+        undefined,
+        new ImageUploads(storage),
+      );
+    });
+
+    const uploaded = async (userId = member) => {
+      const ticket = await withImages.uploadImage({
+        groupId: groupId.value,
+        userId: userId.value,
+        contentType: 'image/png',
+        size: 1024,
+      });
+      storage.upload('chat-media', ticket.path);
+      return ticket.path;
+    };
+
+    test('a member sends a picture without text; the push carries a signed link', async () => {
+      const imagePath = await uploaded();
+      const { message } = await withImages.send({
+        groupId: groupId.value,
+        userId: member.value,
+        clientId: CLIENT_ID,
+        body: '',
+        imagePath,
+      });
+      assert.equal(message.imagePath, imagePath);
+      assert.equal(message.body.value, '');
+      assert.match(notifier.created.at(-1)!.imageUrl!, /sign\/chat-media\//);
+    });
+
+    test('history gives each picture a link, and none once deleted', async () => {
+      const imagePath = await uploaded();
+      const { message } = await withImages.send({
+        groupId: groupId.value,
+        userId: member.value,
+        clientId: CLIENT_ID,
+        body: 'Look',
+        imagePath,
+      });
+      let [dto] = await withImages.toDtos([message]);
+      assert.ok(dto!.imageUrl);
+      await withImages.delete({
+        groupId: groupId.value,
+        messageId: message.id.value,
+        userId: member.value,
+      });
+      [dto] = await withImages.toDtos([message]);
+      assert.equal(dto!.imageUrl, null);
+    });
+
+    test('the caption of a picture can be edited to empty', async () => {
+      const imagePath = await uploaded();
+      const { message } = await withImages.send({
+        groupId: groupId.value,
+        userId: member.value,
+        clientId: CLIENT_ID,
+        body: 'Caption',
+        imagePath,
+      });
+      const edited = await withImages.edit({
+        groupId: groupId.value,
+        messageId: message.id.value,
+        userId: member.value,
+        body: '  ',
+      });
+      assert.equal(edited.body.value, '');
+    });
+
+    test('outsiders get no upload ticket', async () => {
+      await assert.rejects(uploaded(outsider), ForbiddenError);
+    });
+
+    test('a picture that was never uploaded is refused', async () => {
+      const ticket = await withImages.uploadImage({
+        groupId: groupId.value,
+        userId: member.value,
+        contentType: 'image/png',
+        size: 1024,
+      });
+      await assert.rejects(
+        withImages.send({
+          groupId: groupId.value,
+          userId: member.value,
+          clientId: CLIENT_ID,
+          body: '',
+          imagePath: ticket.path,
+        }),
+        NotFoundError,
+      );
+    });
+
+    test('a path from another group is refused', async () => {
+      await assert.rejects(
+        withImages.send({
+          groupId: groupId.value,
+          userId: member.value,
+          clientId: CLIENT_ID,
+          body: '',
+          imagePath: `groups/${GroupId.generate().value}/${crypto.randomUUID()}.png`,
+        }),
+        InvalidImageError,
+      );
+    });
+  });
+
+  test('without image storage, pictures are refused', async () => {
+    await assert.rejects(
+      chat.uploadImage({
+        groupId: groupId.value,
+        userId: member.value,
+        contentType: 'image/png',
+        size: 10,
+      }),
+      InvalidValueError,
+    );
   });
 });

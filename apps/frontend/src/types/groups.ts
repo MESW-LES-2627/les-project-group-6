@@ -26,6 +26,8 @@ export interface GroupSummary {
   /** Book club only: the round's book */
   book?: { title: string; author: string; cover: string };
   canRematch?: boolean;
+  /** The group's uploaded cover; null or absent shows the default cover */
+  coverUrl?: string | null;
 }
 
 export interface GroupInvitation {
@@ -52,6 +54,8 @@ export interface ChatMessage {
   /** Live chat only: the author replaced the text */
   edited?: boolean;
   deleted?: boolean;
+  /** Live chat: link to the attached picture */
+  imageUrl?: string;
   pending?: boolean;
   failed?: boolean;
 }
@@ -85,6 +89,8 @@ export interface PastResult {
 export interface ChallengeDetail {
   id: string;
   name: string;
+  /** The group's uploaded cover; null or absent shows the default cover */
+  coverUrl?: string | null;
   tagline: string;
   metric: { label: string; note: string };
   period: { label: string; note: string };
@@ -121,6 +127,8 @@ export interface BookClubVoting {
 export interface BookClubDetail {
   id: string;
   name: string;
+  /** The group's uploaded cover; null or absent shows the default cover */
+  coverUrl?: string | null;
   title: string;
   subtitle: string;
   round: {

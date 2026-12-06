@@ -1020,6 +1020,7 @@ describe('book club mappers', () => {
       memberInitials: [],
       memberCount: 2,
       book: { title: 'Emma', author: 'Jane Austen', cover: 'e.png' },
+      coverUrl: null,
     });
   });
 

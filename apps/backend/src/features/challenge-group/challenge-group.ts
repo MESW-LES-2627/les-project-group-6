@@ -127,6 +127,8 @@ export interface ChallengeGroupState {
   adminId: UserId;
   members: Membership[];
   challenge: Challenge;
+  /** Public URL of the cover image (#217); null shows the default cover. */
+  coverUrl?: string | null;
   createdAt: Date;
 }
 
@@ -138,6 +140,7 @@ export class ChallengeGroup {
   readonly description: string;
   readonly adminId: UserId;
   readonly challenge: Challenge;
+  readonly coverUrl: string | null;
   readonly createdAt: Date;
   private readonly _members: Membership[];
 
@@ -148,6 +151,7 @@ export class ChallengeGroup {
     this.adminId = state.adminId;
     this._members = [...state.members];
     this.challenge = state.challenge;
+    this.coverUrl = state.coverUrl ?? null;
     this.createdAt = state.createdAt;
   }
 

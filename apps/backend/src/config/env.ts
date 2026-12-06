@@ -10,6 +10,9 @@ export const env = {
   supabaseUrl: process.env.SUPABASE_URL ?? '',
   // Only for projects still on the legacy shared HS256 JWT secret; leave empty otherwise.
   supabaseJwtSecret: process.env.SUPABASE_JWT_SECRET ?? '',
+  // Service role key for Supabase Storage (#217): signs image uploads. Server-only secret;
+  // without it the image upload routes are off.
+  supabaseServiceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY ?? '',
   // Proxies in front of the API (Render has one); 0 when it is reached directly.
   trustProxy: Number(process.env.TRUST_PROXY ?? 0),
   // Comma-separated frontend origins allowed by CORS; empty allows any origin.

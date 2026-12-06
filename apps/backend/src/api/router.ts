@@ -64,6 +64,10 @@ import { StreakService } from '../features/user/streak-service.js';
 import { UserService } from '../features/user/user-service.js';
 import { authenticate, requireUser } from '../middleware/auth.js';
 import { healthRoutes } from './health-routes.js';
+import type { ImageStorage } from '../features/image-upload/image-storage.js';
+import { ImageUploads } from '../features/image-upload/image-uploads.js';
+import { GroupCoverService } from '../features/group/group-cover-service.js';
+import { groupCoverRoutes } from '../features/group/group-cover-routes.js';
 
 export interface ApiDependencies {
   /** Verifies session tokens; without it every protected route answers 401. */
@@ -98,6 +102,8 @@ export interface ApiDependencies {
   chatNotifier?: ChatNotifier;
   /** Receives the chat service once built, e.g. so the socket server can check membership. */
   onChatService?: (chat: ChatService) => void;
+  /** Object store for uploaded images (#217); without it the upload routes refuse. */
+  imageStorage?: ImageStorage;
 }
 
 // Wires each feature's service to its dependencies by hand (no DI container) and
@@ -133,7 +139,9 @@ export function apiRouter(deps: ApiDependencies = {}): Router {
     groupMembership,
     chatNotifier = new NoopChatNotifier(),
     onChatService,
+    imageStorage,
   } = deps;
+  const images = imageStorage ? new ImageUploads(imageStorage) : undefined;
 
   router.use(healthRoutes(healthCheck));
 
@@ -165,7 +173,9 @@ export function apiRouter(deps: ApiDependencies = {}): Router {
   router.use(authenticated, withUser);
 
   if (bookRepository) {
-    router.use(bookRoutes(new BookService(bookRepository, bookCatalog, readingStatusRepository)));
+    router.use(
+      bookRoutes(new BookService(bookRepository, bookCatalog, readingStatusRepository, images)),
+    );
   }
 
   const readingStatuses =
@@ -215,7 +225,7 @@ export function apiRouter(deps: ApiDependencies = {}): Router {
 
   const chat =
     chatMessageRepository && groupMembership
-      ? new ChatService(chatMessageRepository, groupMembership, chatNotifier)
+      ? new ChatService(chatMessageRepository, groupMembership, chatNotifier, undefined, images)
       : undefined;
   if (chat) {
     onChatService?.(chat);
@@ -291,6 +301,10 @@ export function apiRouter(deps: ApiDependencies = {}): Router {
 
   if (groupRosterRepository) {
     router.use(groupMembershipRoutes(new GroupMembershipService(groupRosterRepository)));
+  }
+
+  if (groupRosterRepository && images) {
+    router.use(groupCoverRoutes(new GroupCoverService(groupRosterRepository, images)));
   }
 
   if (libraryQuery) {

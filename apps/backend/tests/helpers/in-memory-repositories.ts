@@ -1,3 +1,5 @@
+import type { ImageBucket } from '../../src/features/image-upload/image.js';
+import type { ImageStorage, UploadTicket } from '../../src/features/image-upload/image-storage.js';
 import { BusinessRuleViolationError } from '../../src/utils/errors.js';
 import { Isbn13, type Book, type BookId } from '../../src/features/book/book.js';
 import type { IBookRepository } from '../../src/features/book/book-repository.js';
@@ -315,6 +317,13 @@ export class InMemoryGroupRosterRepository implements IGroupRosterRepository {
     const rest = r.members.filter((m) => !m.userId.equals(userId));
     this.put(new GroupRoster(r.groupId, r.name, r.kind, r.adminId, rest));
   }
+
+  /** Cover URL by group id (#217). */
+  readonly covers = new Map<string, string | null>();
+
+  async setCover(groupId: GroupId, coverUrl: string | null): Promise<void> {
+    this.covers.set(groupId.value, coverUrl);
+  }
 }
 
 export class InMemoryFriendRepository implements IFriendRepository {
@@ -457,6 +466,7 @@ export class InMemoryChatMessageRepository implements IChatMessageRepository {
       clientId: message.clientId,
       kind: message.kind,
       body: message.body,
+      imagePath: message.imagePath,
       createdAt: message.createdAt,
       editedAt: message.editedAt,
       deletedAt: message.deletedAt,
@@ -649,5 +659,32 @@ export class InMemoryReviewQuery implements ReviewQuery {
   async forUser(userId: UserId): Promise<ProfileReviewView[]> {
     this.profileCalls.push(userId.value);
     return [];
+  }
+}
+
+/** Object store kept in memory (#217): `upload` stands in for the browser's direct upload. */
+export class InMemoryImageStorage implements ImageStorage {
+  readonly objects = new Set<string>();
+
+  upload(bucket: ImageBucket, path: string): void {
+    this.objects.add(`${bucket}/${path}`);
+  }
+
+  async signUpload(bucket: ImageBucket, path: string): Promise<UploadTicket> {
+    return { bucket, path, token: `token-for-${path}` };
+  }
+
+  async exists(bucket: ImageBucket, path: string): Promise<boolean> {
+    return this.objects.has(`${bucket}/${path}`);
+  }
+
+  publicUrl(bucket: ImageBucket, path: string): string {
+    return `https://storage.test/public/${bucket}/${path}`;
+  }
+
+  async signedUrls(bucket: ImageBucket, paths: string[], seconds: number) {
+    return new Map(
+      paths.map((p) => [p, `https://storage.test/sign/${bucket}/${p}?ttl=${seconds}`]),
+    );
   }
 }

@@ -79,7 +79,7 @@ See [docs/architecture/](docs/architecture/) for the infrastructure, API routes 
 │       │   ├── components/
 │       │   ├── views/             # one component per page
 │       │   ├── router/            # routes and auth guard
-│       │   ├── services/          # API client, auth, chat socket
+│       │   ├── services/          # API client, auth, chat socket, image uploads
 │       │   ├── stores/            # session store
 │       │   ├── utils/
 │       │   ├── types/

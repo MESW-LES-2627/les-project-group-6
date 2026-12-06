@@ -40,7 +40,8 @@ function toDomain(row: MessageRow): ChatMessage {
     authorId: row.authorId ? UserId.of(row.authorId) : null,
     clientId: row.clientId ? ClientMessageId.of(row.clientId) : null,
     kind: messageKindOf(row.kind),
-    body: MessageBody.of(row.body),
+    body: row.imagePath ? MessageBody.caption(row.body) : MessageBody.of(row.body),
+    imagePath: row.imagePath,
     createdAt: new Date(row.createdAt),
     editedAt: row.editedAt ? new Date(row.editedAt) : null,
     deletedAt: row.deletedAt ? new Date(row.deletedAt) : null,
@@ -60,6 +61,7 @@ export class DrizzleChatMessageRepository implements IChatMessageRepository {
         clientId: message.clientId?.value ?? null,
         kind: message.kind,
         body: message.body.value,
+        imagePath: message.imagePath,
         createdAt: message.createdAt.toISOString(),
       })
       .onConflictDoNothing({ target: [groupMessages.authorId, groupMessages.clientId] })

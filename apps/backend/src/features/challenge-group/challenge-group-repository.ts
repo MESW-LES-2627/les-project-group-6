@@ -23,6 +23,7 @@ function toDomain(row: GroupRow, members: MemberRow[], challenge: ChallengeRow):
     name: GroupName.of(row.name),
     description: row.description,
     adminId: UserId.of(row.adminId),
+    coverUrl: row.coverUrl,
     members: members.map((m) => ({
       userId: UserId.of(m.userId),
       role: memberRoleOf(m.role),

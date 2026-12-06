@@ -2,13 +2,16 @@
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 
 import MemberAvatar from '@/components/groups/MemberAvatar.vue';
+import ImagePicker from '@/components/media/ImagePicker.vue';
 import {
   deleteGroupMessage,
   editGroupMessage,
   getGroupMessages,
+  requestChatUpload,
   sendGroupMessage,
   type ApiChatMessage,
 } from '@/services/api';
+import { uploadImage } from '@/services/image-upload';
 import { connectChatSocket, type ChatSocket } from '@/services/chat-socket';
 import type { ChatMessage, GroupMember } from '@/types/groups';
 
@@ -27,6 +30,8 @@ const props = defineProps<{
 
 const items = ref<ChatMessage[]>(props.groupId ? [] : [...props.messages]);
 const draft = ref('');
+/** #217: a picture to send with the next message (live chat only). */
+const picture = ref<File | null>(null);
 const error = ref('');
 /** Id of the message whose three-dot menu is open, if any. */
 const openMenuId = ref<string | null>(null);
@@ -105,6 +110,7 @@ function toItem(message: ApiChatMessage): ChatMessage {
     time: timeOf(new Date(message.createdAt)),
     edited: message.editedAt !== null,
     deleted: message.body === null,
+    imageUrl: message.body === null ? undefined : (message.imageUrl ?? undefined),
   };
 }
 
@@ -170,13 +176,42 @@ onBeforeUnmount(() => {
   document.removeEventListener('click', closeMenu);
   document.removeEventListener('keydown', onEscape);
   socket?.close();
+  for (const url of localPreviews.values()) URL.revokeObjectURL(url);
+  localPreviews.clear();
 });
+
+/** Pictures waiting to be sent, by clientId, kept so a retry can upload them again. */
+const pendingPictures = new Map<string, { file: File; path?: string }>();
+/** Local previews of pictures being sent, revoked when the server's copy arrives. */
+const localPreviews = new Map<string, string>();
+
+function dropPreview(clientId: string | undefined) {
+  if (!clientId) return;
+  const url = localPreviews.get(clientId);
+  if (url) URL.revokeObjectURL(url);
+  localPreviews.delete(clientId);
+}
 
 async function deliver(item: ChatMessage) {
   item.pending = true;
   item.failed = false;
+  const clientId = item.clientId!;
   try {
-    upsert(await sendGroupMessage(props.groupId!, { clientId: item.clientId!, body: item.text }));
+    const picture = pendingPictures.get(clientId);
+    // Upload once: a retry after a failed send reuses the stored path.
+    if (picture && !picture.path) {
+      picture.path = await uploadImage(picture.file, (request) =>
+        requestChatUpload(props.groupId!, request),
+      );
+    }
+    const payload: { clientId: string; body: string; imagePath?: string } = {
+      clientId,
+      body: item.text,
+    };
+    if (picture?.path) payload.imagePath = picture.path;
+    upsert(await sendGroupMessage(props.groupId!, payload));
+    pendingPictures.delete(clientId);
+    dropPreview(clientId);
   } catch (e) {
     item.pending = false;
     item.failed = true;
@@ -186,8 +221,10 @@ async function deliver(item: ChatMessage) {
 
 function send() {
   const text = draft.value.trim();
-  if (!text) return;
+  const file = props.groupId ? picture.value : null;
+  if (!text && !file) return;
   draft.value = '';
+  picture.value = null;
 
   if (!props.groupId) {
     items.value.push({
@@ -201,12 +238,19 @@ function send() {
   }
 
   const clientId = crypto.randomUUID();
+  let imageUrl: string | undefined;
+  if (file) {
+    pendingPictures.set(clientId, { file });
+    imageUrl = URL.createObjectURL(file);
+    localPreviews.set(clientId, imageUrl);
+  }
   items.value.push({
     id: `pending-${clientId}`,
     clientId,
     author: props.me,
     text,
     time: timeOf(new Date()),
+    imageUrl,
   });
   void settleScroll(true);
   void deliver(items.value[items.value.length - 1]!);
@@ -268,7 +312,8 @@ function cancelEdit() {
 
 async function saveEdit(message: ChatMessage) {
   const text = editDraft.value.trim();
-  if (!text) return;
+  // A picture message may lose its caption; a text message needs some text.
+  if (!text && !message.imageUrl) return;
   try {
     upsert(await editGroupMessage(props.groupId!, message.id, text));
     editingId.value = null;
@@ -384,10 +429,31 @@ async function remove(message: ChatMessage) {
                   type="text"
                   aria-label="Edit message"
                 />
-                <button type="submit" class="button" :disabled="!editDraft.trim()">Save</button>
+                <button
+                  type="submit"
+                  class="button"
+                  :disabled="!editDraft.trim() && !message.imageUrl"
+                >
+                  Save
+                </button>
                 <button type="button" class="link" @click="cancelEdit">Cancel</button>
               </form>
-              <p v-else :class="['text', { deleted: message.deleted }]">{{ message.text }}</p>
+              <p
+                v-else-if="message.text || message.deleted"
+                :class="['text', { deleted: message.deleted }]"
+              >
+                {{ message.text }}
+              </p>
+              <a
+                v-if="message.imageUrl && !message.deleted"
+                class="picture"
+                :href="message.imageUrl"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Open the picture in a new tab"
+              >
+                <img :src="message.imageUrl" alt="Picture shared in the chat" loading="lazy" />
+              </a>
               <p v-if="message.pending || message.failed" class="status">
                 <span v-if="message.pending">Sending…</span>
                 <template v-if="message.failed">
@@ -429,6 +495,7 @@ async function remove(message: ChatMessage) {
         type="text"
         :placeholder="placeholder"
       />
+      <ImagePicker v-if="groupId" v-model="picture" label="Attach a picture" />
       <button type="submit" class="button send">Send</button>
     </form>
   </div>
@@ -643,6 +710,19 @@ async function remove(message: ChatMessage) {
 .text {
   max-width: 62ch;
   margin-top: 2px;
+}
+
+.picture {
+  display: inline-block;
+  margin-top: var(--space-1);
+}
+
+.picture img {
+  display: block;
+  max-width: min(100%, 18rem);
+  max-height: 18rem;
+  border-radius: var(--radius-md);
+  object-fit: cover;
 }
 
 .text.deleted {

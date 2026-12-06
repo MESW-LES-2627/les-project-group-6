@@ -146,6 +146,8 @@ export interface BookClubState {
   members: Membership[];
   /** At least one round, in order. */
   rounds: Round[];
+  /** Public URL of the cover image (#217); null shows the default cover. */
+  coverUrl?: string | null;
   createdAt: Date;
 }
 
@@ -156,6 +158,7 @@ export class BookClub {
   readonly name: GroupName;
   readonly description: string;
   readonly adminId: UserId;
+  readonly coverUrl: string | null;
   readonly createdAt: Date;
   private readonly _members: Membership[];
   private readonly _rounds: Round[];
@@ -167,6 +170,7 @@ export class BookClub {
     this.name = state.name;
     this.description = state.description;
     this.adminId = state.adminId;
+    this.coverUrl = state.coverUrl ?? null;
     this.createdAt = state.createdAt;
     this._members = [...state.members];
     this._rounds = [...state.rounds].sort((a, b) => a.number - b.number);

@@ -128,6 +128,8 @@ CREATE TABLE groups (
     description TEXT NOT NULL,
     kind VARCHAR(20) NOT NULL,
     admin_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    -- Public URL in the group-covers bucket (#217); NULL shows the default cover.
+    cover_url TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -227,6 +229,8 @@ CREATE TABLE group_messages (
     client_id UUID,
     kind VARCHAR(10) NOT NULL CHECK (kind IN ('text', 'system')),
     body TEXT NOT NULL,
+    -- Object path in the private chat-media bucket (#217); the body may then be empty.
+    image_path TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     -- Set when the author replaces the text (F-GRP-02).
     edited_at TIMESTAMPTZ,
