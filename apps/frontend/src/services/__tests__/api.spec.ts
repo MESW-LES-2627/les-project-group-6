@@ -1290,6 +1290,7 @@ describe('mock-to-real helpers', () => {
       tagline: 'Jane Austen',
       synopsis: 'A comedy of manners.',
       edition: { isbn: '9780141439587' },
+      genres: [],
       club: {
         groupId: 'classics',
         name: 'Classics',
@@ -1305,7 +1306,13 @@ describe('mock-to-real helpers', () => {
       club({ outcome: 'completed' }),
       club({ book: null }),
     ]);
-    expect(detail).toEqual({ tagline: '', synopsis: '', edition: { isbn: null }, club: undefined });
+    expect(detail).toEqual({
+      tagline: '',
+      synopsis: '',
+      edition: { isbn: null },
+      genres: [],
+      club: undefined,
+    });
   });
 
   it('sessionGroupsFor keeps active challenges and the clubs reading this book', () => {

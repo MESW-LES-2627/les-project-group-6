@@ -10,6 +10,7 @@ import {
 } from '../../database/schema.js';
 import { bookMatch, folded, withWordSimilarityThreshold } from '../../database/text-search.js';
 import { authorNamesByBook } from './book-authors-query.js';
+import { genresByBook } from './book-genres-query.js';
 import type { UserId } from '../user/user.js';
 import { Book, BookId, BookTitle, Isbn13, PageCount } from './book.js';
 
@@ -51,7 +52,11 @@ export interface IBookRepository {
 type BookRow = typeof books.$inferSelect;
 
 // Data Mapper: the only place that knows both the books row and the Book entity.
-function toDomain(row: BookRow, authorNames: readonly string[] = []): Book {
+function toDomain(
+  row: BookRow,
+  authorNames: readonly string[] = [],
+  genres: readonly string[] = [],
+): Book {
   return Book.reconstitute({
     id: BookId.of(row.id),
     title: BookTitle.of(row.title),
@@ -63,19 +68,20 @@ function toDomain(row: BookRow, authorNames: readonly string[] = []): Book {
     isCommunityAdded: row.isCommunityAdded,
     createdAt: row.createdAt ? new Date(row.createdAt) : new Date(),
     authors: authorNames,
+    genres,
   });
 }
 
-/** The books of these rows with their authors (one extra query for all of them). */
+/** The books of these rows with their authors and genres (two extra queries for all of them). */
 async function withAuthors(
   db: Parameters<typeof authorNamesByBook>[0],
   rows: readonly BookRow[],
 ): Promise<Book[]> {
-  const names = await authorNamesByBook(
-    db,
-    rows.map((row) => row.id),
-  );
-  return rows.map((row) => toDomain(row, names.get(row.id)));
+  const ids = rows.map((row) => row.id);
+  // One after the other: inside a transaction both run on the same connection.
+  const names = await authorNamesByBook(db, ids);
+  const genres = await genresByBook(db, ids);
+  return rows.map((row) => toDomain(row, names.get(row.id), genres.get(row.id)));
 }
 
 function toRow(book: Book): typeof books.$inferInsert {

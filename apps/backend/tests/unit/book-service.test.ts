@@ -1,9 +1,10 @@
-// @req F-EXP-01 F-BOOK-02
+// @req F-EXP-01 F-BOOK-02 F-EXP-06
 import { test, describe, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { Book, type Isbn13 } from '../../src/features/book/book.js';
 import { BookService, IsbnTakenError } from '../../src/features/book/book-service.js';
 import type { BookCatalog, CatalogBook } from '../../src/features/book/book-catalog.js';
+import type { SubjectStore } from '../../src/features/book/subject-repository.js';
 import { UserId } from '../../src/features/user/user.js';
 import { InvalidValueError } from '../../src/utils/errors.js';
 import { InvalidImageError } from '../../src/features/image-upload/image.js';
@@ -86,6 +87,7 @@ const remote = (title: string, isbn13: string): CatalogBook => ({
   pageCount: 300,
   coverUrl: null,
   publishedYear: 1976,
+  subjects: ['Fiction', 'Space opera', 'Deserts'],
 });
 
 describe('BookService.search with a catalogue', () => {
@@ -318,6 +320,52 @@ describe('BookService.addMissingBook (#178)', () => {
     await assert.rejects(
       new BookService(new InMemoryBookRepository()).addMissingBook(READER, { title: 'Ok' }),
       /needs the reading statuses/,
+    );
+  });
+});
+
+class RecordingSubjectStore implements SubjectStore {
+  readonly links: [string, readonly string[]][] = [];
+  constructor(private readonly failing = false) {}
+
+  async linkSubjects(bookId: string, raw: readonly string[]): Promise<void> {
+    if (this.failing) throw new Error('db down');
+    this.links.push([bookId, raw]);
+  }
+  async booksWithoutSubjects() {
+    return [];
+  }
+  async recomputeIdf() {}
+}
+
+describe('BookService.search stores catalogue subjects (F-EXP-06)', () => {
+  test('links the subjects of an imported book', async () => {
+    const books = new InMemoryBookRepository();
+    const store = new RecordingSubjectStore();
+    const catalog = new FakeCatalog([remote('Dune Messiah', '9780441172696')]);
+
+    const found = await new BookService(books, catalog, undefined, undefined, store).search('dune');
+
+    assert.deepEqual(store.links, [[found[0]!.id.value, ['Fiction', 'Space opera', 'Deserts']]]);
+  });
+
+  test('still returns the book when its subjects cannot be stored', async () => {
+    const books = new InMemoryBookRepository();
+    const catalog = new FakeCatalog([remote('Dune Messiah', '9780441172696')]);
+    const warn = mock.method(console, 'warn', () => {});
+
+    const found = await new BookService(
+      books,
+      catalog,
+      undefined,
+      undefined,
+      new RecordingSubjectStore(true),
+    ).search('dune');
+
+    warn.mock.restore();
+    assert.deepEqual(
+      found.map((b) => b.title.value),
+      ['Dune Messiah'],
     );
   });
 });

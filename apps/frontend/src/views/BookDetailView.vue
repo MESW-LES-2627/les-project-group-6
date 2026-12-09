@@ -179,6 +179,9 @@ const mailtoHref = computed(() => {
             </p>
             <h1 class="hero-title">{{ book.title }}</h1>
             <p v-if="detail.tagline" class="subtitle">{{ detail.tagline }}</p>
+            <ul v-if="detail.genres.length > 0" class="genres" aria-label="Genres">
+              <li v-for="genre in detail.genres" :key="genre" class="genre">{{ genre }}</li>
+            </ul>
           </div>
 
           <a class="send-link" :href="mailtoHref">
@@ -342,6 +345,24 @@ const mailtoHref = computed(() => {
   font-weight: var(--font-weight-normal);
   letter-spacing: -0.015em;
   line-height: 1.08;
+}
+
+.genres {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.genre {
+  padding: 2px var(--space-3);
+  border: 1px solid var(--color-gold);
+  border-radius: 999px;
+  background: var(--color-cream);
+  color: var(--color-dark-brown);
+  font-size: var(--font-size-xs);
 }
 
 .subtitle {

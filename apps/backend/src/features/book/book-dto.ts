@@ -13,6 +13,8 @@ export interface BookDto {
   publishedYear: number | null;
   isCommunityAdded: boolean;
   createdAt: string;
+  /** Genres from the catalogue's subjects, most frequent first; empty when unknown (F-EXP-06). */
+  genres: string[];
 }
 
 export function toBookDto(book: Book): BookDto {
@@ -27,5 +29,6 @@ export function toBookDto(book: Book): BookDto {
     publishedYear: book.publishedYear,
     isCommunityAdded: book.isCommunityAdded,
     createdAt: book.createdAt.toISOString(),
+    genres: [...book.genres],
   };
 }

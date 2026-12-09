@@ -17,6 +17,7 @@
     "db:migrate": "tsx --env-file-if-exists=.env src/database/migrate.ts",
     "db:seed": "tsx --env-file-if-exists=.env src/database/seed.ts",
     "db:backfill-years": "tsx --env-file-if-exists=.env src/database/backfill-published-years.ts",
+    "db:backfill-subjects": "tsx --env-file-if-exists=.env src/database/backfill-subjects.ts",
     "db:studio": "drizzle-kit studio",
     "db:init": "docker exec -i bookmarked-db psql -U postgres -d bookmarked_dev < src/database/schema.sql"
   },

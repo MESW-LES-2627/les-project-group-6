@@ -6,6 +6,7 @@ import { createPool, createDb } from './database/pool.js';
 import { SupabaseAuthProvider } from './features/auth/supabase-auth-provider.js';
 import { DrizzleBookRepository } from './features/book/book-repository.js';
 import { OpenLibraryCatalog } from './features/book/open-library-catalog.js';
+import { DrizzleSubjectRepository } from './features/book/subject-repository.js';
 import { DrizzleChallengeGroupRepository } from './features/challenge-group/challenge-group-repository.js';
 import { StandingsQuery } from './features/challenge-group/standings-query.js';
 import { DrizzleChatMessageRepository } from './features/group-chat/chat-message-repository.js';
@@ -41,6 +42,16 @@ const authProvider = new SupabaseAuthProvider({
 const pool = createPool();
 const db = createDb(pool);
 
+const subjectStore = new DrizzleSubjectRepository(db);
+// F-EXP-06: refresh the subject weights with the books imported since the last start. A
+// failure only leaves the old weights, so the server starts anyway.
+subjectStore.recomputeIdf().catch((error: unknown) => {
+  console.warn(
+    'Could not recompute subject weights:',
+    error instanceof Error ? error.message : error,
+  );
+});
+
 // Socket.IO only pushes chat events (ADR-0006); it shares the HTTP server's port.
 const io = new SocketServer({
   cors: { origin: env.corsOrigins.length > 0 ? env.corsOrigins : '*' },
@@ -53,6 +64,7 @@ const server = createApp({
   healthCheck: new DatabaseHealthCheck(pool),
   bookRepository: new DrizzleBookRepository(db),
   bookCatalog: new OpenLibraryCatalog({ baseUrl: env.openLibraryUrl }),
+  subjectStore,
   readingStatusRepository: new DrizzleReadingStatusRepository(db),
   libraryQuery: new DrizzleLibraryQuery(db),
   folderRepository: new DrizzleFolderRepository(db),

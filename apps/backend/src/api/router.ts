@@ -5,6 +5,7 @@ import type { IBookRepository } from '../features/book/book-repository.js';
 import { bookRoutes } from '../features/book/book-routes.js';
 import { exploreRoutes } from '../features/explore/explore-routes.js';
 import { ExploreService } from '../features/explore/explore-service.js';
+import type { SubjectStore } from '../features/book/subject-repository.js';
 import { BookService } from '../features/book/book-service.js';
 import type { LibraryQuery } from '../features/library/library-query.js';
 import { libraryRoutes } from '../features/library/library-routes.js';
@@ -76,6 +77,8 @@ export interface ApiDependencies {
   bookRepository?: IBookRepository;
   /** Outside catalogue asked when a search finds few local books; local only without it. */
   bookCatalog?: BookCatalog;
+  /** Stores the subjects (genres, themes) of imported catalogue books (F-EXP-06). */
+  subjectStore?: SubjectStore;
   readingStatusRepository?: IReadingStatusRepository;
   libraryQuery?: LibraryQuery;
   folderRepository?: IFolderRepository;
@@ -116,6 +119,7 @@ export function apiRouter(deps: ApiDependencies = {}): Router {
     healthCheck,
     bookRepository,
     bookCatalog,
+    subjectStore,
     readingStatusRepository,
     libraryQuery,
     folderRepository,
@@ -174,7 +178,9 @@ export function apiRouter(deps: ApiDependencies = {}): Router {
 
   if (bookRepository) {
     router.use(
-      bookRoutes(new BookService(bookRepository, bookCatalog, readingStatusRepository, images)),
+      bookRoutes(
+        new BookService(bookRepository, bookCatalog, readingStatusRepository, images, subjectStore),
+      ),
     );
   }
 

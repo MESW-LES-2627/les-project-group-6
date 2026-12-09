@@ -139,6 +139,8 @@ export interface NewBookProps {
   isCommunityAdded?: boolean;
   /** Author names as written; blanks and repeats are dropped. */
   authors?: readonly string[];
+  /** Genres from the book's catalogue subjects, most frequent first (F-EXP-06). */
+  genres?: readonly string[];
 }
 
 export interface BookState {
@@ -152,6 +154,8 @@ export interface BookState {
   isCommunityAdded: boolean;
   createdAt: Date;
   authors: readonly string[];
+  /** Genres from the book's catalogue subjects, most frequent first; empty when unknown. */
+  genres?: readonly string[];
 }
 
 /** Trimmed author names, without blanks or repeats, in the order given. */
@@ -170,6 +174,7 @@ export class Book {
   readonly isCommunityAdded: boolean;
   readonly createdAt: Date;
   readonly authors: readonly string[];
+  readonly genres: readonly string[];
 
   private constructor(state: BookState) {
     this.id = state.id;
@@ -182,6 +187,7 @@ export class Book {
     this.isCommunityAdded = state.isCommunityAdded;
     this.createdAt = state.createdAt;
     this.authors = authorNames(state.authors);
+    this.genres = [...new Set(state.genres ?? [])];
   }
 
   /** Registers a new book: validates every field and generates its identity. */
@@ -198,6 +204,7 @@ export class Book {
       isCommunityAdded: props.isCommunityAdded ?? false,
       createdAt: new Date(),
       authors: authorNames(props.authors),
+      genres: props.genres ?? [],
     });
   }
 

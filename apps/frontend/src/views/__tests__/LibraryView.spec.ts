@@ -1,4 +1,4 @@
-// @req F-LIB-01 F-LIB-03 F-BOOK-02
+// @req F-LIB-01 F-LIB-03 F-BOOK-02 F-EXP-06
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -334,7 +334,7 @@ describe('LibraryView', () => {
     expect(wrapper.findAll('article')).toHaveLength(6);
   });
 
-  it('hides the genre filter (the API serves no genres) and sorts by title or author', async () => {
+  it('hides the genre filter when no book has a genre, and sorts by title or author', async () => {
     const wrapper = await mountView();
     const titles = () => wrapper.findAll('article .title').map((t) => t.text());
     const selects = wrapper.findAll('select.field-input');
@@ -348,6 +348,28 @@ describe('LibraryView', () => {
     await sort.setValue('author');
     const authors = wrapper.findAll('article .author').map((a) => a.text());
     expect(authors).toEqual([...authors].sort((a, b) => a.localeCompare(b)));
+  });
+
+  it('filters by the main genre of each book (F-EXP-06)', async () => {
+    const withGenre = (entry: ApiLibraryItem, genres: string[]): ApiLibraryItem => ({
+      ...entry,
+      book: { ...entry.book, genres },
+    });
+    api.getUserLibrary.mockResolvedValue([
+      withGenre(LIBRARY[0]!, ['Classics', 'Romance']),
+      withGenre(LIBRARY[1]!, ['Fantasy']),
+      ...LIBRARY.slice(2),
+    ]);
+    const wrapper = await mountView();
+    const genre = wrapper.findAll('select.field-input')[0]!;
+
+    expect(genre.findAll('option').map((o) => o.text())).toEqual([
+      'All genres',
+      'Classics',
+      'Fantasy',
+    ]);
+    await genre.setValue('Fantasy');
+    expect(wrapper.findAll('article .title').map((t) => t.text())).toEqual(['Piranesi']);
   });
 
   it('rejects renaming a folder to the name of another one', async () => {
