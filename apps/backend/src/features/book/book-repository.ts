@@ -10,7 +10,7 @@ import {
 } from '../../database/schema.js';
 import { bookMatch, folded, withWordSimilarityThreshold } from '../../database/text-search.js';
 import { authorNamesByBook } from './book-authors-query.js';
-import { genresByBook } from './book-genres-query.js';
+import { subjectsByBook, type BookSubjectNames } from './book-subjects-query.js';
 import type { UserId } from '../user/user.js';
 import { Book, BookId, BookTitle, Isbn13, PageCount } from './book.js';
 
@@ -55,7 +55,7 @@ type BookRow = typeof books.$inferSelect;
 function toDomain(
   row: BookRow,
   authorNames: readonly string[] = [],
-  genres: readonly string[] = [],
+  names: BookSubjectNames = { genres: [], themes: [] },
 ): Book {
   return Book.reconstitute({
     id: BookId.of(row.id),
@@ -68,11 +68,12 @@ function toDomain(
     isCommunityAdded: row.isCommunityAdded,
     createdAt: row.createdAt ? new Date(row.createdAt) : new Date(),
     authors: authorNames,
-    genres,
+    genres: names.genres,
+    subjects: names.themes,
   });
 }
 
-/** The books of these rows with their authors and genres (two extra queries for all of them). */
+/** The books of these rows with their authors, genres and themes (three extra queries for all of them). */
 async function withAuthors(
   db: Parameters<typeof authorNamesByBook>[0],
   rows: readonly BookRow[],
@@ -80,8 +81,8 @@ async function withAuthors(
   const ids = rows.map((row) => row.id);
   // One after the other: inside a transaction both run on the same connection.
   const names = await authorNamesByBook(db, ids);
-  const genres = await genresByBook(db, ids);
-  return rows.map((row) => toDomain(row, names.get(row.id), genres.get(row.id)));
+  const subjects = await subjectsByBook(db, ids);
+  return rows.map((row) => toDomain(row, names.get(row.id), subjects.get(row.id)));
 }
 
 function toRow(book: Book): typeof books.$inferInsert {

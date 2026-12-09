@@ -35,7 +35,7 @@ A running record of project work and decisions for iteration 4, with the newest 
 
 - First half of #218, split from the recommender so it can be reviewed and migrated alone. Follows the [spec](../../superpowers/specs/2026-12-06-for-you-recommendations-design.md) (merged with the recommender PR).
 - **Data:** migration [`0024_book_subjects.sql`](../../../apps/backend/src/database/migrations/0024_book_subjects.sql) adds `subjects` and `book_subjects` (RLS on, like `0005`). [`genre-map.ts`](../../../apps/backend/src/features/book/genre-map.ts) maps subjects to 15 genres; a story's genre wins over its audience ("juvenile fantasy" is Fantasy). Imported catalogue books store their first 30 non-noise subjects; `db:backfill-subjects` fills older books and recomputes the idf, which the backend also recomputes at startup.
-- **API and UI:** every `BookDto` has `genres`; the book page shows up to 3 genre chips and the Library genre filter now shows.
+- **API and UI:** every `BookDto` has `genres` and `subjects` (themes, rarest first, at most 10); the book page shows up to 3 genre chips, lists every genre and the subjects in its "Your edition" panel, and the Library genre filter now shows.
 
 ### 2026-12-09: E2E workflow migrates its database
 
