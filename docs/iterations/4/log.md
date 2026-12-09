@@ -6,7 +6,7 @@ A running record of project work and decisions for iteration 4, with the newest 
 
 | Area | State |
 |---|---|
-| For you recommendations (#218, F-EXP-06) | Built: subjects and genres storage (migration `0024`), TF-IDF recommender, `GET /api/explore/for-you`, For you row, genre chips and Library genre filter. Run `db:backfill-subjects` on each environment after the migration |
+| For you recommendations (#218, F-EXP-06) | Built: TF-IDF recommender, `GET /api/explore/for-you` and the For you row (#238), on top of the book genres (#248). Run `db:backfill-subjects` on each environment after the migration |
 | Image uploads (#217, F-GRP-01, F-BOOK-02, F-GRP-02) | Buckets (migration `0022`), signed-upload endpoints, the `ImageStorage` port, migration `0023` (`groups.cover_url`, `group_messages.image_path`) and the UI (chat pictures, group covers, manual book cover) are built. Not yet tried against a real Supabase project |
 
 ## Next steps
@@ -43,6 +43,12 @@ A running record of project work and decisions for iteration 4, with the newest 
 - **Frontend:** `ForYouRow` above the Explore lists (reason chips in Gold on Cream, "Start here" on fallback, hidden on error), up to 3 genre chips on the book page, and the Library genre filter now shows.
 - **Decision:** candidates are prefiltered in SQL (shared author, then theme, then genre; at most 500) and scored in memory. Rejected: scoring every catalogue book, too slow as the catalogue grows. No separate ADR: the repository has no ADR folder and the decision is recorded in the spec and here.
 - **Tests:** backend unit and integration tests (631 passing, run on a disposable local PostgreSQL 16) and frontend specs (726 passing), tagged `F-EXP-06`.
+
+### 2026-12-09: Book genres from Open Library subjects (#218)
+
+- First half of #218, split from the recommender so it can be reviewed and migrated alone. Follows the [spec](../../superpowers/specs/2026-12-06-for-you-recommendations-design.md) (merged with the recommender PR).
+- **Data:** migration [`0024_book_subjects.sql`](../../../apps/backend/src/database/migrations/0024_book_subjects.sql) adds `subjects` and `book_subjects` (RLS on, like `0005`). [`genre-map.ts`](../../../apps/backend/src/features/book/genre-map.ts) maps subjects to 15 genres; a story's genre wins over its audience ("juvenile fantasy" is Fantasy). Imported catalogue books store their first 30 non-noise subjects; `db:backfill-subjects` fills older books and recomputes the idf, which the backend also recomputes at startup.
+- **API and UI:** every `BookDto` has `genres`; the book page shows up to 3 genre chips and the Library genre filter now shows.
 
 ### 2026-12-09: E2E workflow migrates its database
 

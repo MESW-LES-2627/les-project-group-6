@@ -95,3 +95,21 @@ Brainstormed the recommender design: found that books store no genres although O
 #### Explanation of Changes
 
 Wrote the implementation plan from the spec and built it: subjects/genres storage and backfill, the TF-IDF recommender and `GET /api/explore/for-you`, the For you row, genre chips and the Library genre filter, with tests. [Iteration log](log.md#2026-12-06-for-you-recommendations-built-218)
+
+### 2026-12-09: Book genres split from For you (#218)
+
+- **Date:** 2026-12-09
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** database, backend, frontend, testing, docs
+
+#### Prompt
+
+```text
+split this pr in 2. one with the genre backfill and migration and the other with the algoritghm + components
+```
+
+#### Explanation of Changes
+
+Moved the subjects and genres storage, migration `0024`, the backfill script, the genre chips and the Library genre filter out of the For you PR into their own PR; the recommender and the For you row stay in the original PR, stacked on this one. [Iteration log](log.md#2026-12-09-book-genres-from-open-library-subjects-218)
