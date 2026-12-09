@@ -57,7 +57,7 @@ Location: `apps/backend/src/features/explore/recommendation/`.
 | `RecommendationScorer` | Pure: given a profile vector and candidate vectors, returns candidates sorted by cosine, each with its top 2 contributing features as reasons. | `FeatureVector` |
 | `ReaderTasteQuery` | Read contract: the reader's books with a taste weight. | `reading_status`, `reviews` |
 | `BookFeatureQuery` | Read contract: features + IDF for given books; candidate ids sharing at least one feature with the reader, excluding the reader's library and community-added books, limit 500. | `book_subjects`, `subjects`, `book_authors` |
-| `RecommendationService` | Builds the profile, fetches candidates, scores, returns the top 10 or the fallback. | the above, `IBookRepository`, `ExploreService` (trending) |
+| `RecommendationService` | Builds the profile, fetches candidates, scores, returns the top 12 or the fallback. | the above, `IBookRepository`, `ExploreService` (trending) |
 
 ### Weights
 

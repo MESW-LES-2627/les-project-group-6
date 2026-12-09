@@ -53,3 +53,7 @@ A running record of project work and decisions for iteration 4, with the newest 
 ### 2026-12-09: E2E workflow migrates its database
 
 - The E2E run on main (`70375d3`) failed in the groups, group page and chat specs: the shared database it uses never received migration `0023`, so every query on `groups.cover_url` failed and the app showed "could not load your groups". [`e2e.yml`](../../../.github/workflows/e2e.yml) now runs `db:migrate` before starting the backend.
+
+### 2026-12-09: Explore lists hold 12 books (#218)
+
+- For you, Trending (and its random suggestions) and Most read this week now show up to 12 books instead of 10 (`FOR_YOU_SIZE`, `EXPLORE_LIST_SIZE`). Most read shares the Explore list size with Trending. [API routes](../../architecture/api_routes.md)

@@ -14,7 +14,7 @@ export const MIN_TASTE_BOOKS = 3;
 /** How many candidate books are scored at most. */
 export const CANDIDATE_LIMIT = 500;
 /** How many books the row shows. */
-export const FOR_YOU_SIZE = 10;
+export const FOR_YOU_SIZE = 12;
 
 const BY_RATING: Readonly<Record<number, number>> = { 5: 1, 4: 0.8, 3: 0.3, 2: 0, 1: 0 };
 
