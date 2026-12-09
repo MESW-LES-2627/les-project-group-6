@@ -59,6 +59,11 @@ jobs:
       - name: Build frontend
         run: pnpm --filter @bookmarked/frontend build-only
 
+      # The backend expects the latest schema; without this, a push that adds a
+      # migration fails every query that touches the new column.
+      - name: Migrate database
+        run: pnpm --filter @bookmarked/backend db:migrate
+
       - name: Start backend
         run: |
           pnpm --filter @bookmarked/backend start > backend.log 2>&1 &
