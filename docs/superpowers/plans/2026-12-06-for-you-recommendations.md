@@ -110,7 +110,7 @@ WHERE d.id = s.id
 
 ### Task 6: Taste, queries and service
 
-- [ ] `taste.ts`: rating 5 -> 1, 4 -> 0.8, 3 -> 0.3, 1-2 -> 0; unrated finished 0.5; in progress 0.4; otherwise 0. `TYPE_FACTOR = { genre: 1, theme: 1, author: 1.5 }`, `MIN_TASTE_BOOKS = 3`, `CANDIDATE_LIMIT = 500`, `FOR_YOU_SIZE = 12`. Unit tests.
+- [ ] `taste.ts`: rating 5 -> 1, 4 -> 0.8, 3 -> 0.3, 1-2 -> 0; unrated finished 0.5; in progress 0.4; otherwise 0. `TYPE_FACTOR = { genre: 1, theme: 1, author: 1 }`, `MIN_TASTE_BOOKS = 3`, `CANDIDATE_LIMIT = 500`, `FOR_YOU_SIZE = 12`. Unit tests.
 - [ ] `ReaderTasteQuery.booksOf(userId)` -> `{bookId, status, rating|null}[]` (left join reviews).
 - [ ] `BookFeatureQuery.featuresOf(bookIds)` -> rows `{bookId, key, kind, label, idf}`: genres (`g:<genre>`, idf = min idf of the book's subjects with that genre... use max), themes (`t:<id>`), authors (`a:<id>`, idf `ln(N/df)` from `book_authors`). `candidates(userId, limit)` -> catalogue book ids sharing a non-noise subject or an author with the reader's taste books, not in the reader's library.
 - [ ] `RecommendationService.forYou(userId)` -> `{ source: 'personal'|'fallback', items: {book, score, reasons}[] }`; fallback uses `ExploreService.overview()` trending, then suggestions. Unit tests with fakes for both branches.

@@ -3,11 +3,11 @@ import type { FeatureKind } from './recommendation-scorer.js';
 
 // F-EXP-06 (#218): the constants of the For you recommender.
 
-/** How much a feature kind counts, on top of its idf: a shared author says the most. */
+/** How much a feature kind counts, on top of its idf; equal, so authors do not crowd the row. */
 export const TYPE_FACTOR: Readonly<Record<FeatureKind, number>> = {
   genre: 1,
   theme: 1,
-  author: 1.5,
+  author: 1,
 };
 /** Below this many books the reader likes, the row shows trending books instead. */
 export const MIN_TASTE_BOOKS = 3;

@@ -62,7 +62,7 @@ Location: `apps/backend/src/features/explore/recommendation/`.
 ### Weights
 
 - Taste weight per book: rating 5 -> 1.0, 4 -> 0.8, 3 -> 0.3, 1-2 -> 0; finished and unrated -> 0.5; in progress -> 0.4; not started -> 0.
-- Feature weight: `idf x type factor`; factors genre 1.0, theme 1.0, author 1.5 (constants).
+- Feature weight: `idf x type factor`; factors genre 1.0, theme 1.0, author 1.0 (constants; author was 1.5 until 2026-12-09, when it filled the row with "More from" picks).
 - Profile vector: sum over the reader's books of `taste weight x book vector`.
 - Score: `cosine(profile, candidate)`, in [0, 1].
 - Reasons: the 2 features with the largest `profile[f] x candidate[f]`; kinds `genre`, `theme`, `author`.

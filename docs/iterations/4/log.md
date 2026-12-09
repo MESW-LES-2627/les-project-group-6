@@ -57,3 +57,7 @@ A running record of project work and decisions for iteration 4, with the newest 
 ### 2026-12-09: Explore lists hold 12 books (#218)
 
 - For you, Trending (and its random suggestions) and Most read this week now show up to 12 books instead of 10 (`FOR_YOU_SIZE`, `EXPLORE_LIST_SIZE`). Most read shares the Explore list size with Trending. [API routes](../../architecture/api_routes.md)
+
+### 2026-12-09: Author weight lowered to 1.0 (#218)
+
+- **Decision:** the For you author factor goes from 1.5 to 1.0, equal to genres and themes. With 1.5 a shared author (rare, so high idf) outweighed everything else and the row filled with "More from …" picks. Rejected for now: capping the picks per author. [`taste.ts`](../../../apps/backend/src/features/explore/recommendation/taste.ts)
