@@ -139,7 +139,7 @@ The schema is changed only through SQL migration files in the repository, applie
 | Piece | Why not yet | When and what |
 |---|---|---|
 | Scheduler or cron | Everything is computed on read | Optional features (retrospectives, nudges, "streak at risk" emails): a daily GitHub Actions cron or Supabase `pg_cron` |
-| File storage | Covers come from Open Library or are the default cover; profile photos and chat media are not in Core | Supabase Storage when photos, cover upload or chat media are built. Buckets created by migration `0022` (#217) |
+| File storage | Covers come from Open Library or are the default cover; profile photos and chat media are not in Core | Supabase Storage when photos, cover upload or chat media are built. Buckets created by migration `0022` (#217). The backend signs uploads and the browser sends the file straight to the bucket (#217) |
 | Our own email service | Supabase sends the password reset email. Its built-in sender allows only a few emails per hour, which is enough for a demo | Resend behind a `Notifier` interface, if email notifications are built ([ADR-0002](../ADRs/0002-external-dependencies.md)) |
 | Real-time | No live feature in Core | Polling or SSE for chat; revisit for live reading rooms (F-GRP-09) |
 | Cache, queue, load balancer, containers in production | Not needed at our scale | Only if a real need appears |

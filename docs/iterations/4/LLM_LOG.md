@@ -42,6 +42,24 @@ Add images as group cover, to books added manually and to the group chat. I need
 
 Recommended Supabase Storage over a folder in the Render container, whose disk is wiped on every deploy. Wrote the #217 issue description and migration `0022_storage_buckets.sql`, which creates the `group-covers`, `book-covers` and `chat-media` buckets and is skipped on databases without Supabase's `storage` schema. [Iteration log](log.md#2026-12-06-storage-buckets-for-uploaded-images-217)
 
+### 2026-12-06: Image uploads for chat, group covers and manual books (#217)
+
+- **Date:** 2026-12-06
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** backend, frontend, database, testing, docs
+
+#### Prompt
+
+```text
+The idea is now to add images to chat inside groups, add images as group cover and add images of book cover in the add manually form. [...] The option B (signed upload URL) looks good because the backend has low resources. [...] how must we build the POST endpoints to upload each image? [...] ok, implement it and add to a pr
+```
+
+#### Explanation of Changes
+
+Compared multipart uploads through the backend with signed uploads straight to Supabase Storage; the user chose signed uploads. Generated the backend image-upload module, the upload, cover and chat endpoints, migration `0023`, the frontend upload helper, picker and cover components, tests and docs. [Iteration log](log.md#2026-12-06-image-uploads-for-chat-group-covers-and-manual-books-217)
+
 ### 2026-12-06: Design for "For you" recommendations (#218)
 
 - **Date:** 2026-12-06
@@ -77,4 +95,3 @@ Brainstormed the recommender design: found that books store no genres although O
 #### Explanation of Changes
 
 Wrote the implementation plan from the spec and built it: subjects/genres storage and backfill, the TF-IDF recommender and `GET /api/explore/for-you`, the For you row, genre chips and the Library genre filter, with tests. [Iteration log](log.md#2026-12-06-for-you-recommendations-built-218)
-

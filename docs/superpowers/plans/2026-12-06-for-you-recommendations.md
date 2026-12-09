@@ -26,7 +26,7 @@ Backend (`apps/backend/src`):
 
 | File | Responsibility |
 |---|---|
-| `database/migrations/0023_book_subjects.sql` + `schema.ts` | `subjects`, `book_subjects` tables |
+| `database/migrations/0024_book_subjects.sql` + `schema.ts` | `subjects`, `book_subjects` tables |
 | `features/book/genre-map.ts` | Fixed genre list, `classifySubject(raw)` -> `{ name, genre, isNoise }` |
 | `features/book/subject-repository.ts` | `SubjectStore` port + Drizzle adapter: link subjects to a book, books without subjects, IDF recompute |
 | `features/book/book-genres-query.ts` | `genresByBook(db, ids)` used by the book repository mapper |

@@ -14,6 +14,7 @@ import { StandingsQuery } from './features/challenge-group/standings-query.js';
 import { DrizzleChatMessageRepository } from './features/group-chat/chat-message-repository.js';
 import { registerChatSocket, SocketIoChatNotifier } from './features/group-chat/chat-socket.js';
 import { DrizzleGroupMembership } from './features/group-chat/group-membership-query.js';
+import { SupabaseImageStorage } from './features/image-upload/image-storage.js';
 import { DrizzleUserRepository } from './features/user/user-repository.js';
 import { DrizzleBookClubRepository } from './features/book-club/book-club-repository.js';
 import { DrizzleBookPollRepository } from './features/book-club/book-poll-repository.js';
@@ -90,6 +91,9 @@ const server = createApp({
   chatMessageRepository: new DrizzleChatMessageRepository(db),
   groupMembership: new DrizzleGroupMembership(db),
   chatNotifier: new SocketIoChatNotifier(io),
+  imageStorage: env.supabaseServiceRoleKey
+    ? new SupabaseImageStorage(env.supabaseUrl, env.supabaseServiceRoleKey)
+    : undefined,
   onChatService: (chat) =>
     registerChatSocket(io, authProvider, (groupId, userId) => chat.canListen(groupId, userId)),
 }).listen(env.port, () => {

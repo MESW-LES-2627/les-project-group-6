@@ -154,6 +154,8 @@ export const groups = pgTable(
     /** 'challenge' or 'book-club', owned by the group kernel (see GROUP_KINDS). */
     kind: varchar({ length: 20 }).notNull(),
     adminId: uuid('admin_id').notNull(),
+    // #217: public URL in the group-covers bucket; null shows the default cover.
+    coverUrl: text('cover_url'),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' })
       .default(sql`CURRENT_TIMESTAMP`)
       .notNull(),
@@ -472,6 +474,8 @@ export const groupMessages = pgTable(
     clientId: uuid('client_id'),
     kind: varchar({ length: 10 }).notNull(),
     body: text().notNull(),
+    // #217: object path in the private chat-media bucket; the body may then be empty.
+    imagePath: text('image_path'),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' })
       .default(sql`CURRENT_TIMESTAMP`)
       .notNull(),

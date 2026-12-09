@@ -3,8 +3,9 @@
 --
 -- group-covers and book-covers are public: anyone with the URL can read a cover.
 -- chat-media is private: the backend serves its images with short-lived signed URLs.
--- Uploads go through our backend with the service role key. storage.objects has row
--- level security with no policies, so the browser's publishable key cannot write.
+-- The backend signs each upload with the service role key and the browser sends the file
+-- with that one-time token. storage.objects has row level security with no policies, so
+-- the browser's publishable key cannot write without a ticket.
 --
 -- Skipped where the storage schema does not exist (local Docker and CI Postgres).
 DO $$

@@ -23,6 +23,8 @@ export interface BookClubDto {
   name: string;
   description: string;
   adminId: string;
+  /** Null shows the default cover. */
+  coverUrl: string | null;
   members: { userId: string; role: MemberRole; joinedAt: string }[];
   round: RoundDto;
   createdAt: string;
@@ -76,6 +78,7 @@ export function toBookClubDto({ club, rounds }: BookClubView, books: ClubBookVie
     name: club.name.value,
     description: club.description,
     adminId: club.adminId.value,
+    coverUrl: club.coverUrl,
     members: club.members.map((m) => ({
       userId: m.userId.value,
       role: m.role,

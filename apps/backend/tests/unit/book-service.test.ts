@@ -7,8 +7,11 @@ import type { BookCatalog, CatalogBook } from '../../src/features/book/book-cata
 import type { SubjectStore } from '../../src/features/book/subject-repository.js';
 import { UserId } from '../../src/features/user/user.js';
 import { InvalidValueError } from '../../src/utils/errors.js';
+import { InvalidImageError } from '../../src/features/image-upload/image.js';
+import { ImageUploads } from '../../src/features/image-upload/image-uploads.js';
 import {
   InMemoryBookRepository,
+  InMemoryImageStorage,
   InMemoryReadingStatusRepository,
 } from '../helpers/in-memory-repositories.js';
 
@@ -341,7 +344,7 @@ describe('BookService.search stores catalogue subjects (F-EXP-06)', () => {
     const store = new RecordingSubjectStore();
     const catalog = new FakeCatalog([remote('Dune Messiah', '9780441172696')]);
 
-    const found = await new BookService(books, catalog, undefined, store).search('dune');
+    const found = await new BookService(books, catalog, undefined, undefined, store).search('dune');
 
     assert.deepEqual(store.links, [[found[0]!.id.value, ['Fiction', 'Space opera', 'Deserts']]]);
   });
@@ -355,6 +358,7 @@ describe('BookService.search stores catalogue subjects (F-EXP-06)', () => {
       books,
       catalog,
       undefined,
+      undefined,
       new RecordingSubjectStore(true),
     ).search('dune');
 
@@ -363,5 +367,35 @@ describe('BookService.search stores catalogue subjects (F-EXP-06)', () => {
       found.map((b) => b.title.value),
       ['Dune Messiah'],
     );
+  });
+});
+
+describe('BookService cover upload (#217)', () => {
+  const READER = 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11';
+  const OTHER = 'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12';
+
+  test('a reader uploads a cover into their own folder and gets its public URL', async () => {
+    const storage = new InMemoryImageStorage();
+    const service = new BookService(
+      new InMemoryBookRepository(),
+      undefined,
+      undefined,
+      new ImageUploads(storage),
+    );
+    const ticket = await service.coverUploadTicket(READER, 'image/jpeg', 4096);
+    assert.equal(ticket.bucket, 'book-covers');
+    assert.ok(ticket.path.startsWith(`users/${READER}/`));
+    storage.upload('book-covers', ticket.path);
+
+    assert.equal(
+      await service.uploadedCoverUrl(READER, ticket.path),
+      `https://storage.test/public/book-covers/${ticket.path}`,
+    );
+    await assert.rejects(service.uploadedCoverUrl(OTHER, ticket.path), InvalidImageError);
+  });
+
+  test('without image storage, cover uploads are refused', async () => {
+    const service = new BookService(new InMemoryBookRepository());
+    await assert.rejects(service.coverUploadTicket(READER, 'image/png', 10), InvalidValueError);
   });
 });

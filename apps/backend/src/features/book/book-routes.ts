@@ -10,10 +10,23 @@ export function bookRoutes(books: BookService): Router {
 
   // F-BOOK-02, #178: the book is private to the reader and lands in their library.
   router.post('/book', async (req, res) => {
-    const { title, description, isbn13, pageCount, coverUrl, publishedYear, authors } =
-      req.body ?? {};
+    const {
+      title,
+      description,
+      isbn13,
+      pageCount,
+      coverUrl: linkedCover,
+      coverPath,
+    } = req.body ?? {};
+    const { publishedYear, authors } = req.body ?? {};
+    const userId = currentUserId(res);
+    // #217: an uploaded cover wins over a cover link.
+    const coverUrl =
+      coverPath !== undefined && coverPath !== null
+        ? await books.uploadedCoverUrl(userId, coverPath)
+        : linkedCover;
     const book = await books.addMissingBook(
-      currentUserId(res),
+      userId,
       {
         title,
         description,
@@ -26,6 +39,12 @@ export function bookRoutes(books: BookService): Router {
       toAuthorNames(authors),
     );
     res.status(201).json(toBookDto(book));
+  });
+
+  // #217: step 1 of adding a cover; the browser uploads the file straight to storage.
+  router.post('/book/cover-uploads', async (req, res) => {
+    const { contentType, size } = req.body ?? {};
+    res.status(201).json(await books.coverUploadTicket(currentUserId(res), contentType, size));
   });
 
   // F-EXP-01: ?q= is a title, author or ISBN; results come best match first.

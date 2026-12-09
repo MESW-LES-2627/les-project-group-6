@@ -9,6 +9,8 @@ export interface IGroupRosterRepository {
   addMember(groupId: GroupId, membership: Membership): Promise<void>;
   /** Removes the membership; the reader's sessions are theirs and stay. */
   removeMember(groupId: GroupId, userId: UserId): Promise<void>;
+  /** The cover image URL (#217); null goes back to the default cover. */
+  setCover(groupId: GroupId, coverUrl: string | null): Promise<void>;
 }
 
 export class DrizzleGroupRosterRepository implements IGroupRosterRepository {
@@ -54,5 +56,9 @@ export class DrizzleGroupRosterRepository implements IGroupRosterRepository {
     await this.db
       .delete(member)
       .where(and(eq(member.groupId, groupId.value), eq(member.userId, userId.value)));
+  }
+
+  async setCover(groupId: GroupId, coverUrl: string | null): Promise<void> {
+    await this.db.update(groups).set({ coverUrl }).where(eq(groups.id, groupId.value));
   }
 }

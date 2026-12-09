@@ -36,6 +36,7 @@ Wiring: [`apps/backend/src/api/router.ts`](../../apps/backend/src/api/router.ts)
 | Method | Path | Description |
 |---|---|---|
 | POST | `/book` | Registers a book in the catalog (title, description, ISBN-13, page count, cover, optional `publishedYear`). `publishedYear` must be a JSON number holding a whole year from 1000 to the current (UTC) year, or `null`/omitted; anything else, including a string such as `"1965"`, is `400`. The server marks it community-added (private to the reader, #178) and puts it on the reader's shelf as "Not started" (`201`). An ISBN already in the catalogue shelves that book instead; the ISBN of another reader's private book answers `409 ISBN_TAKEN` and shows nothing of it. |
+| POST | `/book/cover-uploads` | #217: a signed upload ticket for the cover of a book the reader is adding (`contentType` JPG/PNG/WebP, `size` ≤ 5 MB). `201 { bucket: 'book-covers', path, token }`. Send the `path` as `coverPath` in `POST /book`, which stores its public URL; a `coverPath` outside the reader's folder is `400`, one never uploaded `404`. |
 | GET | `/book?q=` | Searches the catalog by title, author or ISBN (F-EXP-01). Tolerates small typos and missing accents (`pg_trgm` + `unaccent`); 6 to 13 digits (hyphens and spaces ignored) also match an ISBN-13 prefix. Best match first, at most 20. Reader-added books are left out (#178). An empty `q` returns `[]`. When fewer than 5 books match, Open Library is searched too; its books (with an ISBN-13) are added to the catalog and returned after the local ones. |
 | GET | `/book/:id` | Returns one book by id. A reader-added book answers `404` to everyone who does not have it in their library (#178); the same applies wherever a book is reached by id (library, reading status, sessions, reviews, book clubs). |
 
@@ -166,13 +167,28 @@ A member's requests are deleted when they leave the group, so they can ask again
 |---|---|---|
 | DELETE | `/groups/:id/members/me` | Leaves the group (`204`). Non-members get `404`. The admin gets `409` while other members remain and can leave once they are the last one. The reader can be invited again later. |
 
+### Group cover (`features/group/group-cover-routes.ts`, #217)
+
+Only the group admin may use these (`403` for other members, `404` for non-members). The challenge and book club responses carry `coverUrl`, `null` for the default cover.
+
+| Method | Path | Description |
+|---|---|---|
+| POST | `/groups/:id/cover/uploads` | A signed upload ticket (`contentType`, `size`): `201 { bucket: 'group-covers', path, token }`. |
+| PUT | `/groups/:id/cover` | Sets the uploaded image (`path`) as the cover: `200 { coverUrl }`. |
+| DELETE | `/groups/:id/cover` | Back to the default cover (`204`). |
+
+### Image uploads (#217)
+
+The browser uploads each image straight to Supabase Storage, so the file never passes through the backend: (1) ask the feature's `…/uploads` route for a ticket, (2) `supabase.storage.from(bucket).uploadToSignedUrl(path, token, file)`, (3) send the `path` to the feature's save route. The backend builds every path, checks it is in the reader's folder and that the file exists before saving it. Images are JPG, PNG or WebP up to 5 MB (checked again by the bucket). Without `SUPABASE_SERVICE_ROLE_KEY` the upload routes answer `400`.
+
 ### Group chat, REST part (`features/group-chat/chat-routes.ts`, ADR-0006)
 
 REST is the source of truth for the chat: messages are sent, read, edited and deleted here. Only group members may use these routes (`403` otherwise).
 
 | Method | Path | Description |
 |---|---|---|
-| POST | `/groups/:groupId/messages` | Sends a text message (`clientId`, `body`); `201` when new, `200` when a retry with the same `clientId` returns the stored one. |
+| POST | `/groups/:groupId/messages` | Sends a text message (`clientId`, `body`); `201` when new, `200` when a retry with the same `clientId` returns the stored one. With `imagePath` (#217) the message carries a picture and `body` may be empty. |
+| POST | `/groups/:groupId/chat/uploads` | #217: a signed upload ticket for a chat picture (`contentType`, `size`): `201 { bucket: 'chat-media', path, token }`. |
 | GET | `/groups/:groupId/messages?after=&before=&limit=` | Returns a page of history ordered by `seq`; `after` or `before` (not both), `limit` 1–100, default 50. |
 | PATCH | `/groups/:groupId/messages/:messageId` | Replaces the text (`body`) of the author's own message; only the author may edit, never another member or an admin. `200` with the updated message. |
 | DELETE | `/groups/:groupId/messages/:messageId` | Deletes a message (author or group admin); the body is no longer served. |
@@ -180,7 +196,7 @@ REST is the source of truth for the chat: messages are sent, read, edited and de
 Message shape (REST responses and socket events):
 
 ```ts
-{ id, seq, groupId, kind, authorId, clientId, body /* null once deleted */, createdAt, editedAt /* null when never edited */, deletedAt }
+{ id, seq, groupId, kind, authorId, clientId, body /* null once deleted */, imageUrl /* signed link valid 1 h; null without a picture or once deleted */, createdAt, editedAt /* null when never edited */, deletedAt }
 ```
 
 ## Group chat WebSocket (Socket.IO)

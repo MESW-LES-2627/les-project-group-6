@@ -543,6 +543,8 @@ export interface ApiChallengeGroup {
   challenge: { startDate: string; endDate: string; winMetric: WinMetric; metricGoal: number };
   members: { userId: string; role: 'admin' | 'member'; joinedAt: string }[];
   createdAt: string;
+  /** The group's uploaded cover (#217); null shows the default cover. */
+  coverUrl?: string | null;
 }
 
 export interface ApiStanding {
@@ -620,6 +622,7 @@ export function mapApiGroupToSummary(group: ApiChallengeGroup, now = new Date())
     meta: `${formatPeriod(group.challenge.startDate, days)} · counted ${metric} · ${group.members.length} ${group.members.length === 1 ? 'member' : 'members'}`,
     memberInitials: [],
     memberCount: group.members.length,
+    coverUrl: group.coverUrl ?? null,
   };
 }
 
@@ -694,6 +697,7 @@ export function mapApiGroupToChallengeDetail(
   return {
     id: group.id,
     name: group.name,
+    coverUrl: group.coverUrl ?? null,
     tagline: group.description || 'Any book counts. Make time for the page.',
     metric: {
       label: METRIC_LABELS[metric],
@@ -776,6 +780,8 @@ export interface ApiChatMessage {
   /** Set when the author replaced the text; null for messages never edited. */
   editedAt: string | null;
   deletedAt: string | null;
+  /** Short-lived link to the attached picture; null without one or once deleted (#217). */
+  imageUrl?: string | null;
 }
 
 export async function getGroupMessages(
@@ -800,7 +806,7 @@ export async function getGroupMessages(
 /** Sends a message; retrying with the same clientId never stores it twice. */
 export async function sendGroupMessage(
   groupId: string,
-  payload: { clientId: string; body: string },
+  payload: { clientId: string; body: string; imagePath?: string },
 ): Promise<ApiChatMessage> {
   const response = await apiFetch(`/groups/${encodeURIComponent(groupId)}/messages`, {
     method: 'POST',
@@ -848,6 +854,73 @@ export async function deleteGroupMessage(groupId: string, messageId: string): Pr
       await errorMessage(response, `Failed to delete message: HTTP ${response.status}`),
     );
   }
+}
+
+// ---------------------------------------------------------------------------
+// Image uploads (#217): a ticket from the API, then the file goes straight to Storage
+// ---------------------------------------------------------------------------
+
+/** A one-time signed upload: where the file goes in Storage and the token that allows it. */
+export interface UploadTicket {
+  bucket: string;
+  path: string;
+  token: string;
+}
+
+/** The size and type of the image about to be uploaded. */
+export interface UploadRequest {
+  contentType: string;
+  size: number;
+}
+
+/** A ticket for a picture in the group chat (members only). */
+export async function requestChatUpload(
+  groupId: string,
+  request: UploadRequest,
+): Promise<UploadTicket> {
+  return sendJson(
+    'POST',
+    `/groups/${id(groupId)}/chat/uploads`,
+    request,
+    'Failed to prepare the upload',
+  );
+}
+
+/** A ticket for a new group cover (admin only). */
+export async function requestGroupCoverUpload(
+  groupId: string,
+  request: UploadRequest,
+): Promise<UploadTicket> {
+  return sendJson(
+    'POST',
+    `/groups/${id(groupId)}/cover/uploads`,
+    request,
+    'Failed to prepare the upload',
+  );
+}
+
+/** Makes the uploaded file the group's cover; returns the link to show. */
+export async function setGroupCover(groupId: string, path: string): Promise<string> {
+  const body = await sendJson<{ coverUrl: string }>(
+    'PUT',
+    `/groups/${id(groupId)}/cover`,
+    { path },
+    'Failed to save the cover',
+  );
+  return body.coverUrl;
+}
+
+/** Removes the group's cover, so the default cover shows again. */
+export async function removeGroupCover(groupId: string): Promise<void> {
+  await ensureOk(
+    await apiFetch(`/groups/${id(groupId)}/cover`, { method: 'DELETE' }),
+    'Failed to remove the cover',
+  );
+}
+
+/** A ticket for the cover of a book the reader adds by hand (F-BOOK-02). */
+export async function requestBookCoverUpload(request: UploadRequest): Promise<UploadTicket> {
+  return sendJson('POST', '/book/cover-uploads', request, 'Failed to prepare the upload');
 }
 
 /** Where the API lives, so the chat socket can connect to the same server. */
@@ -942,6 +1015,8 @@ export interface NewBookPayload {
   /** Year of first publication, 1000 up to the current year. */
   publishedYear?: number;
   description?: string;
+  /** Storage path of an uploaded cover (from `requestBookCoverUpload`). */
+  coverPath?: string;
 }
 
 /** Adds a missing book to the shared catalogue (F-BOOK-02). */
@@ -1295,6 +1370,8 @@ export interface ApiBookClub {
   members: { userId: string; role: 'admin' | 'member'; joinedAt: string }[];
   round: ApiRound;
   createdAt: string;
+  /** The group's uploaded cover (#217); null shows the default cover. */
+  coverUrl?: string | null;
 }
 
 export interface ApiClubStanding {
@@ -1367,6 +1444,7 @@ export function mapApiClubToSummary(club: ApiBookClub): GroupSummary {
     meta: `Deadline ${formatLongDate(round.deadline)} · Every member must finish`,
     memberInitials: [],
     memberCount: club.members.length,
+    coverUrl: club.coverUrl ?? null,
     book: round.book
       ? {
           title: round.book.title,
@@ -1416,6 +1494,7 @@ export function mapApiClubToDetail(club: ApiBookClubDetail, meId: string): BookC
   return {
     id: club.id,
     name: club.name,
+    coverUrl: club.coverUrl ?? null,
     title: club.name,
     subtitle:
       club.description ||
