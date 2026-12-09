@@ -28,3 +28,7 @@ A running record of project work and decisions for iteration 4, with the newest 
 - Backend: `features/image-upload` (`ImageFile`, `ImageFolder`, `ImageUploads`, the `ImageStorage` port and its Supabase adapter); `POST /groups/:groupId/chat/uploads`, `POST /groups/:id/cover/uploads`, `PUT`/`DELETE /groups/:id/cover` (admin only) and `POST /book/cover-uploads`. Chat messages can carry `imagePath` with an empty caption and are served with a 1-hour signed `imageUrl`; challenge and book club responses carry `coverUrl`. Migration [`0023`](../../../apps/backend/src/database/migrations/0023_group_cover_and_chat_images.sql) adds `groups.cover_url` and `group_messages.image_path`. Needs `SUPABASE_SERVICE_ROLE_KEY`; without it the upload routes answer `400`. Routes in [api_routes.md](../../architecture/api_routes.md).
 - Frontend: `services/image-upload.ts`, the `ImagePicker` (paperclip) and `GroupCover` (default cover with initials) components, wired into the group chat, the group pages and cards, and the add-book form.
 - Tests: backend 624 pass (97% lines), frontend 760 pass.
+
+### 2026-12-09: E2E workflow migrates its database
+
+- The E2E run on main (`70375d3`) failed in the groups, group page and chat specs: the shared database it uses never received migration `0023`, so every query on `groups.cover_url` failed and the app showed "could not load your groups". [`e2e.yml`](../../../.github/workflows/e2e.yml) now runs `db:migrate` before starting the backend.
