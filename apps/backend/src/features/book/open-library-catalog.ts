@@ -4,7 +4,7 @@ import type { BookCatalog, CatalogBook } from './book-catalog.js';
 import type { QueryCache } from './query-cache.js';
 
 const FIELDS =
-  'title,author_name,isbn,number_of_pages_median,cover_i,first_sentence,first_publish_year';
+  'title,author_name,isbn,number_of_pages_median,cover_i,first_sentence,first_publish_year,subject';
 const ONE_HOUR_MS = 60 * 60 * 1000;
 
 interface OpenLibraryDoc {
@@ -15,6 +15,7 @@ interface OpenLibraryDoc {
   cover_i?: unknown;
   first_sentence?: unknown;
   first_publish_year?: unknown;
+  subject?: unknown;
 }
 
 export interface OpenLibraryCatalogOptions {
@@ -82,6 +83,24 @@ export class OpenLibraryCatalog implements BookCatalog {
     const body = (await response.json()) as { docs?: OpenLibraryDoc[] };
     return PublishedYear.orNull(body.docs?.[0]?.first_publish_year);
   }
+
+  /**
+   * F-EXP-06: the subjects of the book with this ISBN-13, empty when Open Library has none.
+   * Like `publishedYearOf` it throws when Open Library fails, for the subject backfill.
+   */
+  async subjectsOf(isbn13: string): Promise<string[]> {
+    const params = new URLSearchParams({ q: `isbn:${isbn13}`, fields: 'subject', limit: '1' });
+    const response = await this.fetchFn(`${this.baseUrl}/search.json?${params}`, {
+      signal: AbortSignal.timeout(this.timeoutMs),
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const body = (await response.json()) as { docs?: OpenLibraryDoc[] };
+    return strings(body.docs?.[0]?.subject);
+  }
+}
+
+function strings(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
 }
 
 function toCatalogBook(doc: OpenLibraryDoc): CatalogBook | null {
@@ -94,9 +113,7 @@ function toCatalogBook(doc: OpenLibraryDoc): CatalogBook | null {
   return {
     title,
     isbn13,
-    authors: Array.isArray(doc.author_name)
-      ? doc.author_name.filter((a): a is string => typeof a === 'string')
-      : [],
+    authors: strings(doc.author_name),
     description: typeof sentence === 'string' ? sentence : null,
     pageCount: typeof pages === 'number' && Number.isInteger(pages) && pages > 0 ? pages : null,
     // Cover-id URLs are not rate limited; ISBN and OLID cover URLs are.
@@ -105,6 +122,7 @@ function toCatalogBook(doc: OpenLibraryDoc): CatalogBook | null {
         ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-L.jpg`
         : null,
     publishedYear: PublishedYear.orNull(doc.first_publish_year),
+    subjects: strings(doc.subject),
   };
 }
 

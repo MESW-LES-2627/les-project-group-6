@@ -19,7 +19,7 @@ export interface LibraryBook {
   pageCount?: number | null;
   /** Page the reader stopped at; 0 for a book that is not started. */
   currentPage: number;
-  /** Not served by the API yet; the genre filter only lists genres that books have. */
+  /** The book's main genre, when the catalogue knows it; the genre filter lists those (F-EXP-06). */
   genre?: string;
   /** Short line under the progress bar, for example "Ready when you are". */
   summary: string;
@@ -72,7 +72,7 @@ export interface Library {
 /** `relevance` (Best match) keeps the server's order of a library search. */
 export type LibrarySort = 'relevance' | 'recent' | 'title' | 'author';
 
-/** Edition facts the catalogue knows; publisher, year and genres are not stored yet. */
+/** Edition facts the catalogue knows; publisher and year are not shown yet. */
 export interface BookEdition {
   isbn: string | null;
 }
@@ -92,5 +92,7 @@ export interface BookDetail {
   /** The catalogue description; empty when there is none. */
   synopsis: string;
   edition: BookEdition;
+  /** Up to 3 genres from the catalogue's subjects, the main one first (F-EXP-06). */
+  genres: string[];
   club?: ReadingClubSummary;
 }

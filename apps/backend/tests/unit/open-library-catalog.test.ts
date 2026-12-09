@@ -1,4 +1,4 @@
-// @req F-EXP-01 F-EXP-04
+// @req F-EXP-01 F-EXP-04 F-EXP-06
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { OpenLibraryCatalog } from '../../src/features/book/open-library-catalog.js';
@@ -11,6 +11,7 @@ const DUNE_DOC = {
   cover_i: 11481354,
   first_sentence: ['In the week before their departure to Arrakis...'],
   first_publish_year: 1965,
+  subject: ['Fiction', 'Dune (Imaginary place)', 42],
 };
 
 function fakeFetch(body: unknown, status = 200) {
@@ -44,12 +45,14 @@ describe('OpenLibraryCatalog', () => {
         pageCount: 412,
         coverUrl: 'https://covers.openlibrary.org/b/id/11481354-L.jpg',
         publishedYear: 1965,
+        subjects: ['Fiction', 'Dune (Imaginary place)'],
       },
     ]);
     assert.match(calls[0]!, /^https:\/\/ol\.test\/search\.json\?q=dune&limit=20&fields=/);
     assert.ok(
       new URL(calls[0]!).searchParams.get('fields')!.split(',').includes('first_publish_year'),
     );
+    assert.ok(new URL(calls[0]!).searchParams.get('fields')!.split(',').includes('subject'));
   });
 
   test('skips results without a valid ISBN-13 and fills missing fields with null', async () => {
@@ -73,6 +76,7 @@ describe('OpenLibraryCatalog', () => {
         pageCount: null,
         coverUrl: null,
         publishedYear: null,
+        subjects: [],
       },
       {
         title: 'Odd year',
@@ -82,6 +86,7 @@ describe('OpenLibraryCatalog', () => {
         pageCount: null,
         coverUrl: null,
         publishedYear: null,
+        subjects: [],
       },
       {
         title: 'Too old',
@@ -91,6 +96,7 @@ describe('OpenLibraryCatalog', () => {
         pageCount: null,
         coverUrl: null,
         publishedYear: null,
+        subjects: [],
       },
     ]);
   });
@@ -174,5 +180,30 @@ describe('OpenLibraryCatalog.publishedYearOf', () => {
   test('throws when Open Library fails, so a failure is not taken for "no year"', async () => {
     const catalog = new OpenLibraryCatalog({ fetchFn: fakeFetch({}, 500).fn });
     await assert.rejects(catalog.publishedYearOf('9780441172719'), /HTTP 500/);
+  });
+});
+
+describe('OpenLibraryCatalog.subjectsOf', () => {
+  test('asks for the subjects of one ISBN and keeps only strings', async () => {
+    const { fn, calls } = fakeFetch({ docs: [{ subject: ['Fantasy fiction', 7, 'Dragons'] }] });
+    const catalog = new OpenLibraryCatalog({ baseUrl: 'https://ol.test', fetchFn: fn });
+
+    assert.deepEqual(await catalog.subjectsOf('9780441172719'), ['Fantasy fiction', 'Dragons']);
+
+    const url = new URL(calls[0]!);
+    assert.equal(url.searchParams.get('q'), 'isbn:9780441172719');
+    assert.equal(url.searchParams.get('fields'), 'subject');
+  });
+
+  test('answers no subjects when the book is unknown', async () => {
+    for (const body of [{ docs: [] }, {}, { docs: [{ subject: 'Fantasy' }] }]) {
+      const catalog = new OpenLibraryCatalog({ fetchFn: fakeFetch(body).fn });
+      assert.deepEqual(await catalog.subjectsOf('9780441172719'), []);
+    }
+  });
+
+  test('throws when Open Library fails', async () => {
+    const catalog = new OpenLibraryCatalog({ fetchFn: fakeFetch({}, 500).fn });
+    await assert.rejects(catalog.subjectsOf('9780441172719'), /HTTP 500/);
   });
 });

@@ -168,6 +168,8 @@ export interface ApiBook {
   publishedYear?: number | null;
   isCommunityAdded?: boolean;
   createdAt?: string;
+  /** Genres from the catalogue's subjects, most frequent first (F-EXP-06). */
+  genres?: string[];
 }
 
 export interface ApiLibraryItem {
@@ -231,6 +233,8 @@ export function mapApiLibraryItemToBook(item: ApiLibraryItem): LibraryBook {
     folderIds: item.folderIds ?? [],
     tagIds: item.tagIds ?? [],
     chip,
+    // F-EXP-06: the book's main genre feeds the Library genre filter.
+    genre: book.genres?.[0],
     updatedAt: item.updatedAt,
     inLibrary: true,
     startedOn: item.startedOn ?? null,
@@ -1533,6 +1537,7 @@ export function mapApiBookToDetail(book: ApiBook, clubs: readonly ApiBookClub[] 
     tagline: authorLine(book.authors),
     synopsis: book.description ?? '',
     edition: { isbn: book.isbn13 },
+    genres: (book.genres ?? []).slice(0, 3),
     club: club
       ? {
           groupId: club.id,

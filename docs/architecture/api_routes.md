@@ -42,6 +42,8 @@ Wiring: [`apps/backend/src/api/router.ts`](../../apps/backend/src/api/router.ts)
 
 Every book in a response (`BookDto`, also the `book` of library items and of the Explore lists) carries `publishedYear`: the year of first publication, or `null` when unknown. It comes from Open Library's `first_publish_year` on import, from `POST /book`, or from the one-off `db:backfill-years` script (#197).
 
+Every `BookDto` also carries `genres` (F-EXP-06): the genres of the book's Open Library subjects, the genre most subjects map to first, `[]` when unknown. Subjects are stored when a catalogue book is imported, or by the one-off `db:backfill-subjects` script.
+
 There is no `DELETE /book/:id`: other readers' statuses, reviews and sessions depend on a book, and no reader owns the shared catalog. A reader-added book is deleted when its last reader removes it from their library (#178).
 
 ### Reading status (`features/reading-status/reading-status-routes.ts`)

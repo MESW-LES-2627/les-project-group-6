@@ -13,6 +13,7 @@ import { UserId } from '../user/user.js';
 import { Book, BookId, Isbn13, type NewBookProps } from './book.js';
 import type { IBookRepository } from './book-repository.js';
 import type { BookCatalog, CatalogBook } from './book-catalog.js';
+import type { SubjectStore } from './subject-repository.js';
 
 /** #178: another reader already added a private book with this ISBN-13. */
 export class IsbnTakenError extends BusinessRuleViolationError {
@@ -35,6 +36,8 @@ export class BookService {
     private readonly catalog?: BookCatalog,
     private readonly readingStatuses?: IReadingStatusRepository,
     private readonly images?: ImageUploads,
+    /** Where catalogue subjects (genres, themes) of imported books go (F-EXP-06). */
+    private readonly subjects?: SubjectStore,
   ) {}
 
   /** #217: a ticket to upload the cover of a book the reader is about to add. */
@@ -138,11 +141,23 @@ export class BookService {
         isCommunityAdded: false,
         authors: found.authors,
       });
-      return await this.books.saveWithAuthors(book, book.authors);
+      const saved = await this.books.saveWithAuthors(book, book.authors);
+      await this.linkSubjects(saved, found.subjects);
+      return saved;
     } catch (error) {
       // One bad record, or a failed write, must not break the search.
       console.warn(`Could not import catalog book ${found.isbn13}: ${String(error)}`);
       return null;
+    }
+  }
+
+  // A book saved without subjects is still a good result; the backfill fills them later.
+  private async linkSubjects(book: Book, raw: readonly string[]): Promise<void> {
+    if (!this.subjects || book.isCommunityAdded) return;
+    try {
+      await this.subjects.linkSubjects(book.id.value, raw);
+    } catch (error) {
+      console.warn(`Could not store subjects of book ${book.id.value}: ${String(error)}`);
     }
   }
 

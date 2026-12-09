@@ -8,6 +8,8 @@ export interface CatalogBook {
   coverUrl: string | null;
   /** Year of first publication, when the catalogue knows a valid one. */
   publishedYear: number | null;
+  /** Catalogue subjects as written (genres, themes, noise); empty when unknown (F-EXP-06). */
+  subjects: string[];
 }
 
 /**
