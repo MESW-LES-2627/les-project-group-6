@@ -25,6 +25,14 @@ defineProps<{
           <dt class="sr-only">ISBN</dt>
           <dd>ISBN {{ edition.isbn }}</dd>
         </div>
+        <div v-if="edition.genres.length > 0">
+          <dt class="label">Genres</dt>
+          <dd>{{ edition.genres.join(', ') }}</dd>
+        </div>
+        <div v-if="edition.subjects.length > 0">
+          <dt class="label">Subjects</dt>
+          <dd class="subjects">{{ edition.subjects.join(', ') }}</dd>
+        </div>
       </dl>
     </section>
 
@@ -73,6 +81,16 @@ defineProps<{
 
 .edition-list dd {
   margin: 0;
+}
+
+.label {
+  color: var(--color-copper);
+  font-weight: var(--font-weight-medium);
+}
+
+/* Open Library subjects are stored in lower case. */
+.subjects::first-letter {
+  text-transform: uppercase;
 }
 
 .correction {

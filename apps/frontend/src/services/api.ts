@@ -170,6 +170,8 @@ export interface ApiBook {
   createdAt?: string;
   /** Genres from the catalogue's subjects, most frequent first (F-EXP-06). */
   genres?: string[];
+  /** Themes from the catalogue's subjects (e.g. "dragons"), rarest first (F-EXP-06). */
+  subjects?: string[];
 }
 
 export interface ApiLibraryItem {
@@ -1555,7 +1557,7 @@ export function mapApiBookToDetail(book: ApiBook, clubs: readonly ApiBookClub[] 
   return {
     tagline: authorLine(book.authors),
     synopsis: book.description ?? '',
-    edition: { isbn: book.isbn13 },
+    edition: { isbn: book.isbn13, genres: book.genres ?? [], subjects: book.subjects ?? [] },
     genres: (book.genres ?? []).slice(0, 3),
     club: club
       ? {

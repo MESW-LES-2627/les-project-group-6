@@ -1289,7 +1289,7 @@ describe('mock-to-real helpers', () => {
     expect(api.mapApiBookToDetail(book(), [club()])).toEqual({
       tagline: 'Jane Austen',
       synopsis: 'A comedy of manners.',
-      edition: { isbn: '9780141439587' },
+      edition: { isbn: '9780141439587', genres: [], subjects: [] },
       genres: [],
       club: {
         groupId: 'classics',
@@ -1309,7 +1309,7 @@ describe('mock-to-real helpers', () => {
     expect(detail).toEqual({
       tagline: '',
       synopsis: '',
-      edition: { isbn: null },
+      edition: { isbn: null, genres: [], subjects: [] },
       genres: [],
       club: undefined,
     });

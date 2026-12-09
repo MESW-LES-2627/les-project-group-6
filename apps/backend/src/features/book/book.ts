@@ -141,6 +141,8 @@ export interface NewBookProps {
   authors?: readonly string[];
   /** Genres from the book's catalogue subjects, most frequent first (F-EXP-06). */
   genres?: readonly string[];
+  /** Themes from the book's catalogue subjects (those with no genre), rarest first. */
+  subjects?: readonly string[];
 }
 
 export interface BookState {
@@ -156,6 +158,8 @@ export interface BookState {
   authors: readonly string[];
   /** Genres from the book's catalogue subjects, most frequent first; empty when unknown. */
   genres?: readonly string[];
+  /** Themes from the book's catalogue subjects, rarest first; empty when unknown. */
+  subjects?: readonly string[];
 }
 
 /** Trimmed author names, without blanks or repeats, in the order given. */
@@ -175,6 +179,7 @@ export class Book {
   readonly createdAt: Date;
   readonly authors: readonly string[];
   readonly genres: readonly string[];
+  readonly subjects: readonly string[];
 
   private constructor(state: BookState) {
     this.id = state.id;
@@ -188,6 +193,7 @@ export class Book {
     this.createdAt = state.createdAt;
     this.authors = authorNames(state.authors);
     this.genres = [...new Set(state.genres ?? [])];
+    this.subjects = [...new Set(state.subjects ?? [])];
   }
 
   /** Registers a new book: validates every field and generates its identity. */
@@ -205,6 +211,7 @@ export class Book {
       createdAt: new Date(),
       authors: authorNames(props.authors),
       genres: props.genres ?? [],
+      subjects: props.subjects ?? [],
     });
   }
 
