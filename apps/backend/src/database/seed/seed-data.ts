@@ -3,14 +3,7 @@
 // Readers are keys (e.g. 'ana'); the seed maps them to their Supabase Auth ids.
 
 export type ReaderKey =
-  | 'ana'
-  | 'bruno'
-  | 'carla'
-  | 'diogo'
-  | 'eva'
-  | 'filipe'
-  | 'gabriela'
-  | 'hugo';
+  'ana' | 'bruno' | 'carla' | 'diogo' | 'eva' | 'filipe' | 'gabriela' | 'hugo';
 
 export interface SeedReader {
   key: ReaderKey;
@@ -388,16 +381,13 @@ export type SeedSession = [ReaderKey, BookKey, number, number, number];
 export const SESSIONS: SeedSession[] = [
   // Ana reads every day for the last 12 days (her streak), plus older sessions that
   // count in the completed October challenge.
-  ...Array.from(
-    { length: 12 },
-    (_, i): SeedSession => [
-      'ana',
-      i % 3 === 0 ? 'piranesi' : 'emma',
-      i,
-      25 + ((i * 7) % 20),
-      18 + (i % 5) * 3,
-    ],
-  ),
+  ...Array.from({ length: 12 }, (_, i): SeedSession => [
+    'ana',
+    i % 3 === 0 ? 'piranesi' : 'emma',
+    i,
+    25 + ((i * 7) % 20),
+    18 + (i % 5) * 3,
+  ]),
   ['ana', 'pride', 20, 40, 35],
   ['ana', 'pride', 24, 35, 30],
   ['ana', 'pride', 28, 50, 42],

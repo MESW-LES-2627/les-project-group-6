@@ -1,14 +1,20 @@
-// @req F-EXP-01 F-EXP-04 F-SOC-02
+// @req F-EXP-01 F-EXP-04 F-EXP-06 F-SOC-02
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, type ApiBook, type ApiExplore, type UserSearchResult } from '@/services/api';
+import {
+  ApiError,
+  type ApiBook,
+  type ApiExplore,
+  type ApiForYou,
+  type UserSearchResult,
+} from '@/services/api';
 import ExploreView from '../ExploreView.vue';
 
 const api = vi.hoisted(() => ({
   getExplore: vi.fn<() => Promise<ApiExplore>>(),
   // The For you row has its own spec; here it finds nothing and stays hidden.
-  getForYou: vi.fn(async () => ({ source: 'fallback' as const, items: [] })),
+  getForYou: vi.fn<() => Promise<ApiForYou>>(async () => ({ source: 'fallback', items: [] })),
   searchBooks: vi.fn<(query: string, signal?: AbortSignal) => Promise<ApiBook[]>>(),
   searchUsers: vi.fn<(query: string, signal?: AbortSignal) => Promise<UserSearchResult[]>>(),
   addBook: vi.fn<(book: { title: string }) => Promise<ApiBook>>(),
