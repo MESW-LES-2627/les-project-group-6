@@ -61,3 +61,11 @@ A running record of project work and decisions for iteration 4, with the newest 
 ### 2026-12-09: Author weight lowered to 1.0 (#218)
 
 - **Decision:** the For you author factor goes from 1.5 to 1.0, equal to genres and themes. With 1.5 a shared author (rare, so high idf) outweighed everything else and the row filled with "More from …" picks. Rejected for now: capping the picks per author. [`taste.ts`](../../../apps/backend/src/features/explore/recommendation/taste.ts)
+
+### 2026-12-11: Public and private profile (#252)
+
+- The reader switches their profile between Public and Private from the privacy button on their bookplate (F-PROF-02). `PATCH /me` now takes `profileVisibility` (`public` or `private`, anything else is `400`). [API routes](../../architecture/api_routes.md)
+- **Access control (backend):** the existing `CanViewProfile` rule already guarded `GET /users/:userId/reviews` (`403` for strangers) and the book page reviews (a private author's review reaches only friends). `GET /users/:username` now also hides the `bio` of a hidden profile, so a stranger gets only the name, picture and friendship status ("Add friend").
+- **Data:** the `profile_visibility` column already defaulted to `private`; migration [`0025_profile_visibility_check.sql`](../../../apps/backend/src/database/migrations/0025_profile_visibility_check.sql) adds a check constraint so only `private` and `public` can be stored.
+- **UI:** the bookplate privacy label is now a button ("Private, friends only" or "Public profile") that switches the setting, with an error message if saving fails. The old "Private, only you" label was wrong for F-PROF-02 and was removed.
+- **Tests:** backend integration tests for every acceptance scenario, including direct requests by user id ([`profile-visibility-api.test.ts`](../../../apps/backend/tests/integration/profile-visibility-api.test.ts)), unit tests in `user-service.test.ts`, and frontend specs for the bookplate and profile page, tagged `F-PROF-02`.

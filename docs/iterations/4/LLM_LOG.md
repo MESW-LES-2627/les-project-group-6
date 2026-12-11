@@ -113,3 +113,21 @@ split this pr in 2. one with the genre backfill and migration and the other with
 #### Explanation of Changes
 
 Moved the subjects and genres storage, migration `0024`, the backfill script, the genre chips and the Library genre filter out of the For you PR into their own PR; the recommender and the For you row stay in the original PR, stacked on this one. [Iteration log](log.md#2026-12-09-book-genres-from-open-library-subjects-218)
+
+### 2026-12-11: Public and private profile (#252)
+
+- **Date:** 2026-12-11
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** backend, database, frontend, testing, docs
+
+#### Prompt
+
+```text
+Implement GitHub issue #252: a reader can switch their profile between Public and Private (default Private). Public: any signed-in user sees the profile and all reviews. Private: only friends see profile and reviews; non-friends see only name, picture and an "Add friend" button, and the private user's reviews are hidden from them on book pages. Enforce visibility in the backend, add a migration, tests, docs, and open a PR.
+```
+
+#### Explanation of Changes
+
+Added `profileVisibility` to `PATCH /me`, hid the bio of hidden profiles, added migration `0025` (check constraint on `profile_visibility`), turned the bookplate privacy label into a switch, and wrote backend integration and unit tests plus frontend specs for F-PROF-02. [Iteration log](log.md#2026-12-11-public-and-private-profile-252)
