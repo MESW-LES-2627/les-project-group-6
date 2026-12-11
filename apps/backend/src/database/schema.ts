@@ -44,6 +44,11 @@ export const users = pgTable(
     unique('users_username_key').on(table.username),
     // Usernames are unique ignoring case (F-AUTH-01).
     uniqueIndex('users_username_lower_key').using('btree', sql`lower(${table.username})`),
+    // #252: a profile is either private (the default, friends only) or public (F-PROF-02).
+    check(
+      'users_profile_visibility_check',
+      sql`${table.profileVisibility} IN ('private', 'public')`,
+    ),
   ],
 );
 

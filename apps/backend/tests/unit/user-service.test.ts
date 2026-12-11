@@ -1,4 +1,4 @@
-// @req F-AUTH-01 F-READ-04
+// @req F-AUTH-01 F-READ-04 F-PROF-02
 import { beforeEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { AuthIdentity } from '../../src/features/auth/auth-provider.js';
@@ -174,6 +174,26 @@ describe('UserService', () => {
         InvalidValueError,
       );
       await assert.rejects(service.updateProfile(user, { displayName: '   ' }), InvalidValueError);
+    });
+
+    test('switches the profile between public and private (F-PROF-02)', async () => {
+      const user = await seed('ana_reads');
+      assert.equal(user.profileVisibility, 'private');
+
+      await service.updateProfile(user, { profileVisibility: 'public' });
+      assert.equal((await users.findById(user.id))?.profileVisibility, 'public');
+
+      await service.updateProfile(user, { profileVisibility: 'private' });
+      assert.equal((await users.findById(user.id))?.profileVisibility, 'private');
+    });
+
+    test('rejects an unknown profile visibility', async () => {
+      const user = await seed('ana_reads');
+      await assert.rejects(
+        service.updateProfile(user, { profileVisibility: 'friends' }),
+        InvalidValueError,
+      );
+      assert.equal(user.profileVisibility, 'private');
     });
   });
 

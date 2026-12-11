@@ -22,6 +22,8 @@ export interface CreateProfileInput {
 export interface UpdateProfileInput {
   displayName?: unknown;
   timezone?: unknown;
+  /** `public` or `private` (F-PROF-02). */
+  profileVisibility?: unknown;
 }
 
 export type FriendshipStatusWithViewer =
@@ -110,6 +112,11 @@ export class UserService {
   async updateProfile(user: User, input: UpdateProfileInput): Promise<User> {
     if (input.displayName !== undefined) user.rename(asText(input.displayName, 'Display name'));
     if (input.timezone !== undefined) user.moveTo(asText(input.timezone, 'Timezone'));
+    if (input.profileVisibility === 'public') user.makeProfilePublic();
+    else if (input.profileVisibility === 'private') user.makeProfilePrivate();
+    else if (input.profileVisibility !== undefined) {
+      throw new InvalidValueError("Profile visibility must be 'public' or 'private'");
+    }
     await this.users.save(user);
     return user;
   }
@@ -190,7 +197,8 @@ export class UserService {
       username: target.username.value,
       displayName: target.displayName,
       photoUrl: target.photoUrl,
-      bio: target.bio,
+      // F-PROF-02: a hidden profile shows only the name and picture.
+      bio: isVisible ? target.bio : null,
       timezone: target.timezone,
       profileVisibility: target.profileVisibility,
       createdAt: target.createdAt.toISOString(),
