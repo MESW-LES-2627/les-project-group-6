@@ -13,6 +13,7 @@ const navItems = [
   { label: 'Home', to: '/home' },
   { label: 'Library', to: '/library' },
   { label: 'Groups', to: '/groups' },
+  { label: 'Friends', to: '/friends' },
   { label: 'Explore', to: '/explore' },
   { label: 'Profile', to: '/profile' },
 ];

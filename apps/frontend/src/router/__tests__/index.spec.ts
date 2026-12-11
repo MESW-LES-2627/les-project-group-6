@@ -71,6 +71,12 @@ describe('router', () => {
     expect(router.currentRoute.value.name).toBe('not-found');
   });
 
+  it('routes to the friends page', async () => {
+    await router.push('/friends');
+
+    expect(router.currentRoute.value.name).toBe('friends');
+  });
+
   it('routes to the groups pages', async () => {
     await router.push('/groups');
     expect(router.currentRoute.value.name).toBe('groups');
@@ -97,7 +103,7 @@ describe('auth guard (F-AUTH-01)', () => {
     return { target, session };
   }
 
-  it.each(['/home', '/library', '/groups/new', '/profile', '/unknown'])(
+  it.each(['/home', '/library', '/groups/new', '/friends', '/profile', '/unknown'])(
     'sends a visitor who opens %s to the login page, remembering where they were going',
     async (path) => {
       const { target } = guarded('signed-out');
