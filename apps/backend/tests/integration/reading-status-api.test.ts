@@ -185,6 +185,26 @@ describe('Reading status API Endpoints', () => {
     });
   });
 
+  test('PATCH /reading-status to the last page finishes the book (#249)', async () => {
+    await withApp(app, async (baseUrl) => {
+      const created = (await (
+        await send(baseUrl, 'PUT', '/reading-status', {
+          bookId: book.id.value,
+          status: 'in-progress',
+          currentPage: 380,
+        })
+      ).json()) as StatusBody;
+
+      const response = await send(baseUrl, 'PATCH', `/reading-status/${created.id}`, {
+        currentPage: 393,
+      });
+      assert.strictEqual(response.status, 200);
+      const body = (await response.json()) as StatusBody;
+      assert.strictEqual(body.status, 'finished');
+      assert.strictEqual(typeof body.finishedOn, 'string');
+    });
+  });
+
   test('GET /me/library returns the entries with their book', async () => {
     await withApp(app, async (baseUrl) => {
       await send(baseUrl, 'PUT', '/reading-status', {

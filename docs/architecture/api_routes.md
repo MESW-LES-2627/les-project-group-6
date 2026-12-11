@@ -59,6 +59,8 @@ There is no `DELETE /book/:id`: other readers' statuses, reviews and sessions de
 | PUT | `/library/:bookId` | Adds or updates the book in the reader's library (status, page, `startedOn`, `finishedOn`). |
 | DELETE | `/library/:bookId` | Removes the book from the reader's library (also `DELETE /me/library/:bookId`). A reader-added book that no reader has any more is deleted, with its sessions, reviews and tags (#178). |
 
+A current page equal to the book's page count (100%) moves the entry to `finished`, with today as `finishedOn`; the response carries the saved status. Books without a page count never finish on their own. A timed session ending on the last page does the same (#249).
+
 ### Library (`features/library/library-routes.ts`)
 
 | Method | Path | Description |

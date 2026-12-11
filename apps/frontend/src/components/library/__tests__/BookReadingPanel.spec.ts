@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import router from '@/router';
+import type { SavedReadingStatus } from '@/services/api';
 import type { FolderSummary, LibraryBook, TagSummary } from '@/types/library';
 import { toIsoDate } from '@/utils/groups';
 import BookReadingPanel from '../BookReadingPanel.vue';
@@ -13,7 +14,7 @@ const api = vi.hoisted(() => ({
   ),
   tagBook: vi.fn<(bookId: string, name: string) => Promise<TagSummary>>(),
   untagBook: vi.fn<(bookId: string, tagId: string) => Promise<void>>(),
-  updateReadingStatus: vi.fn<(payload: unknown) => Promise<void>>(),
+  updateReadingStatus: vi.fn<(payload: unknown) => Promise<SavedReadingStatus | undefined>>(),
   addBookToFolder: vi.fn<(folderId: string, bookId: string) => Promise<void>>(),
   removeBookFromFolder: vi.fn<(folderId: string, bookId: string) => Promise<void>>(),
   removeFromLibrary: vi.fn<(bookId: string) => Promise<void>>(),
@@ -201,7 +202,7 @@ describe('BookReadingPanel status editor', () => {
 
   it('saves the status through the API, emits it and closes after a delay', async () => {
     vi.useFakeTimers();
-    api.updateReadingStatus.mockResolvedValue();
+    api.updateReadingStatus.mockResolvedValue(undefined);
     const wrapper = mountPanel();
 
     await wrapper.get('.update-status').trigger('click');
@@ -225,6 +226,28 @@ describe('BookReadingPanel status editor', () => {
     await flushPromises();
     expect(wrapper.find('.status-editor').exists()).toBe(false);
     vi.useRealTimers();
+  });
+
+  it('emits Finished when the server finishes the book at its last page (#249)', async () => {
+    api.updateReadingStatus.mockResolvedValue({
+      status: 'finished',
+      currentPage: 412,
+      startedOn: '2026-12-01',
+      finishedOn: '2026-12-11',
+    });
+    const wrapper = mountPanel();
+
+    await wrapper.get('.update-status').trigger('click');
+    await wrapper.get('.editor-select').setValue('in-progress');
+    await wrapper.get('.editor-input').setValue('412');
+    await wrapper.get('.status-editor').trigger('submit');
+    await flushPromises();
+
+    expect(wrapper.emitted('updated')?.[0]?.[0]).toMatchObject({
+      status: 'finished',
+      currentPage: 412,
+      finishedOn: '2026-12-11',
+    });
   });
 
   it('shows the API error when saving fails', async () => {
@@ -361,7 +384,7 @@ describe('BookReadingPanel library and dates (F-LIB-01)', () => {
   });
 
   it('offers "Add to library" for a book that is not in the library', async () => {
-    api.updateReadingStatus.mockResolvedValue();
+    api.updateReadingStatus.mockResolvedValue(undefined);
     const wrapper = mountPanel([], [], BOOK_ID, {
       inLibrary: false,
       status: 'not-started',
@@ -407,7 +430,7 @@ describe('BookReadingPanel library and dates (F-LIB-01)', () => {
 
   it('sends the edited dates', async () => {
     vi.useFakeTimers();
-    api.updateReadingStatus.mockResolvedValue();
+    api.updateReadingStatus.mockResolvedValue(undefined);
     const wrapper = mountPanel([], [], BOOK_ID, { startedOn: '2026-11-10' });
 
     await wrapper.get('.update-status').trigger('click');
