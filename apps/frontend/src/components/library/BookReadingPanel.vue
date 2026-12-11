@@ -176,16 +176,20 @@ async function saveStatus() {
         : undefined,
   };
   try {
-    await updateReadingStatus({
+    const saved = await updateReadingStatus({
       bookId: props.book.id,
       status: selectedStatus.value,
       currentPage: selectedPage.value,
       ...dates,
     });
+    // The server may finish the book on its own at the last page (#249), so the
+    // status it saved wins over the one picked here.
+    const autoFinished = saved?.status === 'finished' && selectedStatus.value !== 'finished';
     emit('updated', {
-      status: selectedStatus.value,
-      currentPage: selectedPage.value,
+      status: saved?.status ?? selectedStatus.value,
+      currentPage: saved?.currentPage ?? selectedPage.value,
       ...dates,
+      ...(autoFinished ? { startedOn: saved.startedOn, finishedOn: saved.finishedOn } : {}),
     });
     message.value = 'Status saved to backend!';
     setTimeout(() => {

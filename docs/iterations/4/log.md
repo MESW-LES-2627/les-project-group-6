@@ -62,6 +62,12 @@ A running record of project work and decisions for iteration 4, with the newest 
 
 - **Decision:** the For you author factor goes from 1.5 to 1.0, equal to genres and themes. With 1.5 a shared author (rare, so high idf) outweighed everything else and the row filled with "More from …" picks. Rejected for now: capping the picks per author. [`taste.ts`](../../../apps/backend/src/features/explore/recommendation/taste.ts)
 
+### 2026-12-11: Books finish on their own at the last page (#249)
+
+- Logging progress up to the book's page count (100%) now moves it to Finished with today as the finish date (F-LIB-01), and it counts for the streak like a manual finish (F-READ-04). Applies to the status editor (`PUT`/`PATCH /reading-status`) and to a timed session ending on the last page. Books without a page count never finish on their own.
+- **Decision:** the rule lives in the `ReadingStatus` aggregate (`logProgress`), which reuses the existing `finish` transition, so dates and progress follow the same path as a manual finish. Rejected: checking in the frontend, which would miss timed sessions.
+- **Frontend:** the book page uses the status the server saved, so it shows Finished right after saving. [API routes](../../architecture/api_routes.md)
+- **Tests:** backend unit and integration tests (668 passing, on a disposable local PostgreSQL 17) and frontend specs (768 passing), tagged `F-LIB-01`.
 ### 2026-12-11: Subjects collapse on the book page (#250)
 
 - Subjects and genres in the "Your edition" panel already came from #218 ([`f961f36`](../../../apps/frontend/src/components/library/BookEditionPanel.vue)). [`BookEditionPanel.vue`](../../../apps/frontend/src/components/library/BookEditionPanel.vue) now shows the first 5 subjects with a "Show N more" / "Show less" toggle (`aria-expanded`), and still hides the section when a book has none. New spec [`BookEditionPanel.spec.ts`](../../../apps/frontend/src/components/library/__tests__/BookEditionPanel.spec.ts), tagged `F-BOOK-01`.

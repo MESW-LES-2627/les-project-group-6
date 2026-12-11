@@ -60,7 +60,7 @@ export class ReadingStatusService {
     status.changeStatus(target, book.pageCount);
     // The whole entry is replaced: the page only applies while the status tracks progress.
     if (command.currentPage !== undefined && status.tracksProgress) {
-      status.updateProgress(book.progressAt(command.currentPage));
+      status.logProgress(book.progressAt(command.currentPage), book.pageCount);
     }
     if (command.startedOn !== undefined || command.finishedOn !== undefined) {
       status.setDates(command.startedOn, command.finishedOn);
@@ -88,7 +88,7 @@ export class ReadingStatusService {
       status.changeStatus(ReadingState.of(command.status).type, book.pageCount);
     }
     if (command.currentPage !== undefined) {
-      status.updateProgress(book.progressAt(command.currentPage));
+      status.logProgress(book.progressAt(command.currentPage), book.pageCount);
     }
     if (command.startedOn !== undefined || command.finishedOn !== undefined) {
       status.setDates(command.startedOn, command.finishedOn);
@@ -155,13 +155,17 @@ export class ReadingStatusService {
   /**
    * Moves the reader's page forward after a timed session, never back (they may have
    * logged a later page on the book page meanwhile). A finished book, which does not
-   * track progress, and a book not in the library are left alone.
+   * track progress, and a book not in the library are left alone. Reaching the last
+   * page finishes the book (#249).
    */
   async recordPageReached(userId: UserId, bookId: BookId, progress: PageProgress): Promise<void> {
     const status = await this.readingStatuses.findByUserAndBook(userId, bookId);
     if (!status?.tracksProgress || progress.page <= status.progress.page) return;
-    status.updateProgress(progress);
+    const book = await this.books.findById(bookId);
+    const before = snapshotOf(status);
+    status.logProgress(progress, book?.pageCount ?? null);
     await this.readingStatuses.save(status);
+    await this.recordStreak(before, status);
   }
 
   /** Reading away from the app still counts: see `progressCountsForStreak` (F-READ-04). */

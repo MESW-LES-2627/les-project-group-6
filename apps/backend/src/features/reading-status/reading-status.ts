@@ -142,6 +142,18 @@ export class ReadingStatus {
     this.touch();
   }
 
+  /**
+   * Records the page the reader reached. Reaching the book's last page (100%) finishes
+   * it, with today as the finish date (#249). A book without a page count never
+   * finishes on its own.
+   */
+  logProgress(progress: PageProgress, totalPages: PageCount | null, today?: string): void {
+    this.updateProgress(progress);
+    if (totalPages && progress.page >= totalPages.value) {
+      this.finish(totalPages, today);
+    }
+  }
+
   /** Validates and sets optional startedOn and finishedOn dates. */
   setDates(startedOn?: string | null, finishedOn?: string | null): void {
     const nextStarted =

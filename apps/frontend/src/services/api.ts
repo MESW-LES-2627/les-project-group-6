@@ -402,6 +402,14 @@ export async function getBook(bookId: string): Promise<ApiBook> {
   return response.json() as Promise<ApiBook>;
 }
 
+/** The entry the server saved; it may differ from what was sent (#249: last page finishes). */
+export interface SavedReadingStatus {
+  status: ReadingStatus;
+  currentPage: number;
+  startedOn: string | null;
+  finishedOn: string | null;
+}
+
 export async function updateReadingStatus(payload: {
   bookId: string;
   status: ReadingStatus;
@@ -409,7 +417,7 @@ export async function updateReadingStatus(payload: {
   /** YYYY-MM-DD; null clears the date, undefined leaves it as it is. */
   startedOn?: string | null;
   finishedOn?: string | null;
-}): Promise<unknown> {
+}): Promise<SavedReadingStatus> {
   const response = await ensureOk(
     await apiFetch('/reading-status', {
       method: 'PUT',
@@ -424,7 +432,7 @@ export async function updateReadingStatus(payload: {
     }),
     'Failed to update reading status',
   );
-  return response.json();
+  return response.json() as Promise<SavedReadingStatus>;
 }
 
 /** Removes the book and the reader's status for it from their library (F-LIB-01). */
