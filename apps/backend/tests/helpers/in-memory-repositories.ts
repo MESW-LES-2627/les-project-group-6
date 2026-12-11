@@ -342,7 +342,7 @@ export class InMemoryFriendRepository implements IFriendRepository {
   async friendsOf(userId: UserId): Promise<FriendView[]> {
     return [...this.pairs]
       .filter((p) => p.startsWith(`${userId.value}:`))
-      .map((p) => ({ userId: p.split(':')[1]!, displayName: '', username: '' }));
+      .map((p) => ({ userId: p.split(':')[1]!, displayName: '', username: '', photoUrl: null }));
   }
 
   async findById(id: FriendshipId): Promise<Friendship | null> {

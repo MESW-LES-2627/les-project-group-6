@@ -71,6 +71,8 @@ import { healthRoutes } from './health-routes.js';
 import type { ImageStorage } from '../features/image-upload/image-storage.js';
 import { ImageUploads } from '../features/image-upload/image-uploads.js';
 import { GroupCoverService } from '../features/group/group-cover-service.js';
+import { ProfilePhotoService } from '../features/user/profile-photo-service.js';
+import { profilePhotoRoutes } from '../features/user/profile-photo-routes.js';
 import { groupCoverRoutes } from '../features/group/group-cover-routes.js';
 
 export interface ApiDependencies {
@@ -183,6 +185,10 @@ export function apiRouter(deps: ApiDependencies = {}): Router {
 
   // Everything mounted below is protected (401 without a token, 403 PROFILE_REQUIRED without a profile).
   router.use(authenticated, withUser);
+
+  if (userRepository && images) {
+    router.use(profilePhotoRoutes(new ProfilePhotoService(userRepository, images)));
+  }
 
   if (bookRepository) {
     router.use(

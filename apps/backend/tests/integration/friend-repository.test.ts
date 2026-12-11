@@ -1,4 +1,4 @@
-// @req F-SOC-01
+// @req F-SOC-01 F-PROF-01
 import { after, beforeEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createDb } from '../../src/database/pool.js';
@@ -94,6 +94,19 @@ describe('DrizzleFriendRepository Integration', () => {
     assert.equal(bobFriends.length, 1);
     assert.equal(bobFriends[0]?.userId, aliceId.value);
     assert.equal(bobFriends[0]?.username, 'alice_r');
+  });
+
+  test('friendsOf lists each friend with their profile picture (F-PROF-01)', async () => {
+    const friendship = Friendship.request(aliceId, bobId, new Date());
+    friendship.accept(bobId, new Date());
+    await friendRepo.save(friendship);
+    const withPhoto = (await userRepo.findById(bobId))!;
+    withPhoto.changePhoto('https://storage.test/public/avatars/bob.png');
+    await userRepo.save(withPhoto);
+
+    const [friend] = await friendRepo.friendsOf(aliceId);
+    assert.equal(friend?.photoUrl, 'https://storage.test/public/avatars/bob.png');
+    assert.equal((await friendRepo.friendsOf(bobId))[0]?.photoUrl, null);
   });
 
   test('deletes a friendship', async () => {

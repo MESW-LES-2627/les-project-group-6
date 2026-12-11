@@ -65,6 +65,9 @@ export class UsernameTakenError extends BusinessRuleViolationError {
   }
 }
 
+/** Longest bio a reader can write (F-PROF-01). */
+export const MAX_BIO_LENGTH = 160;
+
 export const DEFAULT_TIMEZONE = 'Europe/Lisbon';
 
 /** An IANA time zone name such as `Europe/Lisbon`, as reported by the browser. */
@@ -119,8 +122,8 @@ export class User {
   readonly email: Email;
   readonly username: Username;
   private _displayName: string;
-  readonly photoUrl: string | null;
-  readonly bio: string | null;
+  private _photoUrl: string | null;
+  private _bio: string | null;
   private _timezone: string;
   private _profileVisibility: ProfileVisibility;
   private _streakType: string;
@@ -134,8 +137,8 @@ export class User {
     this.email = state.email;
     this.username = state.username;
     this._displayName = state.displayName;
-    this.photoUrl = state.photoUrl;
-    this.bio = state.bio;
+    this._photoUrl = state.photoUrl;
+    this._bio = state.bio;
     this._timezone = state.timezone;
     this._profileVisibility = state.profileVisibility;
     this._streakType = state.streakType;
@@ -173,6 +176,14 @@ export class User {
     return this._displayName;
   }
 
+  get photoUrl(): string | null {
+    return this._photoUrl;
+  }
+
+  get bio(): string | null {
+    return this._bio;
+  }
+
   get timezone(): string {
     return this._timezone;
   }
@@ -199,6 +210,25 @@ export class User {
 
   rename(displayName: string): void {
     this._displayName = User.validDisplayName(displayName);
+  }
+
+  /** Sets the short bio shown on the profile (F-PROF-01); empty or null clears it. */
+  describe(bio: unknown): void {
+    if (bio === null) {
+      this._bio = null;
+      return;
+    }
+    if (typeof bio !== 'string') throw new InvalidValueError('Bio must be text');
+    const text = bio.trim();
+    if (text.length > MAX_BIO_LENGTH) {
+      throw new InvalidValueError(`Bio must be at most ${MAX_BIO_LENGTH} characters`);
+    }
+    this._bio = text === '' ? null : text;
+  }
+
+  /** The profile picture's URL, or null to show the initials again (F-PROF-01). */
+  changePhoto(url: string | null): void {
+    this._photoUrl = url;
   }
 
   moveTo(timezone: string): void {

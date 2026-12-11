@@ -20,6 +20,8 @@ export interface ClubStandingView {
   userId: string;
   displayName: string;
   username: string;
+  /** Profile picture (F-PROF-01); null shows the initials. */
+  photoUrl: string | null;
   role: string;
   /** Counted minutes of finished sessions on the round book, inside the round and after joining. */
   minutes: number;
@@ -51,7 +53,12 @@ export class ClubProgressQuery {
 
     const [people, minutes, statuses, book] = await Promise.all([
       this.db
-        .select({ id: users.id, displayName: users.displayName, username: users.username })
+        .select({
+          id: users.id,
+          displayName: users.displayName,
+          username: users.username,
+          photoUrl: users.photoUrl,
+        })
         .from(users)
         .where(inArray(users.id, ids)),
       // F-GRP-04: a member's minutes count from when they joined, not from the round start.
@@ -80,6 +87,7 @@ export class ClubProgressQuery {
         userId: id,
         displayName: person?.displayName ?? 'Unknown reader',
         username: person?.username ?? '',
+        photoUrl: person?.photoUrl ?? null,
         role: m.role,
         minutes: minutes.find((r) => r.userId === id)?.minutes ?? 0,
         currentPage,

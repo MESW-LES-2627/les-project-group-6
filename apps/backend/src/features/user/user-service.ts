@@ -22,6 +22,7 @@ export interface CreateProfileInput {
 export interface UpdateProfileInput {
   displayName?: unknown;
   timezone?: unknown;
+  bio?: unknown;
 }
 
 export type FriendshipStatusWithViewer =
@@ -110,6 +111,7 @@ export class UserService {
   async updateProfile(user: User, input: UpdateProfileInput): Promise<User> {
     if (input.displayName !== undefined) user.rename(asText(input.displayName, 'Display name'));
     if (input.timezone !== undefined) user.moveTo(asText(input.timezone, 'Timezone'));
+    if (input.bio !== undefined) user.describe(input.bio);
     await this.users.save(user);
     return user;
   }
