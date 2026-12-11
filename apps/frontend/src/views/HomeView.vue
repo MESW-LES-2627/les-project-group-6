@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue';
 import { RouterLink } from 'vue-router';
 
 import MemberAvatar from '@/components/groups/MemberAvatar.vue';
+import FriendsReadingNow from '@/components/home/FriendsReadingNow.vue';
 import PageSkeleton from '@/components/layout/PageSkeleton.vue';
 import BookCoverImage from '@/components/library/BookCoverImage.vue';
 import SessionCard from '@/components/session/SessionCard.vue';
@@ -48,8 +49,8 @@ import {
 } from '@/utils/home';
 
 // Every section loads from the API on its own, so one failing request does not blank
-// the page. The goals, friend activity and "reading now" are not built yet and still
-// come from src/mocks/home.ts.
+// the page. The goals and friend activity are not built yet and still come from
+// src/mocks/home.ts; "reading now" loads in its own component (F-SOC-04).
 const { goals } = mockHome;
 
 // #148: the streak comes from GET /me/streak; a failure shows a short message instead.
@@ -472,17 +473,7 @@ async function respondToInvite(invite: HomeInvitation, accept: boolean) {
       <aside class="column" aria-label="Your reading at a glance">
         <section :class="['section', { ruled: hasRequests }]" aria-labelledby="now-title">
           <h2 id="now-title" class="section-title heading-gap">Reading now</h2>
-          <ul class="reading-now">
-            <li v-for="friend in mockHome.readingNow" :key="friend.name">
-              <MemberAvatar :initials="friend.initials" size="sm" />
-              <span>
-                {{ friend.name }}
-                <span class="muted"
-                  >· <cite>{{ friend.book }}</cite></span
-                >
-              </span>
-            </li>
-          </ul>
+          <FriendsReadingNow />
         </section>
 
         <section v-if="hasRequests" class="section" aria-labelledby="waiting-title">
@@ -894,21 +885,6 @@ async function respondToInvite(invite: HomeInvitation, accept: boolean) {
   justify-content: space-between;
   margin: 0 0 var(--space-2);
   font-size: var(--font-size-sm);
-}
-
-.reading-now {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.reading-now li {
-  display: flex;
-  gap: var(--space-3);
-  align-items: center;
 }
 
 cite {
