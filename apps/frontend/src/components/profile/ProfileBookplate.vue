@@ -8,10 +8,25 @@ const props = withDefaults(
   defineProps<{
     user: ProfileUser;
     isSelf?: boolean;
+    /** A privacy change is being saved; the switch waits for it. */
+    savingPrivacy?: boolean;
   }>(),
   {
     isSelf: true,
+    savingPrivacy: false,
   },
+);
+
+const emit = defineEmits<{
+  /** The reader asks to switch who sees their profile (F-PROF-02). */
+  'change-privacy': [visibility: 'public' | 'private'];
+}>();
+
+const isPublic = computed(() => props.user.privacy === 'public');
+const privacyAction = computed(() =>
+  isPublic.value
+    ? 'Public profile, anyone signed in. Make it private'
+    : 'Private profile, friends only. Make it public',
 );
 
 const privacyLabel = computed(
@@ -19,7 +34,7 @@ const privacyLabel = computed(
     ({
       public: 'Public profile',
       friends: 'Private, friends only',
-      private: 'Private, only you',
+      private: 'Private, friends only',
     })[props.user.privacy],
 );
 </script>
@@ -52,7 +67,14 @@ const privacyLabel = computed(
       <div class="actions">
         <slot name="actions">
           <a href="#" class="edit-button">Edit profile</a>
-          <a href="#" class="privacy">
+          <button
+            type="button"
+            class="privacy"
+            :aria-label="privacyAction"
+            :title="privacyAction"
+            :disabled="savingPrivacy"
+            @click="emit('change-privacy', isPublic ? 'private' : 'public')"
+          >
             <svg
               width="14"
               height="14"
@@ -67,8 +89,8 @@ const privacyLabel = computed(
               <rect x="4" y="11" width="16" height="10" rx="2" />
               <path d="M8 11V7a4 4 0 0 1 8 0v4" />
             </svg>
-            {{ privacyLabel }}<span class="sr-only"> (privacy settings)</span>
-          </a>
+            {{ privacyLabel }}
+          </button>
         </slot>
       </div>
     </div>
@@ -188,6 +210,11 @@ const privacyLabel = computed(
 }
 
 .privacy {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  font: inherit;
   display: inline-flex;
   gap: 7px;
   align-items: center;
@@ -195,6 +222,11 @@ const privacyLabel = computed(
   color: var(--color-on-primary);
   font-size: var(--font-size-sm);
   text-decoration: none;
+}
+
+.privacy:disabled {
+  cursor: wait;
+  opacity: 0.7;
 }
 
 .privacy:hover {

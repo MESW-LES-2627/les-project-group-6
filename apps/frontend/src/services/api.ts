@@ -144,6 +144,26 @@ export async function createMe(payload: CreateProfilePayload): Promise<ApiMe> {
   return response.json() as Promise<ApiMe>;
 }
 
+export interface UpdateMePayload {
+  displayName?: string;
+  timezone?: string;
+  /** Private: only friends see the profile and reviews (F-PROF-02). */
+  profileVisibility?: 'public' | 'private';
+}
+
+/** Updates the signed-in reader's own profile. */
+export async function updateMe(payload: UpdateMePayload): Promise<ApiMe> {
+  const response = await ensureOk(
+    await apiFetch('/me', {
+      method: 'PATCH',
+      headers: JSON_HEADERS,
+      body: JSON.stringify(payload),
+    }),
+    'Failed to update your profile',
+  );
+  return response.json() as Promise<ApiMe>;
+}
+
 /** Public check used by the sign-up form before the account is created. */
 export async function isUsernameAvailable(username: string): Promise<boolean> {
   const response = await ensureOk(
