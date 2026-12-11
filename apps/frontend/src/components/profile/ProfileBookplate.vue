@@ -14,6 +14,8 @@ const props = withDefaults(
   },
 );
 
+const emit = defineEmits<{ edit: [] }>();
+
 const privacyLabel = computed(
   () =>
     ({
@@ -29,7 +31,8 @@ const privacyLabel = computed(
     <div class="plate">
       <div class="identity">
         <div class="avatar" role="img" :aria-label="`Photo of ${user.name}`">
-          {{ user.initials }}
+          <img v-if="user.photoUrl" :src="user.photoUrl" alt="" />
+          <template v-else>{{ user.initials }}</template>
         </div>
         <div class="details">
           <h1 class="name">{{ user.name }}</h1>
@@ -40,18 +43,19 @@ const privacyLabel = computed(
           <p v-if="user.genres.length > 0" class="secondary genres">
             {{ user.genres.join(', ') }}
           </p>
-          <a
+          <button
             v-if="isSelf && !user.bio && user.genres.length === 0"
-            href="#"
+            type="button"
             class="secondary add-details"
+            @click="emit('edit')"
           >
-            Add a short bio and your favourite genres
-          </a>
+            Add a picture and a short bio
+          </button>
         </div>
       </div>
       <div class="actions">
         <slot name="actions">
-          <a href="#" class="edit-button">Edit profile</a>
+          <button type="button" class="edit-button" @click="emit('edit')">Edit profile</button>
           <a href="#" class="privacy">
             <svg
               width="14"
@@ -119,6 +123,13 @@ const privacyLabel = computed(
   color: var(--color-on-primary);
   font-size: var(--font-size-2xl);
   font-weight: 500;
+  overflow: hidden;
+}
+
+.avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .details {
@@ -152,7 +163,12 @@ const privacyLabel = computed(
 }
 
 .add-details {
+  align-self: flex-start;
   margin-top: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
   text-decoration: underline;
 }
 
@@ -170,6 +186,8 @@ const privacyLabel = computed(
 
 .edit-button {
   display: inline-flex;
+  border: 0;
+  cursor: pointer;
   align-items: center;
   height: var(--control-height);
   padding: 0 1.25rem;

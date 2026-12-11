@@ -7,6 +7,8 @@ export interface GroupMember {
   name: string;
   initials: string;
   handle: string;
+  /** Profile picture (F-PROF-01); without one the initials show. */
+  photoUrl?: string | null;
 }
 
 /** One card on the groups page. The text lines are ready to show, like the library cards. */

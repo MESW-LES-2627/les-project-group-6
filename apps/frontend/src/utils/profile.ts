@@ -56,6 +56,7 @@ export function toProfileUser(me: ApiMe, bio: string | null = null): ProfileUser
   return {
     name: me.displayName,
     initials: initialsOf(me.displayName),
+    photoUrl: me.photoUrl ?? null,
     handle: me.username,
     memberSince: me.createdAt.slice(0, 10),
     bio: bio ?? undefined,

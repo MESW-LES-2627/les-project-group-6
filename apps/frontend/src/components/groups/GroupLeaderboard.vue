@@ -43,7 +43,11 @@ function profileRoute(member: GroupMember): RouteLocationRaw | null {
       ]"
     >
       <span v-if="!withProgress" class="rank">{{ entry.rank || '–' }}</span>
-      <MemberAvatar :initials="entry.member.initials" :class="{ me: entry.member.id === meId }" />
+      <MemberAvatar
+        :initials="entry.member.initials"
+        :src="entry.member.photoUrl"
+        :class="{ me: entry.member.id === meId }"
+      />
       <div class="who">
         <div class="line">
           <button

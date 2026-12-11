@@ -49,7 +49,7 @@ async function invite(friend: GroupMember) {
     <h3 class="block-title">Invite friends</h3>
     <ul v-if="invitable.length" class="invite-list">
       <li v-for="friend in invitable" :key="friend.id">
-        <MemberAvatar :initials="friend.initials" size="sm" />
+        <MemberAvatar :initials="friend.initials" :src="friend.photoUrl" size="sm" />
         <span class="friend-name">{{ friend.name }}</span>
         <button
           type="button"

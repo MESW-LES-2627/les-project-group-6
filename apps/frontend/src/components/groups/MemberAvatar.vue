@@ -1,9 +1,22 @@
 <script setup lang="ts">
-defineProps<{ initials: string; size?: 'sm' | 'md' }>();
+import { ref, watch } from 'vue';
+
+// A reader's round avatar: their profile picture (F-PROF-01), or their initials when they
+// have none or it does not load.
+const props = defineProps<{ initials: string; src?: string | null; size?: 'sm' | 'md' }>();
+
+const failed = ref(false);
+watch(
+  () => props.src,
+  () => (failed.value = false),
+);
 </script>
 
 <template>
-  <span :class="['avatar', size ?? 'md']" aria-hidden="true">{{ initials }}</span>
+  <span :class="['avatar', size ?? 'md']" aria-hidden="true">
+    <img v-if="src && !failed" :src="src" alt="" @error="failed = true" />
+    <template v-else>{{ initials }}</template>
+  </span>
 </template>
 
 <style scoped>
@@ -12,10 +25,17 @@ defineProps<{ initials: string; size?: 'sm' | 'md' }>();
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
   border-radius: 50%;
   background: var(--color-primary);
   color: var(--color-on-primary-strong);
   font-weight: 600;
+}
+
+img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .md {
