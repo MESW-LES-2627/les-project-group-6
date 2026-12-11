@@ -113,3 +113,21 @@ split this pr in 2. one with the genre backfill and migration and the other with
 #### Explanation of Changes
 
 Moved the subjects and genres storage, migration `0024`, the backfill script, the genre chips and the Library genre filter out of the For you PR into their own PR; the recommender and the For you row stay in the original PR, stacked on this one. [Iteration log](log.md#2026-12-09-book-genres-from-open-library-subjects-218)
+
+### 2026-12-11: Auto-finish a book at its last page (#249)
+
+- **Date:** 2026-12-11
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** backend, frontend, testing, docs
+
+#### Prompt
+
+```text
+Implement GitHub issue #249: when logged progress on a book reaches its page count or 100%, its library status automatically becomes Finished (finish date recorded, F-LIB-01; finishing counts for the streak per F-READ-04). Books without a page count don't auto-finish. Reuse the existing finish path and make the frontend reflect the new status.
+```
+
+#### Explanation of Changes
+
+Added `ReadingStatus.logProgress`, which finishes the entry through the existing `finish` transition when the page reaches the page count, used by the status service and by timed sessions; the book page now shows the status returned by the server. Added backend and frontend tests. [Iteration log](log.md#2026-12-11-books-finish-on-their-own-at-the-last-page-249)
