@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import AddBookForm from '@/components/explore/AddBookForm.vue';
 import BookSearchResults from '@/components/explore/BookSearchResults.vue';
 import ExploreSearchBar from '@/components/explore/ExploreSearchBar.vue';
+import ForYouRow from '@/components/explore/ForYouRow.vue';
 import TrendingBookCard from '@/components/explore/TrendingBookCard.vue';
 import UserSearchResults from '@/components/explore/UserSearchResults.vue';
 import PageHeader from '@/components/layout/PageHeader.vue';
@@ -352,6 +353,8 @@ onBeforeUnmount(() => {
         </div>
       </template>
     </div>
+
+    <ForYouRow />
 
     <section class="trending" aria-labelledby="trending-title">
       <h2 id="trending-title" class="trending-title">A good time to pick these up.</h2>

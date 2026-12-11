@@ -3,8 +3,9 @@ import { RouterLink } from 'vue-router';
 import BookCoverImage from '@/components/library/BookCoverImage.vue';
 import type { LibraryBook } from '@/types/library';
 
-// One book of an Explore list (F-EXP-04). The reader adds it from the book page.
-defineProps<{ book: LibraryBook; metric: string; rankLabel?: string }>();
+// One book of an Explore list (F-EXP-04, F-EXP-06). The reader adds it from the book page.
+// `reason` is the For you chip, e.g. "Because you read Fantasy".
+defineProps<{ book: LibraryBook; metric?: string; rankLabel?: string; reason?: string }>();
 </script>
 
 <template>
@@ -20,7 +21,8 @@ defineProps<{ book: LibraryBook; metric: string; rankLabel?: string }>();
         </RouterLink>
       </h3>
       <p class="muted author">{{ book.author }}</p>
-      <p class="metric">{{ metric }}</p>
+      <p v-if="metric" class="metric">{{ metric }}</p>
+      <span v-if="reason" class="reason">{{ reason }}</span>
     </div>
   </article>
 </template>
@@ -61,6 +63,16 @@ defineProps<{ book: LibraryBook; metric: string; rankLabel?: string }>();
 .author {
   margin: 0;
   font-size: var(--font-size-sm);
+}
+
+.reason {
+  margin-top: var(--space-1);
+  padding: 2px var(--space-2);
+  border: 1px solid var(--color-gold);
+  border-radius: 999px;
+  background: var(--color-cream);
+  color: var(--color-dark-brown);
+  font-size: var(--font-size-xs);
 }
 
 .metric {

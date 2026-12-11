@@ -46,11 +46,11 @@ describe('ExploreService', () => {
     await service.overview();
 
     assert.deepEqual(windows.read, [
-      { from: new Date('2026-11-04T12:00:00Z'), to: NOW, limit: 10 },
+      { from: new Date('2026-11-04T12:00:00Z'), to: NOW, limit: 12 },
     ]);
     // Additions older than 30 days fall outside the window, so they are not counted.
     assert.deepEqual(windows.added, [
-      { from: new Date('2026-10-12T12:00:00Z'), to: NOW, limit: 10 },
+      { from: new Date('2026-10-12T12:00:00Z'), to: NOW, limit: 12 },
     ]);
   });
 
@@ -87,8 +87,8 @@ describe('ExploreService', () => {
     );
   });
 
-  test('keeps 10 trending books when more are tied at the last place', async () => {
-    const tied = Array.from({ length: 12 }, (_, i) =>
+  test('keeps 12 trending books when more are tied at the last place', async () => {
+    const tied = Array.from({ length: 14 }, (_, i) =>
       Book.create({ title: `Book ${String(i).padStart(2, '0')}`, publishedYear: 2000 + i }),
     );
     const { service, books } = setup(
@@ -101,7 +101,7 @@ describe('ExploreService', () => {
 
     assert.deepEqual(
       trending.map((r) => r.book.publishedYear),
-      [2011, 2010, 2009, 2008, 2007, 2006, 2005, 2004, 2003, 2002],
+      [2013, 2012, 2011, 2010, 2009, 2008, 2007, 2006, 2005, 2004, 2003, 2002],
     );
   });
 
@@ -143,15 +143,15 @@ describe('ExploreService', () => {
     });
   });
 
-  test('suggests up to 10 random books while nothing is trending', async () => {
+  test('suggests up to 12 random books while nothing is trending', async () => {
     const { service, books } = setup([], []);
-    for (let i = 0; i < 12; i++) await books.save(Book.create({ title: `Book ${i}` }));
+    for (let i = 0; i < 14; i++) await books.save(Book.create({ title: `Book ${i}` }));
 
     const { trending, suggestions } = await service.overview();
 
     assert.deepEqual(trending, []);
-    assert.equal(suggestions.length, 10);
-    assert.equal(new Set(suggestions.map((b) => b.id.value)).size, 10);
+    assert.equal(suggestions.length, 12);
+    assert.equal(new Set(suggestions.map((b) => b.id.value)).size, 12);
   });
 
   test('suggests nothing once a book is trending', async () => {

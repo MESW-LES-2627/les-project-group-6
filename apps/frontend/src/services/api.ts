@@ -170,6 +170,8 @@ export interface ApiBook {
   createdAt?: string;
   /** Genres from the catalogue's subjects, most frequent first (F-EXP-06). */
   genres?: string[];
+  /** Themes from the catalogue's subjects (e.g. "dragons"), rarest first (F-EXP-06). */
+  subjects?: string[];
 }
 
 export interface ApiLibraryItem {
@@ -987,6 +989,25 @@ export async function getExplore(): Promise<ApiExplore> {
   return getJson<ApiExplore>('/explore', 'Failed to load Explore');
 }
 
+/** Why a book is recommended: a genre, theme or author the reader already likes. */
+export interface ApiForYouReason {
+  kind: 'genre' | 'theme' | 'author';
+  label: string;
+}
+
+/**
+ * F-EXP-06: the reader's For you row. `fallback` means they like too few books yet, so the
+ * items are trending books with no reasons.
+ */
+export interface ApiForYou {
+  source: 'personal' | 'fallback';
+  items: { book: ApiBook; score: number; reasons: ApiForYouReason[] }[];
+}
+
+export async function getForYou(): Promise<ApiForYou> {
+  return getJson<ApiForYou>('/explore/for-you', 'Failed to load your recommendations');
+}
+
 /** What a reader types to add a book no source knows (F-BOOK-02). Only the title is required. */
 export interface NewBookPayload {
   title: string;
@@ -1536,7 +1557,7 @@ export function mapApiBookToDetail(book: ApiBook, clubs: readonly ApiBookClub[] 
   return {
     tagline: authorLine(book.authors),
     synopsis: book.description ?? '',
-    edition: { isbn: book.isbn13 },
+    edition: { isbn: book.isbn13, genres: book.genres ?? [], subjects: book.subjects ?? [] },
     genres: (book.genres ?? []).slice(0, 3),
     club: club
       ? {

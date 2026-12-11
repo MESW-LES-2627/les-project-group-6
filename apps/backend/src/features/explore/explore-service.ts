@@ -8,7 +8,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const WEEK_MS = 7 * DAY_MS;
 /** Trending counts the books added in the last 30 days (#197). */
 export const TRENDING_WINDOW_MS = 30 * DAY_MS;
-export const EXPLORE_LIST_SIZE = 10;
+export const EXPLORE_LIST_SIZE = 12;
 
 /** A book and its score in one list: minutes read, or readers who added it. */
 export interface RankedBook {
@@ -66,7 +66,7 @@ export class ExploreService {
       (a, b) => b.score - a.score || byTitle(a, b),
     );
     // Equal readers: the newest book first, books with no year after, then title. The query
-    // returns every book tied at 10th place, so the cut to 10 happens after this sort.
+    // returns every book tied at 12th place, so the cut to 12 happens after this sort.
     const trending = ranked(added.map((r) => ({ bookId: r.bookId, score: r.readers })))
       .sort((a, b) => b.score - a.score || byNewestYear(a.book, b.book) || byTitle(a, b))
       .slice(0, EXPLORE_LIST_SIZE);

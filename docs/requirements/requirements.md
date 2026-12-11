@@ -964,6 +964,13 @@ Feature: Book club
 2. Books already in the user's library are never suggested.
 3. Each suggestion shows why it is suggested (e.g. "Because you liked *Dune*", "Ana rated it 5").
 
+**Built in iteration 4 (#218)**
+
+4. Suggestions are content-based: a book's genres and themes (from Open Library subjects) and authors, weighted by TF-IDF, are compared by cosine similarity with the books the reader rated or read. Friends' ratings are not used yet.
+5. How much a book counts: rated 5 → 1, 4 → 0.8, 3 → 0.3, 1–2 → 0; finished and unrated → 0.5; in progress → 0.4; not started or dropped → 0.
+6. With fewer than 3 books that count, Explore shows trending books under "Start here" instead.
+7. Reader-added books (F-BOOK-02) are never suggested.
+
 ---
 
 ### 2.9 Gamification

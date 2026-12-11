@@ -15,6 +15,8 @@ export interface BookDto {
   createdAt: string;
   /** Genres from the catalogue's subjects, most frequent first; empty when unknown (F-EXP-06). */
   genres: string[];
+  /** Themes from the catalogue's subjects (e.g. "dragons"), rarest first; empty when unknown. */
+  subjects: string[];
 }
 
 export function toBookDto(book: Book): BookDto {
@@ -30,5 +32,6 @@ export function toBookDto(book: Book): BookDto {
     isCommunityAdded: book.isCommunityAdded,
     createdAt: book.createdAt.toISOString(),
     genres: [...book.genres],
+    subjects: [...book.subjects],
   };
 }

@@ -75,6 +75,10 @@ export type LibrarySort = 'relevance' | 'recent' | 'title' | 'author';
 /** Edition facts the catalogue knows; publisher and year are not shown yet. */
 export interface BookEdition {
   isbn: string | null;
+  /** Every genre of the book, the main one first (F-EXP-06). */
+  genres: string[];
+  /** The book's themes from the catalogue's subjects, rarest first (F-EXP-06). */
+  subjects: string[];
 }
 
 /** The reader's book club whose current round reads this book. */

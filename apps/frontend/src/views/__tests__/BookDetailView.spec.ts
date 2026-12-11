@@ -171,6 +171,8 @@ describe('BookDetailView', () => {
     expect(wrapper.get('.edition-panel').text()).not.toContain('Published');
     expect(wrapper.find('.club-panel').exists()).toBe(false);
     expect(wrapper.find('.genres').exists()).toBe(false);
+    expect(wrapper.get('.edition-panel').text()).not.toContain('Genres');
+    expect(wrapper.get('.edition-panel').text()).not.toContain('Subjects');
   });
 
   it('shows up to 3 genres of the book (F-EXP-06)', async () => {
@@ -185,6 +187,23 @@ describe('BookDetailView', () => {
       'Classics',
       'Fantasy',
     ]);
+  });
+
+  it('lists every genre and the subjects in the edition panel (F-EXP-06)', async () => {
+    api.getBookReviews.mockResolvedValueOnce(noReviews);
+    api.getBook.mockResolvedValueOnce(
+      book('dune', 'Dune', {
+        genres: ['Science Fiction', 'Classics', 'Fantasy', 'Horror'],
+        subjects: ['desert planets', 'ecology'],
+      }),
+    );
+    const wrapper = await mountView('dune');
+    const panel = wrapper.get('.edition-panel').text();
+
+    expect(panel).toContain('Genres');
+    expect(panel).toContain('Science Fiction, Classics, Fantasy, Horror');
+    expect(panel).toContain('Subjects');
+    expect(panel).toContain('desert planets, ecology');
   });
 
   it('loads a book that is not in the library from the catalogue', async () => {
