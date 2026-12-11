@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue';
 import { RouterLink } from 'vue-router';
 
 import MemberAvatar from '@/components/groups/MemberAvatar.vue';
+import FriendActivity from '@/components/home/FriendActivity.vue';
 import PageSkeleton from '@/components/layout/PageSkeleton.vue';
 import BookCoverImage from '@/components/library/BookCoverImage.vue';
 import SessionCard from '@/components/session/SessionCard.vue';
@@ -48,8 +49,8 @@ import {
 } from '@/utils/home';
 
 // Every section loads from the API on its own, so one failing request does not blank
-// the page. The goals, friend activity and "reading now" are not built yet and still
-// come from src/mocks/home.ts.
+// the page. Friends' activity (F-SOC-03) loads in FriendActivity. The goals and
+// "reading now" are not built yet and still come from src/mocks/home.ts.
 const { goals } = mockHome;
 
 // #148: the streak comes from GET /me/streak; a failure shows a short message instead.
@@ -452,21 +453,7 @@ async function respondToInvite(invite: HomeInvitation, accept: boolean) {
           </Transition>
         </section>
 
-        <section class="section" aria-labelledby="circle-title">
-          <div class="section-heading heading-gap">
-            <h2 id="circle-title" class="section-title">From your circle</h2>
-            <a class="text-link" href="#">All activity</a>
-          </div>
-          <ul class="activity">
-            <li v-for="item in mockHome.activity" :key="item.id">
-              <MemberAvatar :initials="item.initials" />
-              <div>
-                <p class="activity-title">{{ item.title }}</p>
-                <p class="activity-detail">{{ item.detail }}</p>
-              </div>
-            </li>
-          </ul>
-        </section>
+        <FriendActivity />
       </div>
 
       <aside class="column" aria-label="Your reading at a glance">
@@ -846,35 +833,6 @@ async function respondToInvite(invite: HomeInvitation, accept: boolean) {
 
 .gold::-moz-progress-bar {
   background: var(--color-gold);
-}
-
-.activity {
-  display: flex;
-  flex-direction: column;
-  gap: 22px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.activity li {
-  display: flex;
-  gap: 14px;
-}
-
-.activity-title,
-.activity-detail {
-  margin: 0;
-}
-
-.activity-title {
-  font-weight: 500;
-}
-
-.activity-detail {
-  margin-top: 2px;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-sm);
 }
 
 .note {

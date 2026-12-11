@@ -8,6 +8,7 @@ A running record of project work and decisions for iteration 4, with the newest 
 |---|---|
 | For you recommendations (#218, F-EXP-06) | Built: TF-IDF recommender, `GET /api/explore/for-you` and the For you row (#238), on top of the book genres (#248). Run `db:backfill-subjects` on each environment after the migration |
 | Profile picture and bio (#251, F-PROF-01) | Built: `avatars` bucket (migration `0025`), `/me/photo` routes, `bio` on `PATCH /me`, the profile editor and pictures on the profile, header, friends list and leaderboards. Not yet tried against a real Supabase project |
+| Friends' activity (#254, F-SOC-03) | Built: `GET /me/activity` (reviews and finished books of friends, cursor pages of 10) and the "From your circle" feed on Home with load more and an empty state. Badges are not built, so badge events are not in the feed yet |
 | Image uploads (#217, F-GRP-01, F-BOOK-02, F-GRP-02) | Buckets (migration `0022`), signed-upload endpoints, the `ImageStorage` port, migration `0023` (`groups.cover_url`, `group_messages.image_path`) and the UI (chat pictures, group covers, manual book cover) are built. Not yet tried against a real Supabase project |
 
 ## Next steps
@@ -18,6 +19,7 @@ A running record of project work and decisions for iteration 4, with the newest 
 - #217: add `SUPABASE_SERVICE_ROLE_KEY` to the backend's Render environment on staging and production (the backend needs it to upload).
 - #251: apply migration `0025` to staging and production, then try a picture upload end to end.
 - Apply migration `0022` to staging: [`backend-cd-stg.yml`](../../../.github/workflows/backend-cd-stg.yml) does not run migrations, only production CD does.
+- #254: add `badge-earned` events to the friends' feed once badges exist (a third `union all` branch in `DrizzleActivityQuery` and a new `kind`).
 
 ## Log
 
@@ -89,3 +91,12 @@ A running record of project work and decisions for iteration 4, with the newest 
 - **Backend:** `User.describe` (bio, max 160 characters, trimmed, empty clears it) and `User.changePhoto`; `ProfilePhotoService` and `POST /me/photo/uploads`, `PUT`/`DELETE /me/photo`; `bio` on `PATCH /me`. Type and size are checked server-side by `ImageFile` and again by the bucket; the path must be in the reader's own `users/<id>/` folder. `photoUrl` added to `GET /me/friends` and the challenge and book club standings. [API routes](../../architecture/api_routes.md)
 - **Frontend:** `ProfileEditor` (opened from "Edit profile" on the bookplate) uploads, changes and removes the picture and edits the bio with a live counter that shows how many characters are over and blocks saving. The picture shows on the bookplate, another reader's profile, the header, the friends invite list and the leaderboards; `MemberAvatar` falls back to the initials when there is none or it fails to load.
 - **Tests:** backend 672 pass (unit and integration, on a disposable PostgreSQL 17); frontend 776 pass. New tests tagged `F-PROF-01`.
+
+### 2026-12-11: Friends' activity on the home page (#254)
+
+- **Decision:** the feed is derived from the tables that already record each event, with no new table or migration: a review added is a `reviews` row (at `created_at`, with its rating), a finished book is a `reading_status` row with status `finished` (at `updated_at`, because `finished_on` is a day without a time and could not be ordered against reviews). One `union all` query orders by `(occurred_at, event_id)` and pages with a keyset cursor, 10 per page. Rejected: an `activity_events` table written on every review and status change, which duplicates data, needs a backfill for past events and must be kept in sync on edits and deletes; and offset pagination, which repeats or skips events when new ones arrive between pages.
+- **Badges:** there are no badges in the codebase yet, so the feed shows reviews and finished books only. A badge kind is one more branch in the query and one more `kind` value on both sides.
+- **Visibility:** only the reader's accepted friends are queried, in the backend. A friend always passes `CanViewProfile` (F-PROF-02), so a friend's private profile does not hide their events, and strangers' events (public or not) never show. Events of reader-added books stay out (#178).
+- **Backend:** new feature [`features/activity`](../../../apps/backend/src/features/activity/) (`ActivityService`, `DrizzleActivityQuery`, the `FeedCursor` value object) and `GET /me/activity`, a dedicated endpoint so the Home aggregation is not touched. [API routes](../../architecture/api_routes.md#friends-activity-featuresactivityactivity-routests-254-f-soc-03)
+- **Frontend:** [`FriendActivity.vue`](../../../apps/frontend/src/components/home/FriendActivity.vue) replaces the mocked "From your circle" list on Home: "Ana reviewed *Dune*" with gold stars, "Ana finished *Dune*", relative times, links to the friend's profile and the book, "Load more", an empty state and a retry on error. The activity mock and its type are removed.
+- **Tests:** tagged `F-SOC-03`: backend [unit](../../../apps/backend/tests/unit/activity-feed.test.ts) and [integration](../../../apps/backend/tests/integration/activity-feed-api.test.ts) (private friend shown, public stranger hidden, 30 events in three pages, unfriending, reader-added books); frontend [component](../../../apps/frontend/src/components/home/__tests__/FriendActivity.spec.ts) and [utils](../../../apps/frontend/src/utils/__tests__/activity.spec.ts) specs. Backend 705 pass on a disposable PostgreSQL 17; frontend 792 pass.

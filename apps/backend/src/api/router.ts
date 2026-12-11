@@ -1,4 +1,7 @@
 import { Router } from 'express';
+import type { ActivityQuery } from '../features/activity/activity-query.js';
+import { activityRoutes } from '../features/activity/activity-routes.js';
+import { ActivityService } from '../features/activity/activity-service.js';
 import type { DatabaseHealthCheck } from '../database/health-check.js';
 import type { BookCatalog } from '../features/book/book-catalog.js';
 import type { IBookRepository } from '../features/book/book-repository.js';
@@ -96,6 +99,8 @@ export interface ApiDependencies {
   readingProgressQuery?: ReadingProgressQuery;
   reviewRepository?: IReviewRepository;
   reviewQuery?: ReviewQuery;
+  /** Friends' activity feed on the home page (F-SOC-03). */
+  activityQuery?: ActivityQuery;
   userRepository?: IUserRepository;
   challengeGroupRepository?: IChallengeGroupRepository;
   standingsQuery?: StandingsQuery;
@@ -139,6 +144,7 @@ export function apiRouter(deps: ApiDependencies = {}): Router {
     readingProgressQuery,
     reviewRepository,
     reviewQuery,
+    activityQuery,
     userRepository,
     challengeGroupRepository,
     standingsQuery,
@@ -299,6 +305,10 @@ export function apiRouter(deps: ApiDependencies = {}): Router {
 
   if (friendRepository && userRepository) {
     router.use(friendRoutes(new FriendService(friendRepository, userRepository)));
+  }
+
+  if (friendRepository && activityQuery) {
+    router.use(activityRoutes(new ActivityService(friendRepository, activityQuery)));
   }
 
   if (userRepository && groupRosterRepository && friendRepository && groupInviteRepository) {

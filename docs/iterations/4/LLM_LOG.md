@@ -185,3 +185,22 @@ Implement GitHub issue #251 and open a PR. Story: reader can upload/remove a pro
 #### Explanation of Changes
 
 Added the `avatars` bucket migration (`0026`), the bio and photo rules on `User`, `ProfilePhotoService` with the `/me/photo` routes, `bio` on `PATCH /me` and `photoUrl` in the friends list and standings; on the frontend the `ProfileEditor`, pictures in `MemberAvatar`, the bookplate and the header, with tests and docs. [Iteration log](log.md#2026-12-11-profile-picture-and-bio-251)
+
+### 2026-12-11: Friends' activity on the home page (#254)
+
+- **Date:** 2026-12-11
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** backend, frontend, testing, docs
+
+#### Prompt
+
+```text
+Implement GitHub issue #254 "[Story] See my friends' activity on the home page" (requirement F-SOC-03) and open a PR. Replace the mocked activity component on the home page (apps/frontend) with a real feed of friends' events: reviews added (with rating), books finished, badges earned. Newest first, paginated ("load more", e.g. 10 per page with a cursor), empty state when none. Only friends' activity; respect profile visibility (F-PROF-02, `profile_visibility` on users, existing `CanViewProfile` rule) — a friend can always see. If badges do not exist in the codebase yet, implement reviews + finished books only, design so badges can be added later, and say so clearly in the PR and log. Prefer deriving events from existing tables (reviews, library/reading status finish dates) over a new events table unless the code strongly suggests otherwise; document the decision and what was rejected.
+```
+
+#### Explanation of Changes
+
+Added the `activity` backend feature (`GET /me/activity`, a `union all` query over `reviews` and finished `reading_status` rows with a keyset cursor, friends only) and the `FriendActivity` Home component with load more and an empty state, replacing the mock. Badges do not exist yet, so they are left for later. Tests and docs updated. [Iteration log](log.md#2026-12-11-friends-activity-on-the-home-page-254)
+

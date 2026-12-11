@@ -86,13 +86,6 @@ export interface YearGoals {
   onSchedule: boolean;
 }
 
-export interface ActivityItem {
-  id: string;
-  initials: string;
-  title: string;
-  detail: string;
-}
-
 export interface ReadingFriend {
   initials: string;
   name: string;
@@ -102,6 +95,5 @@ export interface ReadingFriend {
 /** The home sections still on mock data until their features exist. */
 export interface UnbuiltHomeSections {
   goals: YearGoals;
-  activity: ActivityItem[];
   readingNow: ReadingFriend[];
 }
