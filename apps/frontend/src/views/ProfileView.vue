@@ -60,6 +60,8 @@ function onPhoto(url: string | null) {
 function onBio(bio: string | null) {
   if (user.value) user.value = { ...user.value, bio: bio ?? undefined };
   session.updateMe({ bio });
+  // Saving the bio finishes the edit, so the editor closes.
+  editing.value = false;
 }
 /** True until the first load of the reader, stats, library and folders settles. */
 const loading = ref(true);

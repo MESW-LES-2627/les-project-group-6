@@ -112,6 +112,23 @@ describe('ProfileView reader and books', () => {
     expect(wrapper.get('button.privacy').text()).toContain('Private, friends only');
   });
 
+  it('closes the profile editor once the bio is saved (F-PROF-01)', async () => {
+    getReadingStats.mockResolvedValueOnce({ totalMinutes: 0, sessionsCount: 0 });
+    api.updateMe.mockResolvedValueOnce({ ...ME, bio: 'New bio' } as ApiMe);
+    const wrapper = mountView();
+    await flushPromises();
+
+    await wrapper.get('button.edit-button').trigger('click');
+    expect(wrapper.find('.editor').exists()).toBe(true);
+
+    await wrapper.get('#profile-bio').setValue('New bio');
+    await wrapper.get('form.bio').trigger('submit');
+    await flushPromises();
+
+    expect(api.updateMe).toHaveBeenCalledWith({ bio: 'New bio' });
+    expect(wrapper.find('.editor').exists()).toBe(false);
+  });
+
   it('keeps the visibility and says so when the switch fails', async () => {
     getReadingStats.mockResolvedValueOnce({ totalMinutes: 0, sessionsCount: 0 });
     api.updateMe.mockRejectedValueOnce(new Error('offline'));
