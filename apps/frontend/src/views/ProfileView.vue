@@ -25,6 +25,7 @@ import {
   getUserLibrary,
   getUserProfile,
   getUserReviews,
+  updateMe,
   type ApiLibraryItem,
   type ApiProfileReview,
   type ApiReadingStats,
@@ -70,6 +71,27 @@ const readingStats = ref<ApiReadingStats | null>(null);
 const reviews = ref<ApiProfileReview[] | null>(null);
 // #124: finished challenges where the reader holds the top score (ties count for everyone).
 const challengesWon = ref(0);
+// F-PROF-02: the reader switches their profile between public and private.
+const savingPrivacy = ref(false);
+const privacyError = ref<string | null>(null);
+
+async function changePrivacy(visibility: 'public' | 'private') {
+  if (!user.value) return;
+  savingPrivacy.value = true;
+  privacyError.value = null;
+  try {
+    const me = await updateMe({ profileVisibility: visibility });
+    user.value = {
+      ...user.value,
+      privacy: me.profileVisibility === 'public' ? 'public' : 'private',
+    };
+  } catch {
+    privacyError.value = 'We could not change who sees your profile. Try again.';
+  } finally {
+    savingPrivacy.value = false;
+  }
+}
+
 const loadFailed = ref<{ user: boolean; streak: boolean; readingTime: boolean }>({
   user: false,
   streak: false,
@@ -175,7 +197,13 @@ onMounted(async () => {
     <PageSkeleton v-if="loading" variant="profile" label="Loading your profile…" />
 
     <template v-else>
-      <ProfileBookplate v-if="user" :user="user" @edit="editing = !editing" />
+      <ProfileBookplate
+        v-if="user"
+        :user="user"
+        :saving-privacy="savingPrivacy"
+        @edit="editing = !editing"
+        @change-privacy="changePrivacy"
+      />
 
       <div class="page-column">
         <ProfileEditor
@@ -188,6 +216,7 @@ onMounted(async () => {
           @bio="onBio"
         />
         <p v-if="loadError" class="load-error" role="alert">{{ loadError }}</p>
+        <p v-if="privacyError" class="load-error" role="alert">{{ privacyError }}</p>
         <CurrentlyReading :items="currentlyReading" />
 
         <div class="columns">

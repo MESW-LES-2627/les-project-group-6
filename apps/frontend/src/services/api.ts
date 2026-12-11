@@ -156,6 +156,26 @@ export async function createMe(payload: CreateProfilePayload): Promise<ApiMe> {
   return response.json() as Promise<ApiMe>;
 }
 
+export interface UpdateMePayload {
+  displayName?: string;
+  timezone?: string;
+  /** Private: only friends see the profile and reviews (F-PROF-02). */
+  profileVisibility?: 'public' | 'private';
+}
+
+/** Updates the signed-in reader's own profile. */
+export async function updateMe(payload: UpdateMePayload): Promise<ApiMe> {
+  const response = await ensureOk(
+    await apiFetch('/me', {
+      method: 'PATCH',
+      headers: JSON_HEADERS,
+      body: JSON.stringify(payload),
+    }),
+    'Failed to update your profile',
+  );
+  return response.json() as Promise<ApiMe>;
+}
+
 /** Public check used by the sign-up form before the account is created. */
 export async function isUsernameAvailable(username: string): Promise<boolean> {
   const response = await ensureOk(
@@ -414,6 +434,14 @@ export async function getBook(bookId: string): Promise<ApiBook> {
   return response.json() as Promise<ApiBook>;
 }
 
+/** The entry the server saved; it may differ from what was sent (#249: last page finishes). */
+export interface SavedReadingStatus {
+  status: ReadingStatus;
+  currentPage: number;
+  startedOn: string | null;
+  finishedOn: string | null;
+}
+
 export async function updateReadingStatus(payload: {
   bookId: string;
   status: ReadingStatus;
@@ -421,7 +449,7 @@ export async function updateReadingStatus(payload: {
   /** YYYY-MM-DD; null clears the date, undefined leaves it as it is. */
   startedOn?: string | null;
   finishedOn?: string | null;
-}): Promise<unknown> {
+}): Promise<SavedReadingStatus> {
   const response = await ensureOk(
     await apiFetch('/reading-status', {
       method: 'PUT',
@@ -436,7 +464,7 @@ export async function updateReadingStatus(payload: {
     }),
     'Failed to update reading status',
   );
-  return response.json();
+  return response.json() as Promise<SavedReadingStatus>;
 }
 
 /** Removes the book and the reader's status for it from their library (F-LIB-01). */

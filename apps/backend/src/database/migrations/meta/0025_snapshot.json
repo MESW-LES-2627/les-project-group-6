@@ -1,5 +1,5 @@
 {
-  "id": "d4ed6d84-ad8f-4dcb-ba81-0e8dbdaad801",
+  "id": "326c515e-60d4-4f22-9a26-76b88ca8f06f",
   "prevId": "0bc7d642-fe53-43a9-bcd6-4565ff09cc3d",
   "version": "7",
   "dialect": "postgresql",
@@ -1919,7 +1919,12 @@
         }
       },
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "users_profile_visibility_check": {
+          "name": "users_profile_visibility_check",
+          "value": "\"users\".\"profile_visibility\" IN ('private', 'public')"
+        }
+      },
       "isRLSEnabled": false
     }
   },

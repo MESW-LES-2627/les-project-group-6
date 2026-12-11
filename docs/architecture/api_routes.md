@@ -27,9 +27,9 @@ Wiring: [`apps/backend/src/api/router.ts`](../../apps/backend/src/api/router.ts)
 | POST | `/me` | Token only | Creates the signed-in reader's `users` row (`username`, `displayName`, `timezone`); `409 USERNAME_TAKEN` if taken. |
 | GET | `/me` | Token + profile | Returns the signed-in reader's profile with the live streak (`streakType`, `currentStreak`, `longestStreak`, `readToday`). `currentStreak` is 0 once a whole day was missed (F-READ-04). |
 | GET | `/me/streak` | Token + profile | Returns the signed-in reader's live streak and the last 28 days (`current`, `longest`, `readToday`, `lastReadDate`, `streakType`, `freezesLeft`, `days`). A day is `read` when its sessions add up to 5+ counted minutes or it belongs to the current run of the streak. Every screen (Home, my profile, another reader's profile) gets this same shape. |
-| PATCH | `/me` | Token + profile | Updates the reader's `displayName`, `timezone` and/or `bio` (F-PROF-01: at most 160 characters, trimmed; empty or `null` clears it; longer is `400`), returning the updated profile with streak data. |
+| PATCH | `/me` | Token + profile | Updates the reader's `displayName`, `timezone`, `bio` (F-PROF-01: at most 160 characters, trimmed; empty or `null` clears it; longer is `400`) and/or `profileVisibility` (`public` or `private`, anything else is `400`; F-PROF-02), returning the updated profile with streak data. |
 | GET | `/users?q=` | Token + profile | Searches readers by username or display name (F-SOC-02, F-EXP-01). Strips `@`, matches case-insensitively, returns at most 20 matching reader cards (`id`, `username`, `displayName`, `photoUrl`, `bio`, `profileVisibility`). |
-| GET | `/users/:username` | Token + profile | Returns another reader's profile by username (case-insensitive, `@` stripped). Enforces privacy (F-PROF-02), includes reading stats when visible (`streak`, the same object as `GET /me/streak` with the reader's 28-day calendar, or `null` when hidden; `books`, their library entries in progress and finished with `folderIds` and `tagIds` emptied, or `null` when hidden; `totalMinutes`, `sessionsCount`), and returns friendship status with the caller (`none`, `pending_sent`, `pending_received`, `friends`, `self`). |
+| GET | `/users/:username` | Token + profile | Returns another reader's profile by username (case-insensitive, `@` stripped). Enforces privacy (F-PROF-02), includes reading stats when visible (`streak`, the same object as `GET /me/streak` with the reader's 28-day calendar, or `null` when hidden; `books`, their library entries in progress and finished with `folderIds` and `tagIds` emptied, or `null` when hidden; `totalMinutes`, `sessionsCount`), and returns friendship status with the caller (`none`, `pending_sent`, `pending_received`, `friends`, `self`). A hidden profile (private and the caller is not a friend) shows only the name, username and picture: `bio`, `streak` and `books` are `null` and the stats are `0`. |
 
 ### Books (`features/book/book-routes.ts`)
 
@@ -58,6 +58,8 @@ There is no `DELETE /book/:id`: other readers' statuses, reviews and sessions de
 | DELETE | `/reading-status?bookId=` | Deletes the reader's entry for that book. |
 | PUT | `/library/:bookId` | Adds or updates the book in the reader's library (status, page, `startedOn`, `finishedOn`). |
 | DELETE | `/library/:bookId` | Removes the book from the reader's library (also `DELETE /me/library/:bookId`). A reader-added book that no reader has any more is deleted, with its sessions, reviews and tags (#178). |
+
+A current page equal to the book's page count (100%) moves the entry to `finished`, with today as `finishedOn`; the response carries the saved status. Books without a page count never finish on their own. A timed session ending on the last page does the same (#249).
 
 ### Library (`features/library/library-routes.ts`)
 

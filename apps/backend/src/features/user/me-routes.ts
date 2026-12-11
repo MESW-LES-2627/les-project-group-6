@@ -93,8 +93,13 @@ export function meRoutes(
   });
 
   router.patch('/me', authenticated, withUser, async (req, res) => {
-    const { displayName, timezone, bio } = req.body ?? {};
-    const updated = await users.updateProfile(currentUser(res), { displayName, timezone, bio });
+    const { displayName, timezone, bio, profileVisibility } = req.body ?? {};
+    const updated = await users.updateProfile(currentUser(res), {
+      displayName,
+      timezone,
+      bio,
+      profileVisibility,
+    });
     res.status(200).json(toMeDto(updated));
   });
 
