@@ -5,6 +5,9 @@ import type { IBookRepository } from '../features/book/book-repository.js';
 import { bookRoutes } from '../features/book/book-routes.js';
 import { exploreRoutes } from '../features/explore/explore-routes.js';
 import { ExploreService } from '../features/explore/explore-service.js';
+import type { BookFeatureQuery } from '../features/explore/recommendation/book-feature-query.js';
+import type { ReaderTasteQuery } from '../features/explore/recommendation/reader-taste-query.js';
+import { RecommendationService } from '../features/explore/recommendation/recommendation-service.js';
 import type { SubjectStore } from '../features/book/subject-repository.js';
 import { BookService } from '../features/book/book-service.js';
 import type { LibraryQuery } from '../features/library/library-query.js';
@@ -42,6 +45,8 @@ import type { ClubProgressQuery } from '../features/book-club/club-progress-quer
 import type { IFriendRepository } from '../features/friend/friend-repository.js';
 import { friendRoutes } from '../features/friend/friend-routes.js';
 import { FriendService } from '../features/friend/friend-service.js';
+import { FriendsReadingNowService } from '../features/friend/friends-reading-now.js';
+import { friendsReadingNowRoutes } from '../features/friend/friends-reading-now-routes.js';
 import type { IGroupInviteRepository } from '../features/group-invite/group-invite-repository.js';
 import { groupInviteRoutes } from '../features/group-invite/group-invite-routes.js';
 import { groupMembershipRoutes } from '../features/group/group-membership-routes.js';
@@ -68,6 +73,8 @@ import { healthRoutes } from './health-routes.js';
 import type { ImageStorage } from '../features/image-upload/image-storage.js';
 import { ImageUploads } from '../features/image-upload/image-uploads.js';
 import { GroupCoverService } from '../features/group/group-cover-service.js';
+import { ProfilePhotoService } from '../features/user/profile-photo-service.js';
+import { profilePhotoRoutes } from '../features/user/profile-photo-routes.js';
 import { groupCoverRoutes } from '../features/group/group-cover-routes.js';
 
 export interface ApiDependencies {
@@ -79,6 +86,9 @@ export interface ApiDependencies {
   bookCatalog?: BookCatalog;
   /** Stores the subjects (genres, themes) of imported catalogue books (F-EXP-06). */
   subjectStore?: SubjectStore;
+  /** With bookFeatureQuery, serves the For you row (F-EXP-06). */
+  readerTasteQuery?: ReaderTasteQuery;
+  bookFeatureQuery?: BookFeatureQuery;
   readingStatusRepository?: IReadingStatusRepository;
   libraryQuery?: LibraryQuery;
   folderRepository?: IFolderRepository;
@@ -120,6 +130,8 @@ export function apiRouter(deps: ApiDependencies = {}): Router {
     bookRepository,
     bookCatalog,
     subjectStore,
+    readerTasteQuery,
+    bookFeatureQuery,
     readingStatusRepository,
     libraryQuery,
     folderRepository,
@@ -175,6 +187,10 @@ export function apiRouter(deps: ApiDependencies = {}): Router {
 
   // Everything mounted below is protected (401 without a token, 403 PROFILE_REQUIRED without a profile).
   router.use(authenticated, withUser);
+
+  if (userRepository && images) {
+    router.use(profilePhotoRoutes(new ProfilePhotoService(userRepository, images)));
+  }
 
   if (bookRepository) {
     router.use(
@@ -287,6 +303,14 @@ export function apiRouter(deps: ApiDependencies = {}): Router {
     router.use(friendRoutes(new FriendService(friendRepository, userRepository)));
   }
 
+  if (friendRepository && readingSessionRepository && bookRepository) {
+    router.use(
+      friendsReadingNowRoutes(
+        new FriendsReadingNowService(friendRepository, readingSessionRepository, bookRepository),
+      ),
+    );
+  }
+
   if (userRepository && groupRosterRepository && friendRepository && groupInviteRepository) {
     router.use(
       groupInviteRoutes(
@@ -340,9 +364,12 @@ export function apiRouter(deps: ApiDependencies = {}): Router {
   }
 
   if (bookRepository && readingActivityQuery && readingProgressQuery) {
-    router.use(
-      exploreRoutes(new ExploreService(readingActivityQuery, readingProgressQuery, bookRepository)),
-    );
+    const explore = new ExploreService(readingActivityQuery, readingProgressQuery, bookRepository);
+    const recommendations =
+      readerTasteQuery && bookFeatureQuery
+        ? new RecommendationService(readerTasteQuery, bookFeatureQuery, bookRepository, explore)
+        : undefined;
+    router.use(exploreRoutes(explore, recommendations));
   }
 
   return router;

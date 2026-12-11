@@ -18,7 +18,7 @@ CREATE TABLE users (
     photo_url TEXT,
     bio TEXT,
     timezone VARCHAR(100) NOT NULL DEFAULT 'Europe/Lisbon',
-    profile_visibility VARCHAR(20) NOT NULL DEFAULT 'private',
+    profile_visibility VARCHAR(20) NOT NULL DEFAULT 'private' CHECK (profile_visibility IN ('private', 'public')),
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     streak_type VARCHAR(20) NOT NULL DEFAULT 'daily',
     current_streak INTEGER NOT NULL DEFAULT 0,

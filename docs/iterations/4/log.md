@@ -6,16 +6,19 @@ A running record of project work and decisions for iteration 4, with the newest 
 
 | Area | State |
 |---|---|
-| Book genres (#218, F-EXP-06) | Subjects and genres storage (migration `0024`), genre chips on the book page and the Library genre filter. Run `db:backfill-subjects` on each environment after the migration. The For you recommender comes in a follow-up PR |
+| For you recommendations (#218, F-EXP-06) | Built: TF-IDF recommender, `GET /api/explore/for-you` and the For you row (#238), on top of the book genres (#248). Run `db:backfill-subjects` on each environment after the migration |
+| Profile picture and bio (#251, F-PROF-01) | Built: `avatars` bucket (migration `0025`), `/me/photo` routes, `bio` on `PATCH /me`, the profile editor and pictures on the profile, header, friends list and leaderboards. Not yet tried against a real Supabase project |
+| Friends reading now (#253, F-SOC-04) | Built: `GET /me/friends/reading-now` and the Home "Reading now" list with an empty state; the mock is gone |
 | Image uploads (#217, F-GRP-01, F-BOOK-02, F-GRP-02) | Buckets (migration `0022`), signed-upload endpoints, the `ImageStorage` port, migration `0023` (`groups.cover_url`, `group_messages.image_path`) and the UI (chat pictures, group covers, manual book cover) are built. Not yet tried against a real Supabase project |
 | Friends list (#185, F-SOC-01) | `/friends` lists the reader's accepted friends with name and username, opens each profile and removes a friend; an empty state points to Explore. Deterministic Playwright checks cover all four scenarios |
 
 ## Next steps
 
-- #218: after migration `0024` reaches staging and production, run `pnpm --filter @bookmarked/backend db:backfill-subjects` there so existing books get genres.
+- #218: after migration `0024` reaches staging and production, run `pnpm --filter @bookmarked/backend db:backfill-subjects` there so existing books get genres and the recommender has data.
 - #217: try the uploads end to end on staging, add before/after screenshots to the PR, and update the "Asset bucket" in the component diagram.
 - #217: files uploaded but never saved stay in the buckets; add a cleanup job if they pile up.
 - #217: add `SUPABASE_SERVICE_ROLE_KEY` to the backend's Render environment on staging and production (the backend needs it to upload).
+- #251: apply migration `0025` to staging and production, then try a picture upload end to end.
 - Apply migration `0022` to staging: [`backend-cd-stg.yml`](../../../.github/workflows/backend-cd-stg.yml) does not run migrations, only production CD does.
 
 ## Log
@@ -32,11 +35,24 @@ A running record of project work and decisions for iteration 4, with the newest 
 - Frontend: `services/image-upload.ts`, the `ImagePicker` (paperclip) and `GroupCover` (default cover with initials) components, wired into the group chat, the group pages and cards, and the add-book form.
 - Tests: backend 624 pass (97% lines), frontend 760 pass.
 
+### 2026-12-06: Design for "For you" recommendations (#218)
+
+- **Decision:** a content-based recommender on Explore, scoring unread books by TF-IDF-weighted cosine similarity over genres, themes and authors. Genres and themes come from Open Library's `subject` field, stored in new `subjects` and `book_subjects` join tables and mapped to a fixed list of about 15 genres; genres also show on the book page and in the Library filter. Rejected: collaborative filtering (too few users), a `text[]` column (duplicated strings, harder scoring queries), plain weighted overlap (common genres dominate) and embeddings (too heavy). [Spec](../../superpowers/specs/2026-12-06-for-you-recommendations-design.md), [issue #218](https://github.com/MESW-LES-2627/les-project-group-6/issues/218)
+
+### 2026-12-06: For you recommendations built (#218)
+
+- [Implementation plan](../../superpowers/plans/2026-12-06-for-you-recommendations.md), following the [spec](../../superpowers/specs/2026-12-06-for-you-recommendations-design.md).
+- **Data:** migration [`0024_book_subjects.sql`](../../../apps/backend/src/database/migrations/0024_book_subjects.sql) adds `subjects` and `book_subjects` (RLS on, like `0005`). [`genre-map.ts`](../../../apps/backend/src/features/book/genre-map.ts) maps subjects to 15 genres; a story's genre wins over its audience ("juvenile fantasy" is Fantasy). Imported catalogue books store their first 30 non-noise subjects; `db:backfill-subjects` fills older books and recomputes the idf, which the backend also recomputes at startup.
+- **Recommender:** in [`features/explore/recommendation/`](../../../apps/backend/src/features/explore/recommendation/): `FeatureVector`, the pure `RecommendationScorer`, the `ReaderTasteQuery` and `BookFeatureQuery` read contracts and `RecommendationService`, served at `GET /api/explore/for-you` ([API routes](../../architecture/api_routes.md)). Every `BookDto` now has `genres`.
+- **Frontend:** `ForYouRow` above the Explore lists (reason chips in Gold on Cream, "Start here" on fallback, hidden on error), up to 3 genre chips on the book page, and the Library genre filter now shows.
+- **Decision:** candidates are prefiltered in SQL (shared author, then theme, then genre; at most 500) and scored in memory. Rejected: scoring every catalogue book, too slow as the catalogue grows. No separate ADR: the repository has no ADR folder and the decision is recorded in the spec and here.
+- **Tests:** backend unit and integration tests (631 passing, run on a disposable local PostgreSQL 16) and frontend specs (726 passing), tagged `F-EXP-06`.
+
 ### 2026-12-09: Book genres from Open Library subjects (#218)
 
 - First half of #218, split from the recommender so it can be reviewed and migrated alone. Follows the [spec](../../superpowers/specs/2026-12-06-for-you-recommendations-design.md) (merged with the recommender PR).
 - **Data:** migration [`0024_book_subjects.sql`](../../../apps/backend/src/database/migrations/0024_book_subjects.sql) adds `subjects` and `book_subjects` (RLS on, like `0005`). [`genre-map.ts`](../../../apps/backend/src/features/book/genre-map.ts) maps subjects to 15 genres; a story's genre wins over its audience ("juvenile fantasy" is Fantasy). Imported catalogue books store their first 30 non-noise subjects; `db:backfill-subjects` fills older books and recomputes the idf, which the backend also recomputes at startup.
-- **API and UI:** every `BookDto` has `genres`; the book page shows up to 3 genre chips and the Library genre filter now shows.
+- **API and UI:** every `BookDto` has `genres` and `subjects` (themes, rarest first, at most 10); the book page shows up to 3 genre chips, lists every genre and the subjects in its "Your edition" panel, and the Library genre filter now shows.
 
 ### 2026-12-09: E2E workflow migrates its database
 
@@ -48,3 +64,46 @@ A running record of project work and decisions for iteration 4, with the newest 
 - **Decision: test the page deterministically.** A live-stack spec would need a second reader with an accepted friendship in the shared database, and removing it would edit another reader's row. [`friends.spec.ts`](../../../apps/frontend/e2e/friends.spec.ts) instead restores a synthetic Supabase session and mocks the friends and delete routes, covering the four acceptance scenarios on desktop and mobile. It runs with [`playwright.friends.config.ts`](../../../apps/frontend/playwright.friends.config.ts); the ordinary e2e config excludes it.
 - **Tests.** Six view tests in [`FriendsView.spec.ts`](../../../apps/frontend/src/views/__tests__/FriendsView.spec.ts), plus router, header and API-client cases. Frontend unit/component, typecheck and lint pass; the deterministic suite passes on desktop and mobile.
 
+### 2026-12-09: Explore lists hold 12 books (#218)
+
+- For you, Trending (and its random suggestions) and Most read this week now show up to 12 books instead of 10 (`FOR_YOU_SIZE`, `EXPLORE_LIST_SIZE`). Most read shares the Explore list size with Trending. [API routes](../../architecture/api_routes.md)
+
+### 2026-12-09: Author weight lowered to 1.0 (#218)
+
+- **Decision:** the For you author factor goes from 1.5 to 1.0, equal to genres and themes. With 1.5 a shared author (rare, so high idf) outweighed everything else and the row filled with "More from …" picks. Rejected for now: capping the picks per author. [`taste.ts`](../../../apps/backend/src/features/explore/recommendation/taste.ts)
+
+### 2026-12-11: Public and private profile (#252)
+
+- The reader switches their profile between Public and Private from the privacy button on their bookplate (F-PROF-02). `PATCH /me` now takes `profileVisibility` (`public` or `private`, anything else is `400`). [API routes](../../architecture/api_routes.md)
+- **Access control (backend):** the existing `CanViewProfile` rule already guarded `GET /users/:userId/reviews` (`403` for strangers) and the book page reviews (a private author's review reaches only friends). `GET /users/:username` now also hides the `bio` of a hidden profile, so a stranger gets only the name, picture and friendship status ("Add friend").
+- **Data:** the `profile_visibility` column already defaulted to `private`; migration [`0025_profile_visibility_check.sql`](../../../apps/backend/src/database/migrations/0025_profile_visibility_check.sql) adds a check constraint so only `private` and `public` can be stored.
+- **UI:** the bookplate privacy label is now a button ("Private, friends only" or "Public profile") that switches the setting, with an error message if saving fails. The old "Private, only you" label was wrong for F-PROF-02 and was removed.
+- **Tests:** backend integration tests for every acceptance scenario, including direct requests by user id ([`profile-visibility-api.test.ts`](../../../apps/backend/tests/integration/profile-visibility-api.test.ts)), unit tests in `user-service.test.ts`, and frontend specs for the bookplate and profile page, tagged `F-PROF-02`.
+
+### 2026-12-11: Books finish on their own at the last page (#249)
+
+- Logging progress up to the book's page count (100%) now moves it to Finished with today as the finish date (F-LIB-01), and it counts for the streak like a manual finish (F-READ-04). Applies to the status editor (`PUT`/`PATCH /reading-status`) and to a timed session ending on the last page. Books without a page count never finish on their own.
+- **Decision:** the rule lives in the `ReadingStatus` aggregate (`logProgress`), which reuses the existing `finish` transition, so dates and progress follow the same path as a manual finish. Rejected: checking in the frontend, which would miss timed sessions.
+- **Frontend:** the book page uses the status the server saved, so it shows Finished right after saving. [API routes](../../architecture/api_routes.md)
+- **Tests:** backend unit and integration tests (668 passing, on a disposable local PostgreSQL 17) and frontend specs (768 passing), tagged `F-LIB-01`.
+
+### 2026-12-11: Subjects collapse on the book page (#250)
+
+- Subjects and genres in the "Your edition" panel already came from #218 ([`f961f36`](../../../apps/frontend/src/components/library/BookEditionPanel.vue)). [`BookEditionPanel.vue`](../../../apps/frontend/src/components/library/BookEditionPanel.vue) now shows the first 5 subjects with a "Show N more" / "Show less" toggle (`aria-expanded`), and still hides the section when a book has none. New spec [`BookEditionPanel.spec.ts`](../../../apps/frontend/src/components/library/__tests__/BookEditionPanel.spec.ts), tagged `F-BOOK-01`.
+
+### 2026-12-11: Profile picture and bio (#251)
+
+- **Decision:** profile pictures reuse the #217 image uploads (Supabase Storage, signed upload tickets, the `ImageStorage` port) in a new public `avatars` bucket, so no new provider or ADR. The database keeps the URL in the existing `users.photo_url`; `users.bio` already existed too, so migration [`0026_avatars_bucket.sql`](../../../apps/backend/src/database/migrations/0026_avatars_bucket.sql) only creates the bucket (JPG, PNG, WebP, 5 MB; skipped without a `storage` schema). Rejected: storing images in Postgres (`bytea`), which bloats the database and every backup.
+- **Backend:** `User.describe` (bio, max 160 characters, trimmed, empty clears it) and `User.changePhoto`; `ProfilePhotoService` and `POST /me/photo/uploads`, `PUT`/`DELETE /me/photo`; `bio` on `PATCH /me`. Type and size are checked server-side by `ImageFile` and again by the bucket; the path must be in the reader's own `users/<id>/` folder. `photoUrl` added to `GET /me/friends` and the challenge and book club standings. [API routes](../../architecture/api_routes.md)
+- **Frontend:** `ProfileEditor` (opened from "Edit profile" on the bookplate) uploads, changes and removes the picture and edits the bio with a live counter that shows how many characters are over and blocks saving. The picture shows on the bookplate, another reader's profile, the header, the friends invite list and the leaderboards; `MemberAvatar` falls back to the initials when there is none or it fails to load.
+- **Tests:** backend 672 pass (unit and integration, on a disposable PostgreSQL 17); frontend 776 pass. New tests tagged `F-PROF-01`.
+
+### 2026-12-11: Friends reading now on Home (#253)
+
+- The Home "Reading now" section shows the reader's friends with a running (not stopped) reading session: picture or initials, name (links to their profile) and book; an empty state when nobody is reading (F-SOC-04). The mocked list in `src/mocks/home.ts` was removed.
+- **Decision:** a dedicated `GET /me/friends/reading-now` served by `FriendsReadingNowService` in the friend feature, reusing the friend, reading session and book repositories; friendship is enforced on the server (only accepted friends are asked). The frontend loads it in its own [`FriendsReadingNow.vue`](../../../apps/frontend/src/components/home/FriendsReadingNow.vue), so a failure does not affect the rest of Home. Rejected: a new SQL query joining the tables (more code to keep in step with the session rules for a short friends list). [API routes](../../architecture/api_routes.md)
+- **Tests:** backend unit ([`friends-reading-now.test.ts`](../../../apps/backend/tests/unit/friends-reading-now.test.ts)) and integration ([`friends-reading-now-api.test.ts`](../../../apps/backend/tests/integration/friends-reading-now-api.test.ts)) cover every acceptance scenario; backend 699 pass (on a disposable PostgreSQL 17), frontend 789 pass. Tagged `F-SOC-04`.
+
+### 2026-12-11: Close the profile editor after saving the bio (#251)
+
+- **Fix:** the editor now closes once the bio is saved ([`ProfileView.vue`](../../../apps/frontend/src/views/ProfileView.vue)), with a regression test in [`ProfileView.spec.ts`](../../../apps/frontend/src/views/__tests__/ProfileView.spec.ts).

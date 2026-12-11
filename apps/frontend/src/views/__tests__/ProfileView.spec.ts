@@ -1,4 +1,4 @@
-// @req F-PROF-01 F-READ-04 F-GRP-04
+// @req F-PROF-01 F-READ-04 F-GRP-04 F-PROF-02
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -38,6 +38,7 @@ const api = vi.hoisted(() => ({
   getLibraryFolders: vi.fn<() => Promise<FolderSummary[]>>(async () => []),
   getUserGroups: vi.fn<() => Promise<ApiChallengeGroup[]>>(async () => []),
   getChallengeGroup: vi.fn<(id: string) => Promise<ApiChallengeGroupDetail>>(),
+  updateMe: vi.fn<(payload: { profileVisibility: 'public' | 'private' }) => Promise<ApiMe>>(),
 }));
 
 vi.mock('@/services/api', async (importOriginal) => ({
@@ -96,6 +97,51 @@ describe('ProfileView reader and books', () => {
     expect(wrapper.text()).toContain('@eleanorreads');
     expect(wrapper.text()).toContain('one more chapter');
     expect(wrapper.text()).toContain('Public profile');
+  });
+
+  it('switches the profile to private from the bookplate (F-PROF-02)', async () => {
+    getReadingStats.mockResolvedValueOnce({ totalMinutes: 0, sessionsCount: 0 });
+    api.updateMe.mockResolvedValueOnce({ ...ME, profileVisibility: 'private' });
+    const wrapper = mountView();
+    await flushPromises();
+
+    await wrapper.get('button.privacy').trigger('click');
+    await flushPromises();
+
+    expect(api.updateMe).toHaveBeenCalledWith({ profileVisibility: 'private' });
+    expect(wrapper.get('button.privacy').text()).toContain('Private, friends only');
+  });
+
+  it('closes the profile editor once the bio is saved (F-PROF-01)', async () => {
+    getReadingStats.mockResolvedValueOnce({ totalMinutes: 0, sessionsCount: 0 });
+    api.updateMe.mockResolvedValueOnce({ ...ME, bio: 'New bio' } as ApiMe);
+    const wrapper = mountView();
+    await flushPromises();
+
+    await wrapper.get('button.edit-button').trigger('click');
+    expect(wrapper.find('.editor').exists()).toBe(true);
+
+    await wrapper.get('#profile-bio').setValue('New bio');
+    await wrapper.get('form.bio').trigger('submit');
+    await flushPromises();
+
+    expect(api.updateMe).toHaveBeenCalledWith({ bio: 'New bio' });
+    expect(wrapper.find('.editor').exists()).toBe(false);
+  });
+
+  it('keeps the visibility and says so when the switch fails', async () => {
+    getReadingStats.mockResolvedValueOnce({ totalMinutes: 0, sessionsCount: 0 });
+    api.updateMe.mockRejectedValueOnce(new Error('offline'));
+    const wrapper = mountView();
+    await flushPromises();
+
+    await wrapper.get('button.privacy').trigger('click');
+    await flushPromises();
+
+    expect(wrapper.get('button.privacy').text()).toContain('Public profile');
+    expect(wrapper.get('[role="alert"]').text()).toContain(
+      'could not change who sees your profile',
+    );
   });
 
   it('shows an error instead of a mock reader when the profile cannot be loaded', async () => {

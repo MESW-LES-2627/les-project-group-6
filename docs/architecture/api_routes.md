@@ -27,9 +27,9 @@ Wiring: [`apps/backend/src/api/router.ts`](../../apps/backend/src/api/router.ts)
 | POST | `/me` | Token only | Creates the signed-in reader's `users` row (`username`, `displayName`, `timezone`); `409 USERNAME_TAKEN` if taken. |
 | GET | `/me` | Token + profile | Returns the signed-in reader's profile with the live streak (`streakType`, `currentStreak`, `longestStreak`, `readToday`). `currentStreak` is 0 once a whole day was missed (F-READ-04). |
 | GET | `/me/streak` | Token + profile | Returns the signed-in reader's live streak and the last 28 days (`current`, `longest`, `readToday`, `lastReadDate`, `streakType`, `freezesLeft`, `days`). A day is `read` when its sessions add up to 5+ counted minutes or it belongs to the current run of the streak. Every screen (Home, my profile, another reader's profile) gets this same shape. |
-| PATCH | `/me` | Token + profile | Updates the reader's `displayName` and/or `timezone`, returning the updated profile with streak data. |
+| PATCH | `/me` | Token + profile | Updates the reader's `displayName`, `timezone`, `bio` (F-PROF-01: at most 160 characters, trimmed; empty or `null` clears it; longer is `400`) and/or `profileVisibility` (`public` or `private`, anything else is `400`; F-PROF-02), returning the updated profile with streak data. |
 | GET | `/users?q=` | Token + profile | Searches readers by username or display name (F-SOC-02, F-EXP-01). Strips `@`, matches case-insensitively, returns at most 20 matching reader cards (`id`, `username`, `displayName`, `photoUrl`, `bio`, `profileVisibility`). |
-| GET | `/users/:username` | Token + profile | Returns another reader's profile by username (case-insensitive, `@` stripped). Enforces privacy (F-PROF-02), includes reading stats when visible (`streak`, the same object as `GET /me/streak` with the reader's 28-day calendar, or `null` when hidden; `books`, their library entries in progress and finished with `folderIds` and `tagIds` emptied, or `null` when hidden; `totalMinutes`, `sessionsCount`), and returns friendship status with the caller (`none`, `pending_sent`, `pending_received`, `friends`, `self`). |
+| GET | `/users/:username` | Token + profile | Returns another reader's profile by username (case-insensitive, `@` stripped). Enforces privacy (F-PROF-02), includes reading stats when visible (`streak`, the same object as `GET /me/streak` with the reader's 28-day calendar, or `null` when hidden; `books`, their library entries in progress and finished with `folderIds` and `tagIds` emptied, or `null` when hidden; `totalMinutes`, `sessionsCount`), and returns friendship status with the caller (`none`, `pending_sent`, `pending_received`, `friends`, `self`). A hidden profile (private and the caller is not a friend) shows only the name, username and picture: `bio`, `streak` and `books` are `null` and the stats are `0`. |
 
 ### Books (`features/book/book-routes.ts`)
 
@@ -42,7 +42,7 @@ Wiring: [`apps/backend/src/api/router.ts`](../../apps/backend/src/api/router.ts)
 
 Every book in a response (`BookDto`, also the `book` of library items and of the Explore lists) carries `publishedYear`: the year of first publication, or `null` when unknown. It comes from Open Library's `first_publish_year` on import, from `POST /book`, or from the one-off `db:backfill-years` script (#197).
 
-Every `BookDto` also carries `genres` (F-EXP-06): the genres of the book's Open Library subjects, the genre most subjects map to first, `[]` when unknown. Subjects are stored when a catalogue book is imported, or by the one-off `db:backfill-subjects` script.
+Every `BookDto` also carries `genres` (F-EXP-06): the genres of the book's Open Library subjects, the genre most subjects map to first, `[]` when unknown, and `subjects`: the book's themes (subjects with no genre, such as `dragons`), rarest first, at most 10. Subjects are stored when a catalogue book is imported, or by the one-off `db:backfill-subjects` script.
 
 There is no `DELETE /book/:id`: other readers' statuses, reviews and sessions depend on a book, and no reader owns the shared catalog. A reader-added book is deleted when its last reader removes it from their library (#178).
 
@@ -58,6 +58,8 @@ There is no `DELETE /book/:id`: other readers' statuses, reviews and sessions de
 | DELETE | `/reading-status?bookId=` | Deletes the reader's entry for that book. |
 | PUT | `/library/:bookId` | Adds or updates the book in the reader's library (status, page, `startedOn`, `finishedOn`). |
 | DELETE | `/library/:bookId` | Removes the book from the reader's library (also `DELETE /me/library/:bookId`). A reader-added book that no reader has any more is deleted, with its sessions, reviews and tags (#178). |
+
+A current page equal to the book's page count (100%) moves the entry to `finished`, with today as `finishedOn`; the response carries the saved status. Books without a page count never finish on their own. A timed session ending on the last page does the same (#249).
 
 ### Library (`features/library/library-routes.ts`)
 
@@ -92,7 +94,8 @@ Tags are private to the reader. They are created on first use, stored in lower c
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/explore` | The Explore lists (F-EXP-04): `mostReadThisWeek` (top 10 books by counted minutes of sessions that ended in the last 7 days, `{ book, minutes }`) and `trending` (top 10 books by readers who added them to their library in the last 30 days, `{ book, readers }`; equal counts go to the newest `publishedYear`, books with no year after, then title). Empty lists when there is no activity. `suggestions` holds up to 10 random catalogue books (`BookDto`) while `trending` is empty, so the Trending tab has something to show; it is `[]` once a book trends. |
+| GET | `/explore` | The Explore lists (F-EXP-04): `mostReadThisWeek` (top 12 books by counted minutes of sessions that ended in the last 7 days, `{ book, minutes }`) and `trending` (top 12 books by readers who added them to their library in the last 30 days, `{ book, readers }`; equal counts go to the newest `publishedYear`, books with no year after, then title). Empty lists when there is no activity. `suggestions` holds up to 12 random catalogue books (`BookDto`) while `trending` is empty, so the Trending tab has something to show; it is `[]` once a book trends. |
+| GET | `/explore/for-you` | The reader's For you row (F-EXP-06): `{ source, items }`. With `source: "personal"`, up to 12 catalogue books not in the reader's library, ranked by TF-IDF cosine similarity between the book's genres, themes and authors and those of the books the reader liked (`{ book, score, reasons }`, `score` in (0, 1], up to 2 `reasons` `{ kind: "genre" \| "theme" \| "author", label }`). With fewer than 3 liked books, or no match, `source: "fallback"` and the trending books the reader does not have (random books while nothing trends), with `score: 0` and no reasons. |
 
 ### Reading sessions (`features/reading-session/reading-session-routes.ts`, ADR-0005)
 
@@ -104,11 +107,22 @@ Tags are private to the reader. They are created on first use, stored in lower c
 | GET | `/me/reading-sessions/active` | Returns the reader's running session with elapsed seconds, or `204` if none (resume on reload). |
 | GET | `/me/reading-stats` | Returns the reader's totals: `totalMinutes` read and `sessionsCount`. |
 
+### Profile picture (`features/user/profile-photo-routes.ts`, #251, F-PROF-01)
+
+The reader's own picture, in the public `avatars` bucket (migration `0025`), following the [image upload](#image-uploads-217) flow. `GET /me`, `GET /users/:username`, `GET /users`, `GET /me/friends` and the challenge and book club standings carry `photoUrl`, `null` to show the initials.
+
+| Method | Path | Description |
+|---|---|---|
+| POST | `/me/photo/uploads` | A signed upload ticket (`contentType`, `size`): `201 { bucket: 'avatars', path, token }`. Anything but a JPG, PNG or WebP up to 5 MB is `400`. |
+| PUT | `/me/photo` | Sets the uploaded image (`path`, must be in `users/<own id>/`) as the picture: `200 { photoUrl }`. |
+| DELETE | `/me/photo` | Removes the picture, back to the initials (`204`). |
+
 ### Friends (`features/friend/friend-routes.ts`)
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/me/friends` | Lists the reader's friends. |
+| GET | `/me/friends` | Lists the reader's friends (`userId`, `displayName`, `username`, `photoUrl`). |
+| GET | `/me/friends/reading-now` | Lists the reader's friends with a reading session running now (not stopped), most recent start first: `userId`, `displayName`, `username`, `photoUrl`, `book` (`id`, `title`, `coverUrl`), `startedAt`. Only accepted friends are included; an empty list when nobody is reading (#253, F-SOC-04). |
 | POST | `/friend-requests` | Sends a friend request from the reader to `targetUserId` (`201`, or `200` if one already exists). |
 | GET | `/me/friend-requests` | Lists the reader's incoming pending friend requests. |
 | POST | `/friend-requests/:id/accept` | The addressee accepts a pending request. |

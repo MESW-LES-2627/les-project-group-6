@@ -135,6 +135,20 @@ export async function getStreak(): Promise<ApiStreak> {
   return response.json() as Promise<ApiStreak>;
 }
 
+/** What the reader can change on their own profile (F-PROF-01). */
+export interface UpdateMePayload {
+  displayName?: string;
+  timezone?: string;
+  /** Up to 160 characters; an empty bio clears it. */
+  bio?: string | null;
+  /** Private: only friends see the profile and reviews (F-PROF-02). */
+  profileVisibility?: 'public' | 'private';
+}
+
+export async function updateMe(payload: UpdateMePayload): Promise<ApiMe> {
+  return sendJson<ApiMe>('PATCH', '/me', payload, 'Failed to save your profile');
+}
+
 /** Creates the `users` row for the signed-in Supabase account. */
 export async function createMe(payload: CreateProfilePayload): Promise<ApiMe> {
   const response = await ensureOk(
@@ -170,6 +184,8 @@ export interface ApiBook {
   createdAt?: string;
   /** Genres from the catalogue's subjects, most frequent first (F-EXP-06). */
   genres?: string[];
+  /** Themes from the catalogue's subjects (e.g. "dragons"), rarest first (F-EXP-06). */
+  subjects?: string[];
 }
 
 export interface ApiLibraryItem {
@@ -400,6 +416,14 @@ export async function getBook(bookId: string): Promise<ApiBook> {
   return response.json() as Promise<ApiBook>;
 }
 
+/** The entry the server saved; it may differ from what was sent (#249: last page finishes). */
+export interface SavedReadingStatus {
+  status: ReadingStatus;
+  currentPage: number;
+  startedOn: string | null;
+  finishedOn: string | null;
+}
+
 export async function updateReadingStatus(payload: {
   bookId: string;
   status: ReadingStatus;
@@ -407,7 +431,7 @@ export async function updateReadingStatus(payload: {
   /** YYYY-MM-DD; null clears the date, undefined leaves it as it is. */
   startedOn?: string | null;
   finishedOn?: string | null;
-}): Promise<unknown> {
+}): Promise<SavedReadingStatus> {
   const response = await ensureOk(
     await apiFetch('/reading-status', {
       method: 'PUT',
@@ -422,7 +446,7 @@ export async function updateReadingStatus(payload: {
     }),
     'Failed to update reading status',
   );
-  return response.json();
+  return response.json() as Promise<SavedReadingStatus>;
 }
 
 /** Removes the book and the reader's status for it from their library (F-LIB-01). */
@@ -551,6 +575,8 @@ export interface ApiStanding {
   userId: string;
   displayName: string;
   username: string;
+  /** Profile picture (F-PROF-01); null shows the initials. */
+  photoUrl?: string | null;
   role: string;
   /** In the unit of the win metric; null when the server does not score the metric. */
   score: number | null;
@@ -670,6 +696,7 @@ export function mapApiGroupToChallengeDetail(
     name: s.displayName,
     initials: initialsOf(s.displayName),
     handle: s.username,
+    photoUrl: s.photoUrl ?? null,
   }));
 
   // Tied scores share a rank; the next distinct score gets the next rank.
@@ -886,6 +913,27 @@ export async function requestChatUpload(
   );
 }
 
+/** A ticket for a new profile picture (#251, F-PROF-01). */
+export async function requestProfilePhotoUpload(request: UploadRequest): Promise<UploadTicket> {
+  return sendJson('POST', '/me/photo/uploads', request, 'Failed to prepare the upload');
+}
+
+/** Makes the uploaded file the reader's profile picture; returns the link to show. */
+export async function setProfilePhoto(path: string): Promise<string> {
+  const body = await sendJson<{ photoUrl: string }>(
+    'PUT',
+    '/me/photo',
+    { path },
+    'Failed to save the picture',
+  );
+  return body.photoUrl;
+}
+
+/** Removes the profile picture, so the initials show again. */
+export async function removeProfilePhoto(): Promise<void> {
+  await ensureOk(await apiFetch('/me/photo', { method: 'DELETE' }), 'Failed to remove the picture');
+}
+
 /** A ticket for a new group cover (admin only). */
 export async function requestGroupCoverUpload(
   groupId: string,
@@ -985,6 +1033,25 @@ export interface ApiExplore {
 
 export async function getExplore(): Promise<ApiExplore> {
   return getJson<ApiExplore>('/explore', 'Failed to load Explore');
+}
+
+/** Why a book is recommended: a genre, theme or author the reader already likes. */
+export interface ApiForYouReason {
+  kind: 'genre' | 'theme' | 'author';
+  label: string;
+}
+
+/**
+ * F-EXP-06: the reader's For you row. `fallback` means they like too few books yet, so the
+ * items are trending books with no reasons.
+ */
+export interface ApiForYou {
+  source: 'personal' | 'fallback';
+  items: { book: ApiBook; score: number; reasons: ApiForYouReason[] }[];
+}
+
+export async function getForYou(): Promise<ApiForYou> {
+  return getJson<ApiForYou>('/explore/for-you', 'Failed to load your recommendations');
 }
 
 /** What a reader types to add a book no source knows (F-BOOK-02). Only the title is required. */
@@ -1089,6 +1156,8 @@ export interface ApiFriend {
   userId: string;
   displayName: string;
   username: string;
+  /** Profile picture (F-PROF-01); null shows the initials. */
+  photoUrl?: string | null;
 }
 
 export interface ApiGroupInvite {
@@ -1112,6 +1181,7 @@ export function mapApiFriend(friend: ApiFriend): GroupMember {
     name: friend.displayName,
     initials: initialsOf(friend.displayName),
     handle: friend.username,
+    photoUrl: friend.photoUrl ?? null,
   };
 }
 
@@ -1123,6 +1193,24 @@ export async function getFriendList(): Promise<ApiFriend[]> {
 export async function getFriends(): Promise<GroupMember[]> {
   const friends = await getFriendList();
   return friends.map(mapApiFriend);
+}
+
+/** A friend with a reading session running right now (F-SOC-04). */
+export interface ApiFriendReadingNow {
+  userId: string;
+  displayName: string;
+  username: string;
+  photoUrl: string | null;
+  book: { id: string; title: string; coverUrl: string | null };
+  startedAt: string;
+}
+
+/** The reader's friends who are reading right now, most recent start first. */
+export async function getFriendsReadingNow(): Promise<ApiFriendReadingNow[]> {
+  return getJson<ApiFriendReadingNow[]>(
+    '/me/friends/reading-now',
+    'Failed to load friends reading now',
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -1364,6 +1452,8 @@ export interface ApiClubStanding {
   userId: string;
   displayName: string;
   username: string;
+  /** Profile picture (F-PROF-01); null shows the initials. */
+  photoUrl?: string | null;
   role: string;
   minutes: number;
   currentPage: number;
@@ -1457,6 +1547,7 @@ export function mapApiClubToDetail(club: ApiBookClubDetail, meId: string): BookC
     name: s.displayName,
     initials: initialsOf(s.displayName),
     handle: s.username,
+    photoUrl: s.photoUrl ?? null,
   }));
   const leaderboard: LeaderboardEntry[] = club.standings.map((s, i) => ({
     member: members[i]!,
@@ -1541,7 +1632,7 @@ export function mapApiBookToDetail(book: ApiBook, clubs: readonly ApiBookClub[] 
   return {
     tagline: authorLine(book.authors),
     synopsis: book.description ?? '',
-    edition: { isbn: book.isbn13 },
+    edition: { isbn: book.isbn13, genres: book.genres ?? [], subjects: book.subjects ?? [] },
     genres: (book.genres ?? []).slice(0, 3),
     club: club
       ? {

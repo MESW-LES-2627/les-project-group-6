@@ -1,9 +1,8 @@
 import type { UnbuiltHomeSections } from '@/types/home';
 
 // Mock data only for the Home sections whose features are not built yet: yearly
-// goals, friend activity (F-SOC-03) and friends reading now
-// (F-SOC-04). Every other Home section comes from the API. Remove each part when its
-// endpoint exists.
+// goals and friend activity (F-SOC-03). Every other Home section comes from the API.
+// Remove each part when its endpoint exists.
 export const mockHome: UnbuiltHomeSections = {
   goals: {
     year: 2026,
@@ -32,9 +31,5 @@ export const mockHome: UnbuiltHomeSections = {
       title: 'Classics selected Emma for October',
       detail: 'A new shared chapter · 1 October',
     },
-  ],
-  readingNow: [
-    { initials: 'ML', name: 'Maya Laurent', book: 'The Secret History' },
-    { initials: 'JE', name: 'Jonah Ellis', book: 'Circe' },
   ],
 };

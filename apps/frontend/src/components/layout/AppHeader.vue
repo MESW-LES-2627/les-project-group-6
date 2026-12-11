@@ -4,6 +4,8 @@ import { RouterLink } from 'vue-router';
 
 const props = defineProps<{
   initials: string;
+  /** The reader's profile picture (F-PROF-01); without one the initials show. */
+  photoUrl?: string | null;
   unreadNotifications: number;
 }>();
 
@@ -111,7 +113,10 @@ const notificationsLabel = computed(() =>
             aria-controls="account-menu"
             @click="menuOpen = !menuOpen"
           >
-            <span class="avatar" aria-hidden="true">{{ initials }}</span>
+            <span class="avatar" aria-hidden="true">
+              <img v-if="photoUrl" :src="photoUrl" alt="" />
+              <template v-else>{{ initials }}</template>
+            </span>
             <svg
               width="14"
               height="14"
@@ -261,6 +266,13 @@ const notificationsLabel = computed(() =>
   color: var(--color-on-primary-strong);
   font-size: var(--font-size-xs);
   font-weight: 600;
+  overflow: hidden;
+}
+
+.avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .menu {

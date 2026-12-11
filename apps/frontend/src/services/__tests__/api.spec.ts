@@ -1,4 +1,4 @@
-// @req F-AUTH-01 F-GRP-03
+// @req F-AUTH-01 F-GRP-03 F-PROF-01
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const auth = vi.hoisted(() => ({
@@ -716,9 +716,15 @@ describe('response bodies', () => {
   });
 
   it('getFriends maps friends to group members', async () => {
-    respondWith(jsonResponse([{ userId: 'u2', displayName: 'Ana Lima', username: 'ana' }]));
+    respondWith(
+      jsonResponse([
+        { userId: 'u2', displayName: 'Ana Lima', username: 'ana' },
+        { userId: 'u3', displayName: 'Bo Ng', username: 'bo', photoUrl: 'https://s/bo.png' },
+      ]),
+    );
     await expect(api.getFriends()).resolves.toEqual([
-      { id: 'u2', name: 'Ana Lima', initials: 'AL', handle: 'ana' },
+      { id: 'u2', name: 'Ana Lima', initials: 'AL', handle: 'ana', photoUrl: null },
+      { id: 'u3', name: 'Bo Ng', initials: 'BN', handle: 'bo', photoUrl: 'https://s/bo.png' },
     ]);
     expect(lastCall().url).toBe('/api/me/friends');
   });
@@ -932,7 +938,13 @@ describe('challenge mappers', () => {
     expect(page.leaderboard[0]!.books).toEqual([
       { bookId: 'b1', title: 'Emma', coverUrl: null, score: '90 min' },
     ]);
-    expect(page.members[0]).toEqual({ id: 'u1', name: 'Ana Lima', initials: 'AL', handle: 'ana' });
+    expect(page.members[0]).toEqual({
+      id: 'u1',
+      name: 'Ana Lima',
+      initials: 'AL',
+      handle: 'ana',
+      photoUrl: null,
+    });
     expect(page).toMatchObject({
       tagline: 'Any book counts. Make time for the page.',
       metric: { label: 'Minutes', note: 'Completed session time only' },
@@ -1296,7 +1308,7 @@ describe('mock-to-real helpers', () => {
     expect(api.mapApiBookToDetail(book(), [club()])).toEqual({
       tagline: 'Jane Austen',
       synopsis: 'A comedy of manners.',
-      edition: { isbn: '9780141439587' },
+      edition: { isbn: '9780141439587', genres: [], subjects: [] },
       genres: [],
       club: {
         groupId: 'classics',
@@ -1316,7 +1328,7 @@ describe('mock-to-real helpers', () => {
     expect(detail).toEqual({
       tagline: '',
       synopsis: '',
-      edition: { isbn: null },
+      edition: { isbn: null, genres: [], subjects: [] },
       genres: [],
       club: undefined,
     });

@@ -1,11 +1,26 @@
 <script setup lang="ts">
 import BookCoverImage from '@/components/library/BookCoverImage.vue';
+import { computed, ref } from 'vue';
+
 import type { BookEdition, LibraryBook } from '@/types/library';
 
-defineProps<{
+/** How many subjects show before the reader expands the list (F-BOOK-01). */
+const COLLAPSED_SUBJECTS = 5;
+
+const props = defineProps<{
   book: LibraryBook;
   edition: BookEdition;
 }>();
+
+const subjectsExpanded = ref(false);
+const hiddenSubjects = computed(() =>
+  Math.max(props.edition.subjects.length - COLLAPSED_SUBJECTS, 0),
+);
+const visibleSubjects = computed(() =>
+  subjectsExpanded.value
+    ? props.edition.subjects
+    : props.edition.subjects.slice(0, COLLAPSED_SUBJECTS),
+);
 </script>
 
 <template>
@@ -24,6 +39,24 @@ defineProps<{
         <div v-if="edition.isbn">
           <dt class="sr-only">ISBN</dt>
           <dd>ISBN {{ edition.isbn }}</dd>
+        </div>
+        <div v-if="edition.genres.length > 0">
+          <dt class="label">Genres</dt>
+          <dd>{{ edition.genres.join(', ') }}</dd>
+        </div>
+        <div v-if="edition.subjects.length > 0">
+          <dt class="label">Subjects</dt>
+          <dd class="subjects">{{ visibleSubjects.join(', ') }}</dd>
+          <dd v-if="hiddenSubjects > 0">
+            <button
+              type="button"
+              class="toggle-subjects"
+              :aria-expanded="subjectsExpanded"
+              @click="subjectsExpanded = !subjectsExpanded"
+            >
+              {{ subjectsExpanded ? 'Show less' : `Show ${hiddenSubjects} more` }}
+            </button>
+          </dd>
         </div>
       </dl>
     </section>
@@ -73,6 +106,31 @@ defineProps<{
 
 .edition-list dd {
   margin: 0;
+}
+
+.label {
+  color: var(--color-copper);
+  font-weight: var(--font-weight-medium);
+}
+
+/* Open Library subjects are stored in lower case. */
+.subjects::first-letter {
+  text-transform: uppercase;
+}
+
+.toggle-subjects {
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-copper);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.toggle-subjects:hover {
+  color: var(--color-text);
 }
 
 .correction {

@@ -8,10 +8,26 @@ const props = withDefaults(
   defineProps<{
     user: ProfileUser;
     isSelf?: boolean;
+    /** A privacy change is being saved; the switch waits for it. */
+    savingPrivacy?: boolean;
   }>(),
   {
     isSelf: true,
+    savingPrivacy: false,
   },
+);
+
+const emit = defineEmits<{
+  edit: [];
+  /** The reader asks to switch who sees their profile (F-PROF-02). */
+  'change-privacy': [visibility: 'public' | 'private'];
+}>();
+
+const isPublic = computed(() => props.user.privacy === 'public');
+const privacyAction = computed(() =>
+  isPublic.value
+    ? 'Public profile, anyone signed in. Make it private'
+    : 'Private profile, friends only. Make it public',
 );
 
 const privacyLabel = computed(
@@ -19,7 +35,7 @@ const privacyLabel = computed(
     ({
       public: 'Public profile',
       friends: 'Private, friends only',
-      private: 'Private, only you',
+      private: 'Private, friends only',
     })[props.user.privacy],
 );
 </script>
@@ -29,7 +45,8 @@ const privacyLabel = computed(
     <div class="plate">
       <div class="identity">
         <div class="avatar" role="img" :aria-label="`Photo of ${user.name}`">
-          {{ user.initials }}
+          <img v-if="user.photoUrl" :src="user.photoUrl" alt="" />
+          <template v-else>{{ user.initials }}</template>
         </div>
         <div class="details">
           <h1 class="name">{{ user.name }}</h1>
@@ -40,19 +57,27 @@ const privacyLabel = computed(
           <p v-if="user.genres.length > 0" class="secondary genres">
             {{ user.genres.join(', ') }}
           </p>
-          <a
+          <button
             v-if="isSelf && !user.bio && user.genres.length === 0"
-            href="#"
+            type="button"
             class="secondary add-details"
+            @click="emit('edit')"
           >
-            Add a short bio and your favourite genres
-          </a>
+            Add a picture and a short bio
+          </button>
         </div>
       </div>
       <div class="actions">
         <slot name="actions">
-          <a href="#" class="edit-button">Edit profile</a>
-          <a href="#" class="privacy">
+          <button type="button" class="edit-button" @click="emit('edit')">Edit profile</button>
+          <button
+            type="button"
+            class="privacy"
+            :aria-label="privacyAction"
+            :title="privacyAction"
+            :disabled="savingPrivacy"
+            @click="emit('change-privacy', isPublic ? 'private' : 'public')"
+          >
             <svg
               width="14"
               height="14"
@@ -67,8 +92,8 @@ const privacyLabel = computed(
               <rect x="4" y="11" width="16" height="10" rx="2" />
               <path d="M8 11V7a4 4 0 0 1 8 0v4" />
             </svg>
-            {{ privacyLabel }}<span class="sr-only"> (privacy settings)</span>
-          </a>
+            {{ privacyLabel }}
+          </button>
         </slot>
       </div>
     </div>
@@ -119,6 +144,13 @@ const privacyLabel = computed(
   color: var(--color-on-primary);
   font-size: var(--font-size-2xl);
   font-weight: 500;
+  overflow: hidden;
+}
+
+.avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .details {
@@ -152,7 +184,12 @@ const privacyLabel = computed(
 }
 
 .add-details {
+  align-self: flex-start;
   margin-top: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
   text-decoration: underline;
 }
 
@@ -170,6 +207,8 @@ const privacyLabel = computed(
 
 .edit-button {
   display: inline-flex;
+  border: 0;
+  cursor: pointer;
   align-items: center;
   height: var(--control-height);
   padding: 0 1.25rem;
@@ -188,6 +227,11 @@ const privacyLabel = computed(
 }
 
 .privacy {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  font: inherit;
   display: inline-flex;
   gap: 7px;
   align-items: center;
@@ -195,6 +239,11 @@ const privacyLabel = computed(
   color: var(--color-on-primary);
   font-size: var(--font-size-sm);
   text-decoration: none;
+}
+
+.privacy:disabled {
+  cursor: wait;
+  opacity: 0.7;
 }
 
 .privacy:hover {

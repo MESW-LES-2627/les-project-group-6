@@ -60,6 +60,42 @@ The idea is now to add images to chat inside groups, add images as group cover a
 
 Compared multipart uploads through the backend with signed uploads straight to Supabase Storage; the user chose signed uploads. Generated the backend image-upload module, the upload, cover and chat endpoints, migration `0023`, the frontend upload helper, picker and cover components, tests and docs. [Iteration log](log.md#2026-12-06-image-uploads-for-chat-group-covers-and-manual-books-217)
 
+### 2026-12-06: Design for "For you" recommendations (#218)
+
+- **Date:** 2026-12-06
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** architecture, docs
+
+#### Prompt
+
+```text
+here we need to add estimate 5 and description. the idea is to create in explore page a For you recomendation. For this we need to create a recommendation system. Idk where I can start. [...] based on the genres you read, similar books themes, similar authors [...] go straight with B [...] Create a PR with the spec
+```
+
+#### Explanation of Changes
+
+Brainstormed the recommender design: found that books store no genres although Open Library returns `subject`, chose join tables, TF-IDF with cosine similarity and genre display in scope. Wrote the design spec. [Iteration log](log.md#2026-12-06-design-for-for-you-recommendations-218)
+
+### 2026-12-06: For you recommendations implementation (#218)
+
+- **Date:** 2026-12-06
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** database, backend, frontend, testing, docs
+
+#### Prompt
+
+```text
+(https://github.com/MESW-LES-2627/les-project-group-6/pull/238) implement
+```
+
+#### Explanation of Changes
+
+Wrote the implementation plan from the spec and built it: subjects/genres storage and backfill, the TF-IDF recommender and `GET /api/explore/for-you`, the For you row, genre chips and the Library genre filter, with tests. [Iteration log](log.md#2026-12-06-for-you-recommendations-built-218)
+
 ### 2026-12-09: Book genres split from For you (#218)
 
 - **Date:** 2026-12-09
@@ -84,6 +120,48 @@ Moved the subjects and genres storage, migration `0024`, the backfill script, th
 - **Author:** Nimot Imran
 - **Model:** DeepSeek V4.1 Flash Free
 - **Tool:** OpenCode
+### 2026-12-11: Public and private profile (#252)
+
+- **Date:** 2026-12-11
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** backend, database, frontend, testing, docs
+
+#### Prompt
+
+```text
+Implement GitHub issue #252: a reader can switch their profile between Public and Private (default Private). Public: any signed-in user sees the profile and all reviews. Private: only friends see profile and reviews; non-friends see only name, picture and an "Add friend" button, and the private user's reviews are hidden from them on book pages. Enforce visibility in the backend, add a migration, tests, docs, and open a PR.
+```
+
+#### Explanation of Changes
+
+Added `profileVisibility` to `PATCH /me`, hid the bio of hidden profiles, added migration `0025` (check constraint on `profile_visibility`), turned the bookplate privacy label into a switch, and wrote backend integration and unit tests plus frontend specs for F-PROF-02. [Iteration log](log.md#2026-12-11-public-and-private-profile-252)
+
+### 2026-12-11: Auto-finish a book at its last page (#249)
+
+- **Date:** 2026-12-11
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** backend, frontend, testing, docs
+
+#### Prompt
+
+```text
+Implement GitHub issue #249: when logged progress on a book reaches its page count or 100%, its library status automatically becomes Finished (finish date recorded, F-LIB-01; finishing counts for the streak per F-READ-04). Books without a page count don't auto-finish. Reuse the existing finish path and make the frontend reflect the new status.
+```
+
+#### Explanation of Changes
+
+Added `ReadingStatus.logProgress`, which finishes the entry through the existing `finish` transition when the page reaches the page count, used by the status service and by timed sessions; the book page now shows the status returned by the server. Added backend and frontend tests. [Iteration log](log.md#2026-12-11-books-finish-on-their-own-at-the-last-page-249)
+
+### 2026-12-11: Collapsible subjects on the book page (#250)
+
+- **Date:** 2026-12-11
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
 - **Domain:** frontend, testing, docs
 
 #### Prompt
@@ -93,9 +171,47 @@ Moved the subjects and genres storage, migration `0024`, the backfill script, th
 As a reader, I want a place that lists my friends, so that I can see who I am connected to and open their profiles.
 
 
+Implement GitHub issue #250: show a book's themes and subjects in the book metadata component on the book page (F-BOOK-01); long lists collapse with an expand control; no empty section when a book has none. Build on f961f36 (feat/218-book-genres) and complete what the acceptance criteria still miss.
+```
+
+#### Explanation of Changes
+
+Found the subjects already shown (merged with #248). Added the missing collapse: the first 5 subjects show with a "Show N more" toggle, plus a component spec covering subjects, the long list and the empty case. [Iteration log](log.md#2026-12-11-subjects-collapse-on-the-book-page-250)
+
+### 2026-12-11: Profile picture and bio (#251)
+
+- **Date:** 2026-12-11
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** database, backend, frontend, testing, docs
+
+#### Prompt
+
+```text
+Implement GitHub issue #251 and open a PR. Story: reader can upload/remove a profile picture (JPG/PNG/WebP, size-limited, falls back to initials avatar) and write a bio (max 160 chars) shown on the profile; picture shown where the user appears (profile, friends list, leaderboards). Requirement F-PROF-01. Reuse the existing image storage approach.
 ```
 
 #### Explanation of Changes
 
 Added `/friends` and a **Friends** navigation item. The new `FriendsView` loads `GET /me/friends` through a new `getFriendList()` client helper, shows each friend's name and `@username`, links the name to `/users/:username`, and removes a friend through `DELETE /friends/:userId` with an inline status message; the empty state links to Explore. The backend already had both routes, so it was left unchanged. Added view, router, header and API-client tests. The e2e suite is deterministic (`playwright.friends.config.ts`): a synthetic Supabase session and mocked API cover all four acceptance scenarios on desktop and mobile without touching the shared database or another reader's friendship. Updated the API route table, the frontend and e2e guides, and the iteration 4 log.
 
+Added the `avatars` bucket migration (`0026`), the bio and photo rules on `User`, `ProfilePhotoService` with the `/me/photo` routes, `bio` on `PATCH /me` and `photoUrl` in the friends list and standings; on the frontend the `ProfileEditor`, pictures in `MemberAvatar`, the bookplate and the header, with tests and docs. [Iteration log](log.md#2026-12-11-profile-picture-and-bio-251)
+
+### 2026-12-11: Friends reading now on Home (#253)
+
+- **Date:** 2026-12-11
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** backend, frontend, testing, docs
+
+#### Prompt
+
+```text
+Implement GitHub issue #253 "[Story] See which friends are reading now" (requirement F-SOC-04) and open a PR. Replace the mocked "friends reading now" component on the home page with real data. "Reading now" = a reading session currently running (not stopped). Only friends shown (show the friend's name, picture/initials and the book). When nobody is reading, show an empty state. Scenarios: friend with running session shows; stopped session disappears; non-friend never shown; empty state.
+```
+
+#### Explanation of Changes
+
+Added `FriendsReadingNowService` and `GET /me/friends/reading-now` (friends only, running sessions only), the `FriendsReadingNow` Home component with an empty and an error state, and removed the mock; with backend unit and integration tests, a frontend spec and docs. [Iteration log](log.md#2026-12-11-friends-reading-now-on-home-253)

@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue';
 
 import PageSkeleton from '@/components/layout/PageSkeleton.vue';
 import ProfileBookplate from '@/components/profile/ProfileBookplate.vue';
+import ProfileEditor from '@/components/profile/ProfileEditor.vue';
 import ChallengesSummary from '@/components/profile/ChallengesSummary.vue';
 import ChapterLevel from '@/components/profile/ChapterLevel.vue';
 import CoverGrid from '@/components/profile/CoverGrid.vue';
@@ -24,11 +25,13 @@ import {
   getUserLibrary,
   getUserProfile,
   getUserReviews,
+  updateMe,
   type ApiLibraryItem,
   type ApiProfileReview,
   type ApiReadingStats,
   type ApiStreak,
 } from '@/services/api';
+import { session } from '@/stores/session';
 import type { FolderSummary } from '@/types/library';
 import type { ProfileUser, ReadingTimeStats, Streak } from '@/types/profile';
 import {
@@ -46,6 +49,20 @@ import {
 // challenges. The chapter and monthly recap are not
 // built yet and still come from src/mocks/profile.ts.
 const user = ref<ProfileUser | null>(null);
+/** F-PROF-01: the picture and bio editor, opened from the bookplate. */
+const editing = ref(false);
+
+function onPhoto(url: string | null) {
+  if (user.value) user.value = { ...user.value, photoUrl: url };
+  session.updateMe({ photoUrl: url });
+}
+
+function onBio(bio: string | null) {
+  if (user.value) user.value = { ...user.value, bio: bio ?? undefined };
+  session.updateMe({ bio });
+  // Saving the bio finishes the edit, so the editor closes.
+  editing.value = false;
+}
 /** True until the first load of the reader, stats, library and folders settles. */
 const loading = ref(true);
 const library = ref<ApiLibraryItem[]>([]);
@@ -56,6 +73,27 @@ const readingStats = ref<ApiReadingStats | null>(null);
 const reviews = ref<ApiProfileReview[] | null>(null);
 // #124: finished challenges where the reader holds the top score (ties count for everyone).
 const challengesWon = ref(0);
+// F-PROF-02: the reader switches their profile between public and private.
+const savingPrivacy = ref(false);
+const privacyError = ref<string | null>(null);
+
+async function changePrivacy(visibility: 'public' | 'private') {
+  if (!user.value) return;
+  savingPrivacy.value = true;
+  privacyError.value = null;
+  try {
+    const me = await updateMe({ profileVisibility: visibility });
+    user.value = {
+      ...user.value,
+      privacy: me.profileVisibility === 'public' ? 'public' : 'private',
+    };
+  } catch {
+    privacyError.value = 'We could not change who sees your profile. Try again.';
+  } finally {
+    savingPrivacy.value = false;
+  }
+}
+
 const loadFailed = ref<{ user: boolean; streak: boolean; readingTime: boolean }>({
   user: false,
   streak: false,
@@ -161,10 +199,26 @@ onMounted(async () => {
     <PageSkeleton v-if="loading" variant="profile" label="Loading your profile…" />
 
     <template v-else>
-      <ProfileBookplate v-if="user" :user="user" />
+      <ProfileBookplate
+        v-if="user"
+        :user="user"
+        :saving-privacy="savingPrivacy"
+        @edit="editing = !editing"
+        @change-privacy="changePrivacy"
+      />
 
       <div class="page-column">
+        <ProfileEditor
+          v-if="editing && user"
+          :name="user.name"
+          :initials="user.initials"
+          :photo-url="user.photoUrl ?? null"
+          :bio="user.bio ?? null"
+          @photo="onPhoto"
+          @bio="onBio"
+        />
         <p v-if="loadError" class="load-error" role="alert">{{ loadError }}</p>
+        <p v-if="privacyError" class="load-error" role="alert">{{ privacyError }}</p>
         <CurrentlyReading :items="currentlyReading" />
 
         <div class="columns">

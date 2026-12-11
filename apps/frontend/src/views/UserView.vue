@@ -53,6 +53,7 @@ const profileUser = computed<ProfileUser | null>(() => {
   return {
     name: profile.value.displayName,
     initials: initials.value,
+    photoUrl: profile.value.photoUrl,
     handle: profile.value.username,
     memberSince: profile.value.createdAt.slice(0, 10),
     bio: profile.value.bio || undefined,

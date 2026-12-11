@@ -27,7 +27,7 @@ describe('DrizzleSubjectRepository', () => {
         .rows[0]!.idf,
     );
 
-  test('links non-noise subjects and serves the genres on the book', async () => {
+  test('links non-noise subjects and serves the genres and themes on the book', async () => {
     const book = Book.create({ title: 'The Hobbit', isbn13: '9780261103344' });
     await books.save(book);
 
@@ -45,6 +45,21 @@ describe('DrizzleSubjectRepository', () => {
     const found = await books.findById(book.id);
     // Two subjects map to Fantasy, so it comes first.
     assert.deepEqual(found?.genres, ['Fantasy', 'Science Fiction']);
+    // Subjects with no genre are the book's themes.
+    assert.deepEqual(found?.subjects, ['dragons']);
+  });
+
+  test('serves the themes rarest first', async () => {
+    const a = Book.create({ title: 'A' });
+    const b = Book.create({ title: 'B' });
+    await books.save(a);
+    await books.save(b);
+    await store.linkSubjects(a.id.value, ['Friendship', 'Dragons']);
+    await store.linkSubjects(b.id.value, ['Friendship']);
+    await store.recomputeIdf();
+
+    const found = await books.findById(a.id);
+    assert.deepEqual(found?.subjects, ['dragons', 'friendship']);
   });
 
   test('lists catalogue books with an ISBN and no subjects', async () => {
