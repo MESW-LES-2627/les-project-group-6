@@ -113,3 +113,21 @@ split this pr in 2. one with the genre backfill and migration and the other with
 #### Explanation of Changes
 
 Moved the subjects and genres storage, migration `0024`, the backfill script, the genre chips and the Library genre filter out of the For you PR into their own PR; the recommender and the For you row stay in the original PR, stacked on this one. [Iteration log](log.md#2026-12-09-book-genres-from-open-library-subjects-218)
+
+### 2026-12-11: Profile picture and bio (#251)
+
+- **Date:** 2026-12-11
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** database, backend, frontend, testing, docs
+
+#### Prompt
+
+```text
+Implement GitHub issue #251 and open a PR. Story: reader can upload/remove a profile picture (JPG/PNG/WebP, size-limited, falls back to initials avatar) and write a bio (max 160 chars) shown on the profile; picture shown where the user appears (profile, friends list, leaderboards). Requirement F-PROF-01. Reuse the existing image storage approach.
+```
+
+#### Explanation of Changes
+
+Added the `avatars` bucket migration, the bio and photo rules on `User`, `ProfilePhotoService` with the `/me/photo` routes, `bio` on `PATCH /me` and `photoUrl` in the friends list and standings; on the frontend the `ProfileEditor`, pictures in `MemberAvatar`, the bookplate and the header, with tests and docs. [Iteration log](log.md#2026-12-11-profile-picture-and-bio-251)

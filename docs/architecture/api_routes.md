@@ -27,7 +27,7 @@ Wiring: [`apps/backend/src/api/router.ts`](../../apps/backend/src/api/router.ts)
 | POST | `/me` | Token only | Creates the signed-in reader's `users` row (`username`, `displayName`, `timezone`); `409 USERNAME_TAKEN` if taken. |
 | GET | `/me` | Token + profile | Returns the signed-in reader's profile with the live streak (`streakType`, `currentStreak`, `longestStreak`, `readToday`). `currentStreak` is 0 once a whole day was missed (F-READ-04). |
 | GET | `/me/streak` | Token + profile | Returns the signed-in reader's live streak and the last 28 days (`current`, `longest`, `readToday`, `lastReadDate`, `streakType`, `freezesLeft`, `days`). A day is `read` when its sessions add up to 5+ counted minutes or it belongs to the current run of the streak. Every screen (Home, my profile, another reader's profile) gets this same shape. |
-| PATCH | `/me` | Token + profile | Updates the reader's `displayName` and/or `timezone`, returning the updated profile with streak data. |
+| PATCH | `/me` | Token + profile | Updates the reader's `displayName`, `timezone` and/or `bio` (F-PROF-01: at most 160 characters, trimmed; empty or `null` clears it; longer is `400`), returning the updated profile with streak data. |
 | GET | `/users?q=` | Token + profile | Searches readers by username or display name (F-SOC-02, F-EXP-01). Strips `@`, matches case-insensitively, returns at most 20 matching reader cards (`id`, `username`, `displayName`, `photoUrl`, `bio`, `profileVisibility`). |
 | GET | `/users/:username` | Token + profile | Returns another reader's profile by username (case-insensitive, `@` stripped). Enforces privacy (F-PROF-02), includes reading stats when visible (`streak`, the same object as `GET /me/streak` with the reader's 28-day calendar, or `null` when hidden; `books`, their library entries in progress and finished with `folderIds` and `tagIds` emptied, or `null` when hidden; `totalMinutes`, `sessionsCount`), and returns friendship status with the caller (`none`, `pending_sent`, `pending_received`, `friends`, `self`). |
 
@@ -105,11 +105,21 @@ Tags are private to the reader. They are created on first use, stored in lower c
 | GET | `/me/reading-sessions/active` | Returns the reader's running session with elapsed seconds, or `204` if none (resume on reload). |
 | GET | `/me/reading-stats` | Returns the reader's totals: `totalMinutes` read and `sessionsCount`. |
 
+### Profile picture (`features/user/profile-photo-routes.ts`, #251, F-PROF-01)
+
+The reader's own picture, in the public `avatars` bucket (migration `0025`), following the [image upload](#image-uploads-217) flow. `GET /me`, `GET /users/:username`, `GET /users`, `GET /me/friends` and the challenge and book club standings carry `photoUrl`, `null` to show the initials.
+
+| Method | Path | Description |
+|---|---|---|
+| POST | `/me/photo/uploads` | A signed upload ticket (`contentType`, `size`): `201 { bucket: 'avatars', path, token }`. Anything but a JPG, PNG or WebP up to 5 MB is `400`. |
+| PUT | `/me/photo` | Sets the uploaded image (`path`, must be in `users/<own id>/`) as the picture: `200 { photoUrl }`. |
+| DELETE | `/me/photo` | Removes the picture, back to the initials (`204`). |
+
 ### Friends (`features/friend/friend-routes.ts`)
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/me/friends` | Lists the reader's friends. |
+| GET | `/me/friends` | Lists the reader's friends (`userId`, `displayName`, `username`, `photoUrl`). |
 | POST | `/friend-requests` | Sends a friend request from the reader to `targetUserId` (`201`, or `200` if one already exists). |
 | GET | `/me/friend-requests` | Lists the reader's incoming pending friend requests. |
 | POST | `/friend-requests/:id/accept` | The addressee accepts a pending request. |
