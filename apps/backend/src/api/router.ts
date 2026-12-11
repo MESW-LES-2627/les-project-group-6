@@ -48,6 +48,8 @@ import type { ClubProgressQuery } from '../features/book-club/club-progress-quer
 import type { IFriendRepository } from '../features/friend/friend-repository.js';
 import { friendRoutes } from '../features/friend/friend-routes.js';
 import { FriendService } from '../features/friend/friend-service.js';
+import { FriendsReadingNowService } from '../features/friend/friends-reading-now.js';
+import { friendsReadingNowRoutes } from '../features/friend/friends-reading-now-routes.js';
 import type { IGroupInviteRepository } from '../features/group-invite/group-invite-repository.js';
 import { groupInviteRoutes } from '../features/group-invite/group-invite-routes.js';
 import { groupMembershipRoutes } from '../features/group/group-membership-routes.js';
@@ -309,6 +311,13 @@ export function apiRouter(deps: ApiDependencies = {}): Router {
 
   if (friendRepository && activityQuery) {
     router.use(activityRoutes(new ActivityService(friendRepository, activityQuery)));
+  }
+  if (friendRepository && readingSessionRepository && bookRepository) {
+    router.use(
+      friendsReadingNowRoutes(
+        new FriendsReadingNowService(friendRepository, readingSessionRepository, bookRepository),
+      ),
+    );
   }
 
   if (userRepository && groupRosterRepository && friendRepository && groupInviteRepository) {

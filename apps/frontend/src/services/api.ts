@@ -1219,6 +1219,24 @@ export async function getFriends(): Promise<GroupMember[]> {
   return friends.map(mapApiFriend);
 }
 
+/** A friend with a reading session running right now (F-SOC-04). */
+export interface ApiFriendReadingNow {
+  userId: string;
+  displayName: string;
+  username: string;
+  photoUrl: string | null;
+  book: { id: string; title: string; coverUrl: string | null };
+  startedAt: string;
+}
+
+/** The reader's friends who are reading right now, most recent start first. */
+export async function getFriendsReadingNow(): Promise<ApiFriendReadingNow[]> {
+  return getJson<ApiFriendReadingNow[]>(
+    '/me/friends/reading-now',
+    'Failed to load friends reading now',
+  );
+}
+
 // ---------------------------------------------------------------------------
 // User profiles and friendships (F-PROF-02, F-SOC-02)
 // ---------------------------------------------------------------------------

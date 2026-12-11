@@ -8,6 +8,7 @@ A running record of project work and decisions for iteration 4, with the newest 
 |---|---|
 | For you recommendations (#218, F-EXP-06) | Built: TF-IDF recommender, `GET /api/explore/for-you` and the For you row (#238), on top of the book genres (#248). Run `db:backfill-subjects` on each environment after the migration |
 | Profile picture and bio (#251, F-PROF-01) | Built: `avatars` bucket (migration `0025`), `/me/photo` routes, `bio` on `PATCH /me`, the profile editor and pictures on the profile, header, friends list and leaderboards. Not yet tried against a real Supabase project |
+| Friends reading now (#253, F-SOC-04) | Built: `GET /me/friends/reading-now` and the Home "Reading now" list with an empty state; the mock is gone |
 | Friends' activity (#254, F-SOC-03) | Built: `GET /me/activity` (reviews and finished books of friends, cursor pages of 10) and the "From your circle" feed on Home with load more and an empty state. Badges are not built, so badge events are not in the feed yet |
 | Image uploads (#217, F-GRP-01, F-BOOK-02, F-GRP-02) | Buckets (migration `0022`), signed-upload endpoints, the `ImageStorage` port, migration `0023` (`groups.cover_url`, `group_messages.image_path`) and the UI (chat pictures, group covers, manual book cover) are built. Not yet tried against a real Supabase project |
 
@@ -91,6 +92,12 @@ A running record of project work and decisions for iteration 4, with the newest 
 - **Backend:** `User.describe` (bio, max 160 characters, trimmed, empty clears it) and `User.changePhoto`; `ProfilePhotoService` and `POST /me/photo/uploads`, `PUT`/`DELETE /me/photo`; `bio` on `PATCH /me`. Type and size are checked server-side by `ImageFile` and again by the bucket; the path must be in the reader's own `users/<id>/` folder. `photoUrl` added to `GET /me/friends` and the challenge and book club standings. [API routes](../../architecture/api_routes.md)
 - **Frontend:** `ProfileEditor` (opened from "Edit profile" on the bookplate) uploads, changes and removes the picture and edits the bio with a live counter that shows how many characters are over and blocks saving. The picture shows on the bookplate, another reader's profile, the header, the friends invite list and the leaderboards; `MemberAvatar` falls back to the initials when there is none or it fails to load.
 - **Tests:** backend 672 pass (unit and integration, on a disposable PostgreSQL 17); frontend 776 pass. New tests tagged `F-PROF-01`.
+
+### 2026-12-11: Friends reading now on Home (#253)
+
+- The Home "Reading now" section shows the reader's friends with a running (not stopped) reading session: picture or initials, name (links to their profile) and book; an empty state when nobody is reading (F-SOC-04). The mocked list in `src/mocks/home.ts` was removed.
+- **Decision:** a dedicated `GET /me/friends/reading-now` served by `FriendsReadingNowService` in the friend feature, reusing the friend, reading session and book repositories; friendship is enforced on the server (only accepted friends are asked). The frontend loads it in its own [`FriendsReadingNow.vue`](../../../apps/frontend/src/components/home/FriendsReadingNow.vue), so a failure does not affect the rest of Home. Rejected: a new SQL query joining the tables (more code to keep in step with the session rules for a short friends list). [API routes](../../architecture/api_routes.md)
+- **Tests:** backend unit ([`friends-reading-now.test.ts`](../../../apps/backend/tests/unit/friends-reading-now.test.ts)) and integration ([`friends-reading-now-api.test.ts`](../../../apps/backend/tests/integration/friends-reading-now-api.test.ts)) cover every acceptance scenario; backend 699 pass (on a disposable PostgreSQL 17), frontend 789 pass. Tagged `F-SOC-04`.
 
 ### 2026-12-11: Friends' activity on the home page (#254)
 

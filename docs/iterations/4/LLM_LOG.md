@@ -186,6 +186,24 @@ Implement GitHub issue #251 and open a PR. Story: reader can upload/remove a pro
 
 Added the `avatars` bucket migration (`0026`), the bio and photo rules on `User`, `ProfilePhotoService` with the `/me/photo` routes, `bio` on `PATCH /me` and `photoUrl` in the friends list and standings; on the frontend the `ProfileEditor`, pictures in `MemberAvatar`, the bookplate and the header, with tests and docs. [Iteration log](log.md#2026-12-11-profile-picture-and-bio-251)
 
+### 2026-12-11: Friends reading now on Home (#253)
+
+- **Date:** 2026-12-11
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** backend, frontend, testing, docs
+
+#### Prompt
+
+```text
+Implement GitHub issue #253 "[Story] See which friends are reading now" (requirement F-SOC-04) and open a PR. Replace the mocked "friends reading now" component on the home page with real data. "Reading now" = a reading session currently running (not stopped). Only friends shown (show the friend's name, picture/initials and the book). When nobody is reading, show an empty state. Scenarios: friend with running session shows; stopped session disappears; non-friend never shown; empty state.
+```
+
+#### Explanation of Changes
+
+Added `FriendsReadingNowService` and `GET /me/friends/reading-now` (friends only, running sessions only), the `FriendsReadingNow` Home component with an empty and an error state, and removed the mock; with backend unit and integration tests, a frontend spec and docs. [Iteration log](log.md#2026-12-11-friends-reading-now-on-home-253)
+
 ### 2026-12-11: Friends' activity on the home page (#254)
 
 - **Date:** 2026-12-11
@@ -203,4 +221,3 @@ Implement GitHub issue #254 "[Story] See my friends' activity on the home page" 
 #### Explanation of Changes
 
 Added the `activity` backend feature (`GET /me/activity`, a `union all` query over `reviews` and finished `reading_status` rows with a keyset cursor, friends only) and the `FriendActivity` Home component with load more and an empty state, replacing the mock. Badges do not exist yet, so they are left for later. Tests and docs updated. [Iteration log](log.md#2026-12-11-friends-activity-on-the-home-page-254)
-
