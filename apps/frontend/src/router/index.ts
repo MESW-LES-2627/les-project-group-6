@@ -56,6 +56,11 @@ const router = createRouter({
       name: 'groups',
       component: () => import('../views/GroupsView.vue'),
     },
+    {
+      path: '/friends',
+      name: 'friends',
+      component: () => import('../views/FriendsView.vue'),
+    },
     // Declared before `:groupId` so "new" is not read as a group id
     {
       path: '/groups/new',

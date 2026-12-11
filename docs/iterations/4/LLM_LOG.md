@@ -161,7 +161,10 @@ Added `ReadingStatus.logProgress`, which finishes the entry through the existing
 #### Prompt
 
 ```text
-Implement GitHub issue #250: show a book's themes and subjects in the book metadata component on the book page (F-BOOK-01); long lists collapse with an expand control; no empty section when a book has none. Build on f961f36 (feat/218-book-genres) and complete what the acceptance criteria still miss.
+
+As a reader, I want a place that lists my friends, so that I can see who I am connected to and open their profiles.
+
+
 ```
 
 #### Explanation of Changes
