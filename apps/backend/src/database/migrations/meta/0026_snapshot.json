@@ -84,12 +84,8 @@
           "name": "book_authors_book_id_fkey",
           "tableFrom": "book_authors",
           "tableTo": "books",
-          "columnsFrom": [
-            "book_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["book_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -97,12 +93,8 @@
           "name": "book_authors_author_id_fkey",
           "tableFrom": "book_authors",
           "tableTo": "authors",
-          "columnsFrom": [
-            "author_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["author_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -110,10 +102,7 @@
       "compositePrimaryKeys": {
         "book_authors_pkey": {
           "name": "book_authors_pkey",
-          "columns": [
-            "book_id",
-            "author_id"
-          ]
+          "columns": ["book_id", "author_id"]
         }
       },
       "uniqueConstraints": {},
@@ -170,12 +159,8 @@
           "name": "book_club_polls_group_id_fkey",
           "tableFrom": "book_club_polls",
           "tableTo": "book_clubs",
-          "columnsFrom": [
-            "group_id"
-          ],
-          "columnsTo": [
-            "group_id"
-          ],
+          "columnsFrom": ["group_id"],
+          "columnsTo": ["group_id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -228,12 +213,8 @@
           "name": "book_club_proposals_poll_id_fkey",
           "tableFrom": "book_club_proposals",
           "tableTo": "book_club_polls",
-          "columnsFrom": [
-            "poll_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["poll_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -241,12 +222,8 @@
           "name": "book_club_proposals_book_id_fkey",
           "tableFrom": "book_club_proposals",
           "tableTo": "books",
-          "columnsFrom": [
-            "book_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["book_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -254,12 +231,8 @@
           "name": "book_club_proposals_proposed_by_fkey",
           "tableFrom": "book_club_proposals",
           "tableTo": "users",
-          "columnsFrom": [
-            "proposed_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["proposed_by"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -269,10 +242,7 @@
         "book_club_proposals_poll_book_key": {
           "name": "book_club_proposals_poll_book_key",
           "nullsNotDistinct": false,
-          "columns": [
-            "poll_id",
-            "book_id"
-          ]
+          "columns": ["poll_id", "book_id"]
         }
       },
       "policies": {},
@@ -341,12 +311,8 @@
           "name": "book_club_rounds_book_club_id_fkey",
           "tableFrom": "book_club_rounds",
           "tableTo": "book_clubs",
-          "columnsFrom": [
-            "book_club_id"
-          ],
-          "columnsTo": [
-            "group_id"
-          ],
+          "columnsFrom": ["book_club_id"],
+          "columnsTo": ["group_id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -354,12 +320,8 @@
           "name": "book_club_rounds_book_id_fkey",
           "tableFrom": "book_club_rounds",
           "tableTo": "books",
-          "columnsFrom": [
-            "book_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["book_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -369,10 +331,7 @@
         "book_club_rounds_club_number_key": {
           "name": "book_club_rounds_club_number_key",
           "nullsNotDistinct": false,
-          "columns": [
-            "book_club_id",
-            "round_number"
-          ]
+          "columns": ["book_club_id", "round_number"]
         }
       },
       "policies": {},
@@ -415,12 +374,8 @@
           "name": "book_club_votes_poll_id_fkey",
           "tableFrom": "book_club_votes",
           "tableTo": "book_club_polls",
-          "columnsFrom": [
-            "poll_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["poll_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -428,12 +383,8 @@
           "name": "book_club_votes_user_id_fkey",
           "tableFrom": "book_club_votes",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -441,12 +392,8 @@
           "name": "book_club_votes_proposal_id_fkey",
           "tableFrom": "book_club_votes",
           "tableTo": "book_club_proposals",
-          "columnsFrom": [
-            "proposal_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["proposal_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -454,10 +401,7 @@
       "compositePrimaryKeys": {
         "book_club_votes_pkey": {
           "name": "book_club_votes_pkey",
-          "columns": [
-            "poll_id",
-            "user_id"
-          ]
+          "columns": ["poll_id", "user_id"]
         }
       },
       "uniqueConstraints": {},
@@ -482,12 +426,8 @@
           "name": "book_clubs_group_id_fkey",
           "tableFrom": "book_clubs",
           "tableTo": "groups",
-          "columnsFrom": [
-            "group_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["group_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -537,12 +477,8 @@
           "name": "book_subjects_book_id_fkey",
           "tableFrom": "book_subjects",
           "tableTo": "books",
-          "columnsFrom": [
-            "book_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["book_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -550,12 +486,8 @@
           "name": "book_subjects_subject_id_fkey",
           "tableFrom": "book_subjects",
           "tableTo": "subjects",
-          "columnsFrom": [
-            "subject_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["subject_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -563,10 +495,7 @@
       "compositePrimaryKeys": {
         "book_subjects_pkey": {
           "name": "book_subjects_pkey",
-          "columns": [
-            "book_id",
-            "subject_id"
-          ]
+          "columns": ["book_id", "subject_id"]
         }
       },
       "uniqueConstraints": {},
@@ -613,12 +542,8 @@
           "name": "book_tags_tag_id_fkey",
           "tableFrom": "book_tags",
           "tableTo": "user_tags",
-          "columnsFrom": [
-            "tag_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["tag_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -626,12 +551,8 @@
           "name": "book_tags_book_id_fkey",
           "tableFrom": "book_tags",
           "tableTo": "books",
-          "columnsFrom": [
-            "book_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["book_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -639,10 +560,7 @@
       "compositePrimaryKeys": {
         "book_tags_pkey": {
           "name": "book_tags_pkey",
-          "columns": [
-            "tag_id",
-            "book_id"
-          ]
+          "columns": ["tag_id", "book_id"]
         }
       },
       "uniqueConstraints": {},
@@ -735,9 +653,7 @@
         "books_isbn13_key": {
           "name": "books_isbn13_key",
           "nullsNotDistinct": false,
-          "columns": [
-            "isbn13"
-          ]
+          "columns": ["isbn13"]
         }
       },
       "policies": {},
@@ -802,12 +718,8 @@
           "name": "challenges_group_id_fkey",
           "tableFrom": "challenges",
           "tableTo": "groups",
-          "columnsFrom": [
-            "group_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["group_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -867,12 +779,8 @@
           "name": "friendships_requester_id_fkey",
           "tableFrom": "friendships",
           "tableTo": "users",
-          "columnsFrom": [
-            "requester_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["requester_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -880,12 +788,8 @@
           "name": "friendships_addressee_id_fkey",
           "tableFrom": "friendships",
           "tableTo": "users",
-          "columnsFrom": [
-            "addressee_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["addressee_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -945,12 +849,8 @@
           "name": "group_books_group_id_fkey",
           "tableFrom": "group_books",
           "tableTo": "groups",
-          "columnsFrom": [
-            "group_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["group_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -958,12 +858,8 @@
           "name": "group_books_book_id_fkey",
           "tableFrom": "group_books",
           "tableTo": "books",
-          "columnsFrom": [
-            "book_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["book_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -971,14 +867,8 @@
           "name": "group_books_requested_by_fkey",
           "tableFrom": "group_books",
           "tableTo": "member",
-          "columnsFrom": [
-            "group_id",
-            "requested_by"
-          ],
-          "columnsTo": [
-            "group_id",
-            "user_id"
-          ],
+          "columnsFrom": ["group_id", "requested_by"],
+          "columnsTo": ["group_id", "user_id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -986,10 +876,7 @@
       "compositePrimaryKeys": {
         "group_books_pkey": {
           "name": "group_books_pkey",
-          "columns": [
-            "group_id",
-            "book_id"
-          ]
+          "columns": ["group_id", "book_id"]
         }
       },
       "uniqueConstraints": {},
@@ -1080,12 +967,8 @@
           "name": "group_invites_group_id_fkey",
           "tableFrom": "group_invites",
           "tableTo": "groups",
-          "columnsFrom": [
-            "group_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["group_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1093,12 +976,8 @@
           "name": "group_invites_invitee_id_fkey",
           "tableFrom": "group_invites",
           "tableTo": "users",
-          "columnsFrom": [
-            "invitee_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["invitee_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1106,12 +985,8 @@
           "name": "group_invites_inviter_id_fkey",
           "tableFrom": "group_invites",
           "tableTo": "users",
-          "columnsFrom": [
-            "inviter_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["inviter_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1222,12 +1097,8 @@
           "name": "group_messages_group_id_fkey",
           "tableFrom": "group_messages",
           "tableTo": "groups",
-          "columnsFrom": [
-            "group_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["group_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1235,12 +1106,8 @@
           "name": "group_messages_author_id_fkey",
           "tableFrom": "group_messages",
           "tableTo": "users",
-          "columnsFrom": [
-            "author_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["author_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1250,17 +1117,12 @@
         "group_messages_seq_key": {
           "name": "group_messages_seq_key",
           "nullsNotDistinct": false,
-          "columns": [
-            "seq"
-          ]
+          "columns": ["seq"]
         },
         "group_messages_author_id_client_id_key": {
           "name": "group_messages_author_id_client_id_key",
           "nullsNotDistinct": false,
-          "columns": [
-            "author_id",
-            "client_id"
-          ]
+          "columns": ["author_id", "client_id"]
         }
       },
       "policies": {},
@@ -1331,12 +1193,8 @@
           "name": "groups_admin_id_fkey",
           "tableFrom": "groups",
           "tableTo": "users",
-          "columnsFrom": [
-            "admin_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["admin_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -1370,12 +1228,8 @@
           "name": "list_books_list_id_fkey",
           "tableFrom": "list_books",
           "tableTo": "lists",
-          "columnsFrom": [
-            "list_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["list_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1383,12 +1237,8 @@
           "name": "list_books_book_id_fkey",
           "tableFrom": "list_books",
           "tableTo": "books",
-          "columnsFrom": [
-            "book_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["book_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1396,10 +1246,7 @@
       "compositePrimaryKeys": {
         "list_books_pkey": {
           "name": "list_books_pkey",
-          "columns": [
-            "list_id",
-            "book_id"
-          ]
+          "columns": ["list_id", "book_id"]
         }
       },
       "uniqueConstraints": {},
@@ -1466,12 +1313,8 @@
           "name": "lists_user_id_fkey",
           "tableFrom": "lists",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1519,12 +1362,8 @@
           "name": "member_group_id_fkey",
           "tableFrom": "member",
           "tableTo": "groups",
-          "columnsFrom": [
-            "group_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["group_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1532,12 +1371,8 @@
           "name": "member_user_id_fkey",
           "tableFrom": "member",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1545,10 +1380,7 @@
       "compositePrimaryKeys": {
         "member_pkey": {
           "name": "member_pkey",
-          "columns": [
-            "group_id",
-            "user_id"
-          ]
+          "columns": ["group_id", "user_id"]
         }
       },
       "uniqueConstraints": {},
@@ -1632,12 +1464,8 @@
           "name": "reading_sessions_user_id_fkey",
           "tableFrom": "reading_sessions",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1645,12 +1473,8 @@
           "name": "reading_sessions_book_id_fkey",
           "tableFrom": "reading_sessions",
           "tableTo": "books",
-          "columnsFrom": [
-            "book_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["book_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1730,12 +1554,8 @@
           "name": "reading_status_user_id_fkey",
           "tableFrom": "reading_status",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1743,12 +1563,8 @@
           "name": "reading_status_book_id_fkey",
           "tableFrom": "reading_status",
           "tableTo": "books",
-          "columnsFrom": [
-            "book_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["book_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1758,10 +1574,7 @@
         "reading_status_user_id_book_id_key": {
           "name": "reading_status_user_id_book_id_key",
           "nullsNotDistinct": false,
-          "columns": [
-            "user_id",
-            "book_id"
-          ]
+          "columns": ["user_id", "book_id"]
         }
       },
       "policies": {},
@@ -1846,12 +1659,8 @@
           "name": "reviews_user_id_fkey",
           "tableFrom": "reviews",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1859,12 +1668,8 @@
           "name": "reviews_book_id_fkey",
           "tableFrom": "reviews",
           "tableTo": "books",
-          "columnsFrom": [
-            "book_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["book_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1874,10 +1679,7 @@
         "reviews_user_id_book_id_key": {
           "name": "reviews_user_id_book_id_key",
           "nullsNotDistinct": false,
-          "columns": [
-            "user_id",
-            "book_id"
-          ]
+          "columns": ["user_id", "book_id"]
         }
       },
       "policies": {},
@@ -1934,9 +1736,7 @@
         "subjects_name_key": {
           "name": "subjects_name_key",
           "nullsNotDistinct": false,
-          "columns": [
-            "name"
-          ]
+          "columns": ["name"]
         }
       },
       "policies": {},
@@ -1980,12 +1780,8 @@
           "name": "user_tags_user_id_fkey",
           "tableFrom": "user_tags",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1995,10 +1791,7 @@
         "user_tags_user_name_key": {
           "name": "user_tags_user_name_key",
           "nullsNotDistinct": false,
-          "columns": [
-            "user_id",
-            "name"
-          ]
+          "columns": ["user_id", "name"]
         }
       },
       "policies": {},
@@ -2117,16 +1910,12 @@
         "users_email_key": {
           "name": "users_email_key",
           "nullsNotDistinct": false,
-          "columns": [
-            "email"
-          ]
+          "columns": ["email"]
         },
         "users_username_key": {
           "name": "users_username_key",
           "nullsNotDistinct": false,
-          "columns": [
-            "username"
-          ]
+          "columns": ["username"]
         }
       },
       "policies": {},

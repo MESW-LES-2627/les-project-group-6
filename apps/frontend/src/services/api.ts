@@ -141,6 +141,8 @@ export interface UpdateMePayload {
   timezone?: string;
   /** Up to 160 characters; an empty bio clears it. */
   bio?: string | null;
+  /** Private: only friends see the profile and reviews (F-PROF-02). */
+  profileVisibility?: 'public' | 'private';
 }
 
 export async function updateMe(payload: UpdateMePayload): Promise<ApiMe> {
@@ -152,26 +154,6 @@ export async function createMe(payload: CreateProfilePayload): Promise<ApiMe> {
   const response = await ensureOk(
     await apiFetch('/me', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(payload) }),
     'Failed to create your profile',
-  );
-  return response.json() as Promise<ApiMe>;
-}
-
-export interface UpdateMePayload {
-  displayName?: string;
-  timezone?: string;
-  /** Private: only friends see the profile and reviews (F-PROF-02). */
-  profileVisibility?: 'public' | 'private';
-}
-
-/** Updates the signed-in reader's own profile. */
-export async function updateMe(payload: UpdateMePayload): Promise<ApiMe> {
-  const response = await ensureOk(
-    await apiFetch('/me', {
-      method: 'PATCH',
-      headers: JSON_HEADERS,
-      body: JSON.stringify(payload),
-    }),
-    'Failed to update your profile',
   );
   return response.json() as Promise<ApiMe>;
 }
