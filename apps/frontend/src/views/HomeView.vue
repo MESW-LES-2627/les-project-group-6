@@ -2,7 +2,6 @@
 import { computed, onMounted, ref } from 'vue';
 import { RouterLink } from 'vue-router';
 
-import MemberAvatar from '@/components/groups/MemberAvatar.vue';
 import FriendActivity from '@/components/home/FriendActivity.vue';
 import FriendsReadingNow from '@/components/home/FriendsReadingNow.vue';
 import PageSkeleton from '@/components/layout/PageSkeleton.vue';
