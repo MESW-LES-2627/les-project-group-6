@@ -122,6 +122,7 @@ The reader's own picture, in the public `avatars` bucket (migration `0025`), fol
 | Method | Path | Description |
 |---|---|---|
 | GET | `/me/friends` | Lists the reader's friends (`userId`, `displayName`, `username`, `photoUrl`). |
+| GET | `/me/friends/reading-now` | Lists the reader's friends with a reading session running now (not stopped), most recent start first: `userId`, `displayName`, `username`, `photoUrl`, `book` (`id`, `title`, `coverUrl`), `startedAt`. Only accepted friends are included; an empty list when nobody is reading (#253, F-SOC-04). |
 | POST | `/friend-requests` | Sends a friend request from the reader to `targetUserId` (`201`, or `200` if one already exists). |
 | GET | `/me/friend-requests` | Lists the reader's incoming pending friend requests. |
 | POST | `/friend-requests/:id/accept` | The addressee accepts a pending request. |

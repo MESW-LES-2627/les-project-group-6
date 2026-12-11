@@ -66,6 +66,17 @@ export interface HomeInvitation {
   detail: string;
 }
 
+/** A friend with a running reading session (F-SOC-04). */
+export interface ReadingFriend {
+  userId: string;
+  initials: string;
+  name: string;
+  username: string;
+  photoUrl: string | null;
+  bookId: string;
+  book: string;
+}
+
 export interface TrendingBook {
   id: string;
   title: string;
@@ -93,15 +104,8 @@ export interface ActivityItem {
   detail: string;
 }
 
-export interface ReadingFriend {
-  initials: string;
-  name: string;
-  book: string;
-}
-
 /** The home sections still on mock data until their features exist. */
 export interface UnbuiltHomeSections {
   goals: YearGoals;
   activity: ActivityItem[];
-  readingNow: ReadingFriend[];
 }
