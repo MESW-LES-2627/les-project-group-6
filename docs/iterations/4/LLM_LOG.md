@@ -113,3 +113,21 @@ split this pr in 2. one with the genre backfill and migration and the other with
 #### Explanation of Changes
 
 Moved the subjects and genres storage, migration `0024`, the backfill script, the genre chips and the Library genre filter out of the For you PR into their own PR; the recommender and the For you row stay in the original PR, stacked on this one. [Iteration log](log.md#2026-12-09-book-genres-from-open-library-subjects-218)
+
+### 2026-12-11: Collapsible subjects on the book page (#250)
+
+- **Date:** 2026-12-11
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** frontend, testing, docs
+
+#### Prompt
+
+```text
+Implement GitHub issue #250: show a book's themes and subjects in the book metadata component on the book page (F-BOOK-01); long lists collapse with an expand control; no empty section when a book has none. Build on f961f36 (feat/218-book-genres) and complete what the acceptance criteria still miss.
+```
+
+#### Explanation of Changes
+
+Found the subjects already shown (merged with #248). Added the missing collapse: the first 5 subjects show with a "Show N more" toggle, plus a component spec covering subjects, the long list and the empty case. [Iteration log](log.md#2026-12-11-subjects-collapse-on-the-book-page-250)
