@@ -9,6 +9,8 @@ export interface FriendView {
   userId: string;
   displayName: string;
   username: string;
+  /** Profile picture (F-PROF-01); null shows the initials. */
+  photoUrl: string | null;
 }
 
 type FriendshipRow = typeof friendships.$inferSelect;
@@ -85,7 +87,12 @@ export class DrizzleFriendRepository implements IFriendRepository {
     if (ids.length === 0) return [];
 
     const people = await this.db
-      .select({ userId: users.id, displayName: users.displayName, username: users.username })
+      .select({
+        userId: users.id,
+        displayName: users.displayName,
+        username: users.username,
+        photoUrl: users.photoUrl,
+      })
       .from(users)
       .where(or(...ids.map((id) => eq(users.id, id))));
     return people.sort((x, y) => x.displayName.localeCompare(y.displayName));

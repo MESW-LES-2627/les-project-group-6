@@ -30,6 +30,8 @@ export interface StandingView {
   userId: string;
   displayName: string;
   username: string;
+  /** Profile picture (F-PROF-01); null shows the initials. */
+  photoUrl: string | null;
   role: string;
   /** The member's total in the unit of the win metric. */
   score: number;
@@ -63,7 +65,12 @@ export class StandingsQuery {
   async forGroup(group: ChallengeGroup): Promise<StandingView[]> {
     const ids = group.members.map((m) => m.userId.value);
     const people = await this.db
-      .select({ id: users.id, displayName: users.displayName, username: users.username })
+      .select({
+        id: users.id,
+        displayName: users.displayName,
+        username: users.username,
+        photoUrl: users.photoUrl,
+      })
       .from(users)
       .where(inArray(users.id, ids));
 
@@ -76,6 +83,7 @@ export class StandingsQuery {
         userId: m.userId.value,
         displayName: person?.displayName ?? 'Unknown reader',
         username: person?.username ?? '',
+        photoUrl: person?.photoUrl ?? null,
         role: m.role,
         score: read.reduce((sum, b) => sum + b.minutes, 0),
         books: read,

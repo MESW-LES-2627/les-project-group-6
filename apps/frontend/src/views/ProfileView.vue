@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue';
 
 import PageSkeleton from '@/components/layout/PageSkeleton.vue';
 import ProfileBookplate from '@/components/profile/ProfileBookplate.vue';
+import ProfileEditor from '@/components/profile/ProfileEditor.vue';
 import ChallengesSummary from '@/components/profile/ChallengesSummary.vue';
 import ChapterLevel from '@/components/profile/ChapterLevel.vue';
 import CoverGrid from '@/components/profile/CoverGrid.vue';
@@ -30,6 +31,7 @@ import {
   type ApiReadingStats,
   type ApiStreak,
 } from '@/services/api';
+import { session } from '@/stores/session';
 import type { FolderSummary } from '@/types/library';
 import type { ProfileUser, ReadingTimeStats, Streak } from '@/types/profile';
 import {
@@ -47,6 +49,18 @@ import {
 // challenges. The chapter and monthly recap are not
 // built yet and still come from src/mocks/profile.ts.
 const user = ref<ProfileUser | null>(null);
+/** F-PROF-01: the picture and bio editor, opened from the bookplate. */
+const editing = ref(false);
+
+function onPhoto(url: string | null) {
+  if (user.value) user.value = { ...user.value, photoUrl: url };
+  session.updateMe({ photoUrl: url });
+}
+
+function onBio(bio: string | null) {
+  if (user.value) user.value = { ...user.value, bio: bio ?? undefined };
+  session.updateMe({ bio });
+}
 /** True until the first load of the reader, stats, library and folders settles. */
 const loading = ref(true);
 const library = ref<ApiLibraryItem[]>([]);
@@ -187,10 +201,20 @@ onMounted(async () => {
         v-if="user"
         :user="user"
         :saving-privacy="savingPrivacy"
+        @edit="editing = !editing"
         @change-privacy="changePrivacy"
       />
 
       <div class="page-column">
+        <ProfileEditor
+          v-if="editing && user"
+          :name="user.name"
+          :initials="user.initials"
+          :photo-url="user.photoUrl ?? null"
+          :bio="user.bio ?? null"
+          @photo="onPhoto"
+          @bio="onBio"
+        />
         <p v-if="loadError" class="load-error" role="alert">{{ loadError }}</p>
         <p v-if="privacyError" class="load-error" role="alert">{{ privacyError }}</p>
         <CurrentlyReading :items="currentlyReading" />

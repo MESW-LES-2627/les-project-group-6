@@ -1,11 +1,11 @@
 import crypto from 'node:crypto';
 import { InvalidValueError } from '../../utils/errors.js';
 
-// Images readers upload (#217): group covers, covers of manually added books and chat
-// pictures. The file goes from the browser straight to Supabase Storage with a signed
+// Images readers upload (#217): group covers, covers of manually added books, chat
+// pictures and profile pictures (#251). The file goes from the browser straight to Supabase Storage with a signed
 // upload ticket; the backend only issues tickets and checks the path it gets back.
 
-export const IMAGE_BUCKETS = ['group-covers', 'book-covers', 'chat-media'] as const;
+export const IMAGE_BUCKETS = ['group-covers', 'book-covers', 'chat-media', 'avatars'] as const;
 export type ImageBucket = (typeof IMAGE_BUCKETS)[number];
 
 /** Same limit as the buckets' file_size_limit (migration 0022). */
@@ -73,3 +73,6 @@ export const bookCoverFolder = (userId: string) =>
   new ImageFolder('book-covers', `users/${userId}/`);
 export const chatImageFolder = (groupId: string) =>
   new ImageFolder('chat-media', `groups/${groupId}/`);
+/** #251 (F-PROF-01): a reader's profile picture, in the public avatars bucket. */
+export const profilePhotoFolder = (userId: string) =>
+  new ImageFolder('avatars', `users/${userId}/`);

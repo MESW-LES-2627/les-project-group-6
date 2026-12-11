@@ -29,6 +29,7 @@ async function signOut() {
     <AppHeader
       v-if="!route.meta.hideAppChrome"
       :initials="initials"
+      :photo-url="session.state.me?.photoUrl ?? null"
       :unread-notifications="unreadNotifications"
       @sign-out="signOut"
     />

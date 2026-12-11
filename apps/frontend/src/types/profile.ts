@@ -21,6 +21,8 @@ export interface Book {
 export interface ProfileUser {
   name: string;
   initials: string;
+  /** Profile picture (F-PROF-01); without one the initials show. */
+  photoUrl?: string | null;
   handle: string;
   /** ISO date (YYYY-MM-DD) */
   memberSince: string;

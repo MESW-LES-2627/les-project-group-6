@@ -22,6 +22,7 @@ export interface CreateProfileInput {
 export interface UpdateProfileInput {
   displayName?: unknown;
   timezone?: unknown;
+  bio?: unknown;
   /** `public` or `private` (F-PROF-02). */
   profileVisibility?: unknown;
 }
@@ -112,6 +113,7 @@ export class UserService {
   async updateProfile(user: User, input: UpdateProfileInput): Promise<User> {
     if (input.displayName !== undefined) user.rename(asText(input.displayName, 'Display name'));
     if (input.timezone !== undefined) user.moveTo(asText(input.timezone, 'Timezone'));
+    if (input.bio !== undefined) user.describe(input.bio);
     if (input.profileVisibility === 'public') user.makeProfilePublic();
     else if (input.profileVisibility === 'private') user.makeProfilePrivate();
     else if (input.profileVisibility !== undefined) {

@@ -50,6 +50,7 @@ describe('profile helpers', () => {
     expect(toProfileUser(me)).toEqual({
       name: 'Eleanor Whitmore',
       initials: 'EW',
+      photoUrl: null,
       handle: 'eleanorreads',
       memberSince: '2026-03-01',
       bio: undefined,

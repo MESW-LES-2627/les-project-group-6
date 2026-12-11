@@ -7,6 +7,7 @@ A running record of project work and decisions for iteration 4, with the newest 
 | Area | State |
 |---|---|
 | For you recommendations (#218, F-EXP-06) | Built: TF-IDF recommender, `GET /api/explore/for-you` and the For you row (#238), on top of the book genres (#248). Run `db:backfill-subjects` on each environment after the migration |
+| Profile picture and bio (#251, F-PROF-01) | Built: `avatars` bucket (migration `0025`), `/me/photo` routes, `bio` on `PATCH /me`, the profile editor and pictures on the profile, header, friends list and leaderboards. Not yet tried against a real Supabase project |
 | Image uploads (#217, F-GRP-01, F-BOOK-02, F-GRP-02) | Buckets (migration `0022`), signed-upload endpoints, the `ImageStorage` port, migration `0023` (`groups.cover_url`, `group_messages.image_path`) and the UI (chat pictures, group covers, manual book cover) are built. Not yet tried against a real Supabase project |
 
 ## Next steps
@@ -15,6 +16,7 @@ A running record of project work and decisions for iteration 4, with the newest 
 - #217: try the uploads end to end on staging, add before/after screenshots to the PR, and update the "Asset bucket" in the component diagram.
 - #217: files uploaded but never saved stay in the buckets; add a cleanup job if they pile up.
 - #217: add `SUPABASE_SERVICE_ROLE_KEY` to the backend's Render environment on staging and production (the backend needs it to upload).
+- #251: apply migration `0025` to staging and production, then try a picture upload end to end.
 - Apply migration `0022` to staging: [`backend-cd-stg.yml`](../../../.github/workflows/backend-cd-stg.yml) does not run migrations, only production CD does.
 
 ## Log
@@ -69,12 +71,21 @@ A running record of project work and decisions for iteration 4, with the newest 
 - **Data:** the `profile_visibility` column already defaulted to `private`; migration [`0025_profile_visibility_check.sql`](../../../apps/backend/src/database/migrations/0025_profile_visibility_check.sql) adds a check constraint so only `private` and `public` can be stored.
 - **UI:** the bookplate privacy label is now a button ("Private, friends only" or "Public profile") that switches the setting, with an error message if saving fails. The old "Private, only you" label was wrong for F-PROF-02 and was removed.
 - **Tests:** backend integration tests for every acceptance scenario, including direct requests by user id ([`profile-visibility-api.test.ts`](../../../apps/backend/tests/integration/profile-visibility-api.test.ts)), unit tests in `user-service.test.ts`, and frontend specs for the bookplate and profile page, tagged `F-PROF-02`.
+
 ### 2026-12-11: Books finish on their own at the last page (#249)
 
 - Logging progress up to the book's page count (100%) now moves it to Finished with today as the finish date (F-LIB-01), and it counts for the streak like a manual finish (F-READ-04). Applies to the status editor (`PUT`/`PATCH /reading-status`) and to a timed session ending on the last page. Books without a page count never finish on their own.
 - **Decision:** the rule lives in the `ReadingStatus` aggregate (`logProgress`), which reuses the existing `finish` transition, so dates and progress follow the same path as a manual finish. Rejected: checking in the frontend, which would miss timed sessions.
 - **Frontend:** the book page uses the status the server saved, so it shows Finished right after saving. [API routes](../../architecture/api_routes.md)
 - **Tests:** backend unit and integration tests (668 passing, on a disposable local PostgreSQL 17) and frontend specs (768 passing), tagged `F-LIB-01`.
+
 ### 2026-12-11: Subjects collapse on the book page (#250)
 
 - Subjects and genres in the "Your edition" panel already came from #218 ([`f961f36`](../../../apps/frontend/src/components/library/BookEditionPanel.vue)). [`BookEditionPanel.vue`](../../../apps/frontend/src/components/library/BookEditionPanel.vue) now shows the first 5 subjects with a "Show N more" / "Show less" toggle (`aria-expanded`), and still hides the section when a book has none. New spec [`BookEditionPanel.spec.ts`](../../../apps/frontend/src/components/library/__tests__/BookEditionPanel.spec.ts), tagged `F-BOOK-01`.
+
+### 2026-12-11: Profile picture and bio (#251)
+
+- **Decision:** profile pictures reuse the #217 image uploads (Supabase Storage, signed upload tickets, the `ImageStorage` port) in a new public `avatars` bucket, so no new provider or ADR. The database keeps the URL in the existing `users.photo_url`; `users.bio` already existed too, so migration [`0026_avatars_bucket.sql`](../../../apps/backend/src/database/migrations/0026_avatars_bucket.sql) only creates the bucket (JPG, PNG, WebP, 5 MB; skipped without a `storage` schema). Rejected: storing images in Postgres (`bytea`), which bloats the database and every backup.
+- **Backend:** `User.describe` (bio, max 160 characters, trimmed, empty clears it) and `User.changePhoto`; `ProfilePhotoService` and `POST /me/photo/uploads`, `PUT`/`DELETE /me/photo`; `bio` on `PATCH /me`. Type and size are checked server-side by `ImageFile` and again by the bucket; the path must be in the reader's own `users/<id>/` folder. `photoUrl` added to `GET /me/friends` and the challenge and book club standings. [API routes](../../architecture/api_routes.md)
+- **Frontend:** `ProfileEditor` (opened from "Edit profile" on the bookplate) uploads, changes and removes the picture and edits the bio with a live counter that shows how many characters are over and blocks saving. The picture shows on the bookplate, another reader's profile, the header, the friends invite list and the leaderboards; `MemberAvatar` falls back to the initials when there is none or it fails to load.
+- **Tests:** backend 672 pass (unit and integration, on a disposable PostgreSQL 17); frontend 776 pass. New tests tagged `F-PROF-01`.

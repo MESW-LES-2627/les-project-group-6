@@ -135,31 +135,25 @@ export async function getStreak(): Promise<ApiStreak> {
   return response.json() as Promise<ApiStreak>;
 }
 
+/** What the reader can change on their own profile (F-PROF-01). */
+export interface UpdateMePayload {
+  displayName?: string;
+  timezone?: string;
+  /** Up to 160 characters; an empty bio clears it. */
+  bio?: string | null;
+  /** Private: only friends see the profile and reviews (F-PROF-02). */
+  profileVisibility?: 'public' | 'private';
+}
+
+export async function updateMe(payload: UpdateMePayload): Promise<ApiMe> {
+  return sendJson<ApiMe>('PATCH', '/me', payload, 'Failed to save your profile');
+}
+
 /** Creates the `users` row for the signed-in Supabase account. */
 export async function createMe(payload: CreateProfilePayload): Promise<ApiMe> {
   const response = await ensureOk(
     await apiFetch('/me', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(payload) }),
     'Failed to create your profile',
-  );
-  return response.json() as Promise<ApiMe>;
-}
-
-export interface UpdateMePayload {
-  displayName?: string;
-  timezone?: string;
-  /** Private: only friends see the profile and reviews (F-PROF-02). */
-  profileVisibility?: 'public' | 'private';
-}
-
-/** Updates the signed-in reader's own profile. */
-export async function updateMe(payload: UpdateMePayload): Promise<ApiMe> {
-  const response = await ensureOk(
-    await apiFetch('/me', {
-      method: 'PATCH',
-      headers: JSON_HEADERS,
-      body: JSON.stringify(payload),
-    }),
-    'Failed to update your profile',
   );
   return response.json() as Promise<ApiMe>;
 }
@@ -581,6 +575,8 @@ export interface ApiStanding {
   userId: string;
   displayName: string;
   username: string;
+  /** Profile picture (F-PROF-01); null shows the initials. */
+  photoUrl?: string | null;
   role: string;
   /** In the unit of the win metric; null when the server does not score the metric. */
   score: number | null;
@@ -700,6 +696,7 @@ export function mapApiGroupToChallengeDetail(
     name: s.displayName,
     initials: initialsOf(s.displayName),
     handle: s.username,
+    photoUrl: s.photoUrl ?? null,
   }));
 
   // Tied scores share a rank; the next distinct score gets the next rank.
@@ -914,6 +911,27 @@ export async function requestChatUpload(
     request,
     'Failed to prepare the upload',
   );
+}
+
+/** A ticket for a new profile picture (#251, F-PROF-01). */
+export async function requestProfilePhotoUpload(request: UploadRequest): Promise<UploadTicket> {
+  return sendJson('POST', '/me/photo/uploads', request, 'Failed to prepare the upload');
+}
+
+/** Makes the uploaded file the reader's profile picture; returns the link to show. */
+export async function setProfilePhoto(path: string): Promise<string> {
+  const body = await sendJson<{ photoUrl: string }>(
+    'PUT',
+    '/me/photo',
+    { path },
+    'Failed to save the picture',
+  );
+  return body.photoUrl;
+}
+
+/** Removes the profile picture, so the initials show again. */
+export async function removeProfilePhoto(): Promise<void> {
+  await ensureOk(await apiFetch('/me/photo', { method: 'DELETE' }), 'Failed to remove the picture');
 }
 
 /** A ticket for a new group cover (admin only). */
@@ -1138,6 +1156,8 @@ export interface ApiFriend {
   userId: string;
   displayName: string;
   username: string;
+  /** Profile picture (F-PROF-01); null shows the initials. */
+  photoUrl?: string | null;
 }
 
 export interface ApiGroupInvite {
@@ -1161,6 +1181,7 @@ export function mapApiFriend(friend: ApiFriend): GroupMember {
     name: friend.displayName,
     initials: initialsOf(friend.displayName),
     handle: friend.username,
+    photoUrl: friend.photoUrl ?? null,
   };
 }
 
@@ -1408,6 +1429,8 @@ export interface ApiClubStanding {
   userId: string;
   displayName: string;
   username: string;
+  /** Profile picture (F-PROF-01); null shows the initials. */
+  photoUrl?: string | null;
   role: string;
   minutes: number;
   currentPage: number;
@@ -1501,6 +1524,7 @@ export function mapApiClubToDetail(club: ApiBookClubDetail, meId: string): BookC
     name: s.displayName,
     initials: initialsOf(s.displayName),
     handle: s.username,
+    photoUrl: s.photoUrl ?? null,
   }));
   const leaderboard: LeaderboardEntry[] = club.standings.map((s, i) => ({
     member: members[i]!,
