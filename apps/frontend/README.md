@@ -16,6 +16,7 @@ Open the Vite URL (normally http://localhost:5173) and sign in. Every page shows
 - `/home`: the bedside book (the running session's book, else the latest book in progress), active challenges with the reader's rank, active book clubs, pending friend requests and group invites, and what is trending this week (`GET /explore`).
 - `/library`: the reader's books (`GET /me/library`), folders and tags. `/library/:bookId` shows the book's authors, description, ISBN, reading status, folders, tags, reviews and the club reading it; Home and book-detail actions show “Continue session” whenever a reading session is running, including when viewing another book. They return to that session’s book; otherwise “Start session” opens `/session/:bookId`. The timer reads the active session before creating one, so continuing or refreshing sends no start request and preserves the server timer and session ID (#188, F-READ-01).
 - `/groups`: the reader's challenges and book clubs, `/groups/new` to create one and invite friends, and `/groups/:groupId` for a challenge or club page.
+- `/friends`: the reader's accepted friends with their name and username; each one opens their profile and can be removed. With no friends yet, the page invites the reader to Explore.
 - `/profile`: the reader's bookplate, books in progress, finished shelf, recently touched books, folders, reading time and reviews.
 
 **Still mock data**, only for features that are not built yet (see the comments in [`src/mocks/`](src/mocks/)): on Home the streak, yearly goals, friend activity and friends reading now; on the profile the chapter/XP level, challenges won, imported hours and the monthly recap; the header's unread notification count. Remove each part when its endpoint exists.
@@ -46,13 +47,13 @@ pnpm --filter @bookmarked/frontend build
 
 Lint uses Oxlint and ESLint with `eslint-plugin-vue`. Formatting uses the root Prettier configuration. Typechecking uses `vue-tsc`, including tests. `test` runs Vitest once with jsdom and `@vue/test-utils`; use `test:watch` for watch mode and `format` to apply Prettier. Frontend CI runs these checks on frontend and shared config changes.
 
-End-to-end tests: `pnpm test:e2e`, see [e2e/README.md](e2e/README.md). Deterministic session navigation tests run separately with `corepack pnpm --filter @bookmarked/frontend exec playwright test --config playwright.session.config.ts` (desktop/mobile Chromium, mocked API, no shared account or database).
+End-to-end tests: `pnpm test:e2e`, see [e2e/README.md](e2e/README.md). Deterministic session navigation tests run separately with `corepack pnpm --filter @bookmarked/frontend exec playwright test --config playwright.session.config.ts` (desktop/mobile Chromium, mocked API, no shared account or database). The friends list has its own deterministic suite: `pnpm --filter @bookmarked/frontend test:e2e:friends`.
 
 ## Source layout and design
 
 - `src/assets/styles/tokens.css`: brand colors, semantic aliases, typography, spacing, radii and layout/motion tokens. Use the `--font-size-*` scale for font sizes.
 - `src/assets/styles/main.css`: global styles and shared classes (`.page-column`, `.button`, `.text-link`, `.book-link`, `.progress-bar`, `.section-title`, `.section-heading`, `.page-tabs`, `.field-input`, `.link-button`, `.sr-only`).
-- `src/views/`: the authentication screen, the complete-profile step (`CompleteProfileView`), the home page (`HomeView`), the not-found placeholder, the profile, library, book-detail and active-session pages, and the groups pages (`GroupsView`, `CreateGroupView`, `GroupDetailView`, which shows `ChallengeGroupView` or `BookClubGroupView`); view tests live in `__tests__/`.
+- `src/views/`: the authentication screen, the complete-profile step (`CompleteProfileView`), the home page (`HomeView`), the not-found placeholder, the profile, library, book-detail and active-session pages, the groups pages (`GroupsView`, `CreateGroupView`, `GroupDetailView`, which shows `ChallengeGroupView` or `BookClubGroupView`), and the friends list (`FriendsView`); view tests live in `__tests__/`.
 - `src/components/layout/`: `AppHeader` and `AppFooter`, hidden on routes with `meta.hideAppChrome` (Login), and `PagePlate`, the burgundy band that opens the library and groups pages (the same plate as the profile's bookplate).
 - `src/components/library/`: book card, `BookCoverImage` (a 2:3 cover that shows the title when the image is missing), folders and tags sidebar, and book-detail panels.
 - `src/components/groups/`: the groups building blocks (`GroupCard`, `GroupLeaderboard`, `GroupChat`, `GroupsPageHeader`, `InfoNote`, `ToggleSwitch`, `MemberAvatar`).

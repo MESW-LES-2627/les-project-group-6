@@ -269,6 +269,7 @@ Defined in [`apps/frontend/src/router/index.ts`](../../apps/frontend/src/router/
 | `/groups` | `groups` | Signed in | Lists the reader's challenges and book clubs, plus pending invites. |
 | `/groups/new` | `group-create` | Signed in | Creates a challenge or a book club. |
 | `/groups/:groupId` | `group-detail` | Signed in | A challenge or book club page, with standings, chat, voting and admin. |
+| `/friends` | `friends` | Signed in | The reader's friends, with a link to each profile and a remove action; an empty state points to Explore. |
 | `/profile` | `profile` | Signed in | The reader's profile. |
 | `/users/:username` | `user-profile` | Signed in | Another reader's profile, reading activity, and friendship actions. |
 | `/:pathMatch(.*)*` | `not-found` | Signed in | Not-found page for unknown paths. |
