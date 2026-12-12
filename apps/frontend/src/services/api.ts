@@ -1162,6 +1162,35 @@ export async function getUserReviews(userId: string): Promise<ApiProfileReview[]
 }
 
 // ---------------------------------------------------------------------------
+// Friends' activity on the home page (F-SOC-03)
+// ---------------------------------------------------------------------------
+
+/** What happened; `badge-earned` joins once badges exist. */
+export type ApiActivityKind = 'review-added' | 'book-finished';
+
+export interface ApiActivityEvent {
+  id: string;
+  kind: ApiActivityKind;
+  occurredAt: string;
+  actor: { id: string; username: string; displayName: string; photoUrl: string | null };
+  book: { id: string; title: string; coverUrl: string | null };
+  /** Stars, for `review-added` only. */
+  rating: number | null;
+}
+
+export interface ApiActivityPage {
+  events: ApiActivityEvent[];
+  /** Pass back to load older events; null on the last page. */
+  nextCursor: string | null;
+}
+
+/** My friends' latest events, newest first, a page at a time. */
+export async function getFriendsActivity(cursor?: string | null): Promise<ApiActivityPage> {
+  const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
+  return getJson<ApiActivityPage>(`/me/activity${query}`, "Failed to load your friends' activity");
+}
+
+// ---------------------------------------------------------------------------
 // Friends and group invites (any group)
 // ---------------------------------------------------------------------------
 
