@@ -14,6 +14,7 @@ A running record of project work and decisions for iteration 4, with the newest 
 | Image uploads (#217, F-GRP-01, F-BOOK-02, F-GRP-02) | Buckets (migration `0022`), signed-upload endpoints, the `ImageStorage` port, migration `0023` (`groups.cover_url`, `group_messages.image_path`) and the UI (chat pictures, group covers, manual book cover) are built. Not yet tried against a real Supabase project |
 | Group privacy (F-GRP-01) | Built: the creator chooses Public or Invite only (default), migration `0027` stores it with `invite-only` for existing groups, public groups open to any signed-in reader and accept a join; the group page shows who can join and offers "Join this group" |
 | Friends list (#185, F-SOC-01) | A section on `/profile` lists the reader's accepted friends with name and username, opens each profile and removes a friend; an empty state points to Explore. The Friends tab and `/friends` route are gone. Deterministic Playwright checks cover all four scenarios |
+| Group privacy (F-GRP-01) | Built: the creator chooses Public or Invite only (default), migration `0027` stores it with `invite-only` for existing groups, public groups open to any signed-in reader and accept a join; the group page shows who can join and offers "Join this group" |
 
 ## Next steps
 
@@ -22,6 +23,7 @@ A running record of project work and decisions for iteration 4, with the newest 
 - #217: files uploaded but never saved stay in the buckets; add a cleanup job if they pile up.
 - #217: add `SUPABASE_SERVICE_ROLE_KEY` to the backend's Render environment on staging and production (the backend needs it to upload).
 - #251: apply migration `0025` to staging and production, then try a picture upload end to end.
+- Group privacy: apply migration `0027` to staging and production, and decide whether public groups need a discovery list (the current change only opens a group the reader already has the link to).
 - Apply migration `0022` to staging: [`backend-cd-stg.yml`](../../../.github/workflows/backend-cd-stg.yml) does not run migrations, only production CD does.
 - Group privacy: apply migration `0027` to staging and production, and decide whether public groups need a discovery list (the current change only opens a group the reader already has the link to).
 - Update the component diagram for iteration 4 so its components match the bounded-context folders (Reading, Library, Groups, Social, Statistics).
@@ -124,6 +126,8 @@ A running record of project work and decisions for iteration 4, with the newest 
 - **Frontend:** the create form has Public/Invite only radio cards (invite only preselected) and previews the choice; the challenge and book club pages state "Public · anyone can join" or "Invite only · invited readers only", and a non-member of a public group gets "Join this group" instead of the member-only sections.
 - **Tests:** unit tests for the value object, both creation services, join/leave and invites (invite in a public group included); integration [`group-privacy-api.test.ts`](../../../apps/backend/tests/integration/group-privacy-api.test.ts) covers public, invite-only, invalid privacy, legacy rows and invites; frontend specs for the create form and both group pages. Tagged `F-GRP-01`. Integration tests need a live PostgreSQL and were not run here; unit (467) and frontend (109 across the touched specs) pass.
 - **Not included:** there is no public-group discovery list, so a reader reaches a public group through its link. The status and next steps record it.
+
+### 2026-12-12: Confirm before removing a friend (F-SOC-01)
 
 ### 2026-12-14: Backend features grouped by bounded context
 
