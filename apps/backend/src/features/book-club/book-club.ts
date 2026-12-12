@@ -3,7 +3,13 @@ import { DAY_MS, isoDay, parseIsoDay } from '../../utils/calendar.js';
 import { BusinessRuleViolationError, InvalidValueError } from '../../utils/errors.js';
 import { Uuid } from '../../utils/uuid.js';
 import type { BookId } from '../book/book.js';
-import { GroupId, NotGroupAdminError, type GroupName, type Membership } from '../group/group.js';
+import {
+  GroupId,
+  GroupPrivacy,
+  NotGroupAdminError,
+  type GroupName,
+  type Membership,
+} from '../group/group.js';
 import type { UserId } from '../user/user.js';
 
 export class RoundId extends Uuid {
@@ -136,6 +142,8 @@ export interface NewBookClubProps {
   description?: string | null;
   bookId: BookId;
   deadline: unknown;
+  /** Omitted means invite-only (the default). */
+  privacy?: GroupPrivacy;
 }
 
 export interface BookClubState {
@@ -146,6 +154,8 @@ export interface BookClubState {
   members: Membership[];
   /** At least one round, in order. */
   rounds: Round[];
+  /** Omitted means invite-only, as for groups created before the option existed. */
+  privacy?: GroupPrivacy;
   /** Public URL of the cover image (#217); null shows the default cover. */
   coverUrl?: string | null;
   createdAt: Date;
@@ -158,6 +168,7 @@ export class BookClub {
   readonly name: GroupName;
   readonly description: string;
   readonly adminId: UserId;
+  readonly privacy: GroupPrivacy;
   readonly coverUrl: string | null;
   readonly createdAt: Date;
   private readonly _members: Membership[];
@@ -170,6 +181,7 @@ export class BookClub {
     this.name = state.name;
     this.description = state.description;
     this.adminId = state.adminId;
+    this.privacy = state.privacy ?? GroupPrivacy.inviteOnly();
     this.coverUrl = state.coverUrl ?? null;
     this.createdAt = state.createdAt;
     this._members = [...state.members];
@@ -185,6 +197,7 @@ export class BookClub {
       adminId: props.adminId,
       members: [{ userId: props.adminId, role: 'admin', joinedAt: now }],
       rounds: [Round.start(1, props.bookId, RoundPeriod.startingOn(now, props.deadline), now)],
+      privacy: props.privacy ?? GroupPrivacy.inviteOnly(),
       createdAt: now,
     });
   }

@@ -30,6 +30,17 @@ async function loadClub() {
   version.value += 1;
 }
 
+async function reloadChallenge() {
+  try {
+    apiChallenge.value = mapApiGroupToChallengeDetail(
+      await getChallengeGroup(props.groupId),
+      meId.value,
+    );
+  } catch {
+    // Keep the page as it is; the action already showed its error
+  }
+}
+
 onMounted(async () => {
   loading.value = true;
   try {
@@ -64,6 +75,7 @@ async function reloadClub() {
       :key="apiChallenge.id"
       :challenge="apiChallenge"
       :me-id="meId"
+      @changed="reloadChallenge"
     />
     <BookClubGroupView
       v-else-if="apiClub"

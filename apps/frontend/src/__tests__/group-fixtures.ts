@@ -16,6 +16,7 @@ const nadia = member('Nadia Patel', 'NP', 'nadiapatel');
 export const testClub: BookClubDetail = {
   id: 'classics',
   name: 'Classics',
+  privacy: 'invite-only',
   title: 'Classics, in good company.',
   subtitle: 'October’s shared chapter: Emma by Jane Austen.',
   round: {

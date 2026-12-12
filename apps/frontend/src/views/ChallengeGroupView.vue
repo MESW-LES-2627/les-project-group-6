@@ -9,6 +9,7 @@ import GroupLeaderboard from '@/components/groups/GroupLeaderboard.vue';
 import InviteFriends from '@/components/groups/InviteFriends.vue';
 import LeaveGroup from '@/components/groups/LeaveGroup.vue';
 import PagePlate from '@/components/layout/PagePlate.vue';
+import { joinGroup } from '@/services/api';
 import type { ChallengeDetail } from '@/types/groups';
 
 const props = defineProps<{
@@ -17,26 +18,49 @@ const props = defineProps<{
   meId: string;
 }>();
 
+const emit = defineEmits<{ changed: [] }>();
+
 const rematchStarted = ref(false);
 const showAdmin = ref(false);
+const joining = ref(false);
+const joinError = ref('');
 const me = props.challenge.members.find((m) => m.id === props.meId) ?? {
   id: props.meId,
   name: 'You',
   initials: 'YO',
   handle: '',
 };
+const isMember = computed(() => props.challenge.members.some((m) => m.id === props.meId));
 const isAdmin = props.challenge.leaderboard.some(
   (e) => e.member.id === me.id && e.note === 'Admin',
 );
 const myEntry = computed(() => props.challenge.leaderboard.find((e) => e.member.id === me.id));
 // Rank 0 means no scores are tracked yet, so there is no standing to show
 const ranked = computed(() => (myEntry.value?.rank ?? 0) > 0);
+const privacyNote = computed(() =>
+  props.challenge.privacy === 'public'
+    ? 'Public · anyone can join'
+    : 'Invite only · invited readers only',
+);
+
+async function join() {
+  joining.value = true;
+  joinError.value = '';
+  try {
+    await joinGroup(props.challenge.id);
+    emit('changed');
+  } catch (error) {
+    joinError.value = (error as Error).message;
+  } finally {
+    joining.value = false;
+  }
+}
 </script>
 
 <template>
   <main class="challenge">
     <PagePlate :title="challenge.name" title-id="challenge-title">
-      <template v-if="myEntry && ranked" #leading>
+      <template v-if="isMember && myEntry && ranked" #leading>
         <div
           class="rank"
           role="img"
@@ -47,14 +71,19 @@ const ranked = computed(() => (myEntry.value?.rank ?? 0) > 0);
         </div>
       </template>
       <p>
-        Challenge · {{ challenge.period.label }} ·
+        Challenge · {{ privacyNote }} · {{ challenge.period.label }} ·
         {{ ranked ? challenge.standing.label : 'Not ranked yet' }}
       </p>
       <p class="lede">{{ challenge.tagline }}</p>
       <template #actions>
-        <RouterLink class="plate-button" :to="{ name: 'library' }">Start a session</RouterLink>
+        <RouterLink v-if="isMember" class="plate-button" :to="{ name: 'library' }">
+          Start a session
+        </RouterLink>
+        <button v-else type="button" class="plate-button" :disabled="joining" @click="join">
+          {{ joining ? 'Joining…' : 'Join this group' }}
+        </button>
         <button
-          v-if="isAdmin"
+          v-if="isMember && isAdmin"
           type="button"
           class="plate-link"
           :aria-expanded="showAdmin"
@@ -78,6 +107,8 @@ const ranked = computed(() => (myEntry.value?.rank ?? 0) > 0);
       </template>
     </PagePlate>
 
+    <p v-if="joinError" class="page-column join-error" role="alert">{{ joinError }}</p>
+
     <section class="page-column cover-section" aria-label="Group cover">
       <GroupCover
         :name="challenge.name"
@@ -88,7 +119,7 @@ const ranked = computed(() => (myEntry.value?.rank ?? 0) > 0);
     </section>
 
     <section
-      v-if="isAdmin && showAdmin"
+      v-if="isMember && isAdmin && showAdmin"
       id="admin-panel"
       class="page-column section ruled"
       aria-labelledby="admin-title"
@@ -110,7 +141,7 @@ const ranked = computed(() => (myEntry.value?.rank ?? 0) > 0);
           <GroupLeaderboard :entries="challenge.leaderboard" :me-id="me.id" />
         </section>
 
-        <section class="section" aria-labelledby="conversation-title">
+        <section v-if="isMember" class="section" aria-labelledby="conversation-title">
           <h2 id="conversation-title" class="section-title heading-gap">Conversation</h2>
           <GroupChat
             :messages="challenge.messages"
@@ -174,9 +205,14 @@ const ranked = computed(() => (myEntry.value?.rank ?? 0) > 0);
           </p>
         </section>
 
-        <GroupBookRequests :group-id="challenge.id" :is-admin="isAdmin" />
+        <GroupBookRequests v-if="isMember" :group-id="challenge.id" :is-admin="isAdmin" />
 
-        <LeaveGroup class="leave" :group-id="challenge.id" :group-name="challenge.name" />
+        <LeaveGroup
+          v-if="isMember"
+          class="leave"
+          :group-id="challenge.id"
+          :group-name="challenge.name"
+        />
       </div>
     </div>
   </main>
@@ -295,6 +331,12 @@ const ranked = computed(() => (myEntry.value?.rank ?? 0) > 0);
 /* Clear of the ruled section above it, and of the page bottom. */
 .leave {
   padding: var(--space-8) 0 var(--space-10);
+}
+
+.join-error {
+  margin-top: var(--space-4);
+  color: var(--color-error);
+  font-size: var(--font-size-sm);
 }
 
 @media (max-width: 899px) {

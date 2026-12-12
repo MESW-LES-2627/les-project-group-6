@@ -1,4 +1,4 @@
-import type { MemberRole } from '../group/group.js';
+import type { GroupPrivacyType, MemberRole } from '../group/group.js';
 import type { ChallengeGroup, ChallengeStatus, WinMetricType } from './challenge-group.js';
 import type { StandingView } from './standings-query.js';
 
@@ -8,6 +8,8 @@ export interface ChallengeGroupDto {
   name: string;
   description: string;
   adminId: string;
+  /** `public` lets any signed-in reader join; `invite-only` only invited readers. */
+  privacy: GroupPrivacyType;
   /** Null shows the default cover. */
   coverUrl: string | null;
   status: ChallengeStatus;
@@ -34,6 +36,7 @@ export function toChallengeGroupDto(
     name: group.name.value,
     description: group.description,
     adminId: group.adminId.value,
+    privacy: group.privacy.value,
     coverUrl: group.coverUrl,
     status,
     challenge: {

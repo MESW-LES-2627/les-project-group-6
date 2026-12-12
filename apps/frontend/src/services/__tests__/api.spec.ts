@@ -1025,6 +1025,7 @@ describe('book club mappers', () => {
       name: 'Austen club',
       kind: 'book-club',
       status: 'active',
+      privacy: 'invite-only',
       headline: '1 of 2 finished',
       progress: 50,
       detail: 'Reading Emma · 5 days left',

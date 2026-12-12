@@ -2,7 +2,14 @@ import { and, eq } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { groups, member } from '../../database/schema.js';
 import { UserId } from '../user/user.js';
-import { GroupId, GroupRoster, groupKindOf, memberRoleOf, type Membership } from './group.js';
+import {
+  GroupId,
+  GroupPrivacy,
+  GroupRoster,
+  groupKindOf,
+  memberRoleOf,
+  type Membership,
+} from './group.js';
 
 export interface IGroupRosterRepository {
   findById(id: GroupId): Promise<GroupRoster | null>;
@@ -19,7 +26,12 @@ export class DrizzleGroupRosterRepository implements IGroupRosterRepository {
   async findById(id: GroupId): Promise<GroupRoster | null> {
     const [rows, members] = await Promise.all([
       this.db
-        .select({ name: groups.name, kind: groups.kind, adminId: groups.adminId })
+        .select({
+          name: groups.name,
+          kind: groups.kind,
+          adminId: groups.adminId,
+          privacy: groups.privacy,
+        })
         .from(groups)
         .where(eq(groups.id, id.value))
         .limit(1),
@@ -37,6 +49,7 @@ export class DrizzleGroupRosterRepository implements IGroupRosterRepository {
         role: memberRoleOf(m.role),
         joinedAt: new Date(m.joinedAt),
       })),
+      GroupPrivacy.of(row.privacy),
     );
   }
 

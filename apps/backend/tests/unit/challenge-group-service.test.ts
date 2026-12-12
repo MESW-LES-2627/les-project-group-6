@@ -3,6 +3,7 @@ import { test, describe, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { ChallengeGroupService } from '../../src/features/challenge-group/challenge-group-service.js';
 import { InvalidWinMetricError } from '../../src/features/challenge-group/challenge-group.js';
+import { InvalidGroupPrivacyError } from '../../src/features/group/group.js';
 import { Email, User, UserId, Username } from '../../src/features/user/user.js';
 import { NotFoundError } from '../../src/utils/errors.js';
 import {
@@ -79,5 +80,17 @@ describe('ChallengeGroupService', () => {
       service.get(group.id.value, 'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12'),
       NotFoundError,
     );
+  });
+
+  test('a public group is visible to any reader and keeps its privacy', async () => {
+    const { group } = await service.create({ ...form, privacy: 'public' });
+    assert.strictEqual(group.privacy.value, 'public');
+
+    const seen = await service.get(group.id.value, 'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12');
+    assert.ok(seen.group.id.equals(group.id));
+  });
+
+  test('an unknown privacy is rejected', async () => {
+    await assert.rejects(service.create({ ...form, privacy: 'private' }), InvalidGroupPrivacyError);
   });
 });

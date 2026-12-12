@@ -308,14 +308,16 @@ export class InMemoryGroupRosterRepository implements IGroupRosterRepository {
   async addMember(groupId: GroupId, membership: Membership): Promise<void> {
     const r = this.rosters.get(groupId.value);
     if (!r) return;
-    this.put(new GroupRoster(r.groupId, r.name, r.kind, r.adminId, [...r.members, membership]));
+    this.put(
+      new GroupRoster(r.groupId, r.name, r.kind, r.adminId, [...r.members, membership], r.privacy),
+    );
   }
 
   async removeMember(groupId: GroupId, userId: UserId): Promise<void> {
     const r = this.rosters.get(groupId.value);
     if (!r) return;
     const rest = r.members.filter((m) => !m.userId.equals(userId));
-    this.put(new GroupRoster(r.groupId, r.name, r.kind, r.adminId, rest));
+    this.put(new GroupRoster(r.groupId, r.name, r.kind, r.adminId, rest, r.privacy));
   }
 
   /** Cover URL by group id (#217). */

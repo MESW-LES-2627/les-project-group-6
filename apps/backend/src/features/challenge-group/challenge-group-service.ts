@@ -2,7 +2,7 @@ import type { Clock } from '../../utils/clock.js';
 import { NotFoundError } from '../../utils/errors.js';
 import type { IUserRepository } from '../user/user-repository.js';
 import { UserId } from '../user/user.js';
-import { GroupId, GroupName } from '../group/group.js';
+import { GroupId, GroupName, GroupPrivacy } from '../group/group.js';
 import {
   ChallengeGroup,
   ChallengePeriod,
@@ -21,6 +21,8 @@ export interface CreateChallengeGroupCommand {
   durationDays: unknown;
   winMetric: unknown;
   metricGoal?: unknown;
+  /** `public` or `invite-only`; omitted means invite-only. */
+  privacy?: unknown;
 }
 
 /** A group with its status at the moment it was read. */
@@ -54,6 +56,10 @@ export class ChallengeGroupService {
         winMetric: WinMetric.of(command.winMetric),
         metricGoal:
           command.metricGoal === undefined ? MetricGoal.none() : MetricGoal.of(command.metricGoal),
+        privacy:
+          command.privacy === undefined
+            ? GroupPrivacy.inviteOnly()
+            : GroupPrivacy.of(command.privacy),
       },
       this.now(),
     );
@@ -63,10 +69,10 @@ export class ChallengeGroupService {
     return this.view(group);
   }
 
-  /** The group as seen by one of its members; anyone else gets 404, as if it did not exist. */
+  /** Members see the group; a public group is visible to any signed-in reader. */
   async get(id: unknown, readerId: unknown): Promise<ChallengeGroupView> {
     const group = await this.groups.findById(GroupId.of(id));
-    if (!group || !group.isMember(UserId.of(readerId))) {
+    if (!group || (!group.isMember(UserId.of(readerId)) && !group.privacy.isPublic)) {
       throw new NotFoundError('Challenge group');
     }
     return this.view(group);

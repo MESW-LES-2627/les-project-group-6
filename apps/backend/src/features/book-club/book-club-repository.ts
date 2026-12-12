@@ -2,7 +2,7 @@ import { asc, desc, eq, inArray } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { bookClubRounds, bookClubs, groups, member } from '../../database/schema.js';
 import { BookId } from '../book/book.js';
-import { GroupId, GroupName, memberRoleOf } from '../group/group.js';
+import { GroupId, GroupName, GroupPrivacy, memberRoleOf } from '../group/group.js';
 import { UserId } from '../user/user.js';
 import { BookClub, Round, RoundId, RoundPeriod } from './book-club.js';
 
@@ -25,6 +25,7 @@ function toDomain(row: GroupRow, members: MemberRow[], rounds: RoundRow[]): Book
     description: row.description,
     adminId: UserId.of(row.adminId),
     coverUrl: row.coverUrl,
+    privacy: GroupPrivacy.of(row.privacy),
     members: members.map((m) => ({
       userId: UserId.of(m.userId),
       role: memberRoleOf(m.role),
@@ -70,6 +71,7 @@ export class DrizzleBookClubRepository implements IBookClubRepository {
           description: club.description,
           kind: 'book-club',
           adminId: club.adminId.value,
+          privacy: club.privacy.value,
           createdAt: club.createdAt.toISOString(),
         })
         .onConflictDoUpdate({

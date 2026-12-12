@@ -141,8 +141,8 @@ The home page's "From your circle" feed. Only the reader's accepted friends are 
 
 | Method | Path | Description |
 |---|---|---|
-| POST | `/groups/challenges` | Creates a reading challenge (name, description, start date, duration, win metric, goal) with the reader as admin. |
-| GET | `/groups/challenges/:id` | Returns a challenge with its status and current standings. Members only. Other readers get `404`. Each visible book includes `bookId`, `title`, `minutes` in the challenge metric, and nullable `coverUrl`. Catalogue books return their stored cover. An approved reader-added book returns `null` for its cover and counts only for the requesting member's reading after approval. Pending and rejected books are omitted from the standings. |
+| POST | `/groups/challenges` | Creates a reading challenge (name, description, start date, duration, win metric, goal, `privacy`) with the reader as admin. `privacy` is `public` or `invite-only` and defaults to `invite-only`. |
+| GET | `/groups/challenges/:id` | Returns a challenge with its status, `privacy` and current standings. Members and, for a public group, any signed-in reader; everyone else gets `404`. Each visible book includes `bookId`, `title`, `minutes` in the challenge metric, and nullable `coverUrl`. Catalogue books return their stored cover. An approved reader-added book returns `null` for its cover and counts only for the requesting member's reading after approval. Pending and rejected books are omitted from the standings. |
 | GET | `/me/groups` | Lists the challenges the reader is a member of. |
 
 ### Book requests in challenges (`features/group-book/group-book-routes.ts`, #178)
@@ -164,8 +164,8 @@ A member's requests are deleted when they leave the group, so they can ask again
 
 | Method | Path | Description |
 |---|---|---|
-| POST | `/groups/book-clubs` | Creates a book club with its first round book and deadline. |
-| GET | `/groups/book-clubs/:id` | Returns the club with its rounds, books, member progress standings and the open poll. Members only; others get `404`. |
+| POST | `/groups/book-clubs` | Creates a book club with its first round book, deadline and `privacy` (`public` or `invite-only`, default `invite-only`). |
+| GET | `/groups/book-clubs/:id` | Returns the club with its `privacy`, rounds, books, member progress standings and the open poll. Members and, for a public group, any signed-in reader; everyone else gets `404`. |
 | GET | `/me/book-clubs` | Lists the book clubs the reader is a member of. |
 | POST | `/groups/book-clubs/:id/rounds` | Starts the next round with a new book and deadline (admin). |
 | POST | `/groups/book-clubs/:id/poll` | Opens a poll to choose the next book (`closesAt`, `anonymous`). |
@@ -186,6 +186,7 @@ A member's requests are deleted when they leave the group, so they can ask again
 
 | Method | Path | Description |
 |---|---|---|
+| POST | `/groups/:id/join` | The reader joins a public group (`204`); joining twice is a no-op. An invite-only group answers `403`, an unknown group `404`. |
 | DELETE | `/groups/:id/members/me` | Leaves the group (`204`). Non-members get `404`. The admin gets `409` while other members remain and can leave once they are the last one. The reader can be invited again later. |
 
 ### Group cover (`features/group/group-cover-routes.ts`, #217)
