@@ -129,6 +129,14 @@ The reader's own picture, in the public `avatars` bucket (migration `0025`), fol
 | POST | `/friend-requests/:id/decline` | The addressee declines a pending request (`204`). |
 | DELETE | `/friends/:userId` | Removes the friendship between the reader and that user (`204`). |
 
+### Friends' activity (`features/activity/activity-routes.ts`, #254, F-SOC-03)
+
+The home page's "From your circle" feed. Only the reader's accepted friends are included (enforced in the backend); a friend always passes `CanViewProfile`, so a private profile does not hide a friend's events, and strangers' events never show even when their profile is public. Events of reader-added books (#178) are left out. There are no badges yet, so the kinds are `review-added` (when the review was written, with `rating`) and `book-finished` (when the finished status was last saved).
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/me/activity` | Friends' events, newest first: `200 { events: [{ id, kind, occurredAt, actor: { id, username, displayName, photoUrl }, book: { id, title, coverUrl }, rating }], nextCursor }`. Optional `limit` (1 to 50, default 10) and `cursor` (the previous page's `nextCursor`, keyset pagination); `nextCursor` is `null` on the last page. A malformed cursor or limit is `400`. |
+
 ### Challenge groups (`features/challenge-group/challenge-group-routes.ts`)
 
 | Method | Path | Description |

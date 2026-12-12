@@ -97,15 +97,7 @@ export interface YearGoals {
   onSchedule: boolean;
 }
 
-export interface ActivityItem {
-  id: string;
-  initials: string;
-  title: string;
-  detail: string;
-}
-
 /** The home sections still on mock data until their features exist. */
 export interface UnbuiltHomeSections {
   goals: YearGoals;
-  activity: ActivityItem[];
 }

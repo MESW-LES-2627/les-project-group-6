@@ -219,7 +219,7 @@ Added `FriendsReadingNowService` and `GET /me/friends/reading-now` (friends only
 ### 2026-12-12: Confirm before removing a friend (F-SOC-01)
 
 - **Date:** 2026-12-12
-- **Author:** gbemme
+- **Author:** Nimot Imran
 - **Model:** DeepSeek V4.1 Flash Free
 - **Tool:** OpenCode
 - **Domain:** frontend, testing, docs

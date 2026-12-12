@@ -46,6 +46,11 @@ vi.mock('@/services/api', async (original) => ({
   ...api,
 }));
 
+// Friends' activity loads itself and has its own spec (F-SOC-03).
+vi.mock('@/components/home/FriendActivity.vue', () => ({
+  default: { template: '<section />' },
+}));
+
 const libraryItem = (
   id: string,
   title: string,
