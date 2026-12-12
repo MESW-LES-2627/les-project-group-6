@@ -215,3 +215,21 @@ Implement GitHub issue #253 "[Story] See which friends are reading now" (require
 #### Explanation of Changes
 
 Added `FriendsReadingNowService` and `GET /me/friends/reading-now` (friends only, running sessions only), the `FriendsReadingNow` Home component with an empty and an error state, and removed the mock; with backend unit and integration tests, a frontend spec and docs. [Iteration log](log.md#2026-12-11-friends-reading-now-on-home-253)
+
+### 2026-12-12: Confirm before removing a friend (F-SOC-01)
+
+- **Date:** 2026-12-12
+- **Author:** gbemme
+- **Model:** DeepSeek V4.1 Flash Free
+- **Tool:** OpenCode
+- **Domain:** frontend, testing, docs
+
+#### Prompt
+
+```text
+implement this on the "feat-185-friends-list" branch "A confirmation dialog before removing a friend would help prevent accidental removals, especially on mobile."
+```
+
+#### Explanation of Changes
+
+Added a `window.confirm` check before removing a friend in both `FriendsView.vue` (friends list) and `UserView.vue` (friend's profile), naming the friend in the question. Cancelling leaves the list and sends no request. Updated both specs to cover confirming and cancelling, and logged the change in the iteration log. [Iteration log](log.md#2026-12-12-confirm-before-removing-a-friend-f-soc-01)
