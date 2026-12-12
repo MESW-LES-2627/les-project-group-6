@@ -29,6 +29,7 @@ onMounted(async () => {
 
 async function remove(friend: ApiFriend) {
   if (removing.value) return;
+  if (!window.confirm(`Remove ${friend.displayName} from your friends?`)) return;
   removing.value = friend.userId;
   actionError.value = '';
   message.value = '';

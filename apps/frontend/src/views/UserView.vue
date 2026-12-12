@@ -184,6 +184,7 @@ async function handleDeclineFriend() {
 
 async function handleRemoveFriend() {
   if (!profile.value) return;
+  if (!window.confirm(`Remove ${profile.value.displayName} from your friends?`)) return;
   actionLoading.value = true;
   actionError.value = null;
   try {

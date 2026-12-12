@@ -1,6 +1,6 @@
 // @req F-SOC-01 F-PROF-01
 import { flushPromises, mount } from '@vue/test-utils';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import router from '@/router';
 import type { ApiFriend } from '@/services/api';
@@ -34,7 +34,12 @@ async function mountLoaded() {
 }
 
 describe('FriendsView', () => {
+  beforeEach(() => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+  });
+
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.resetAllMocks();
   });
 
@@ -59,7 +64,7 @@ describe('FriendsView', () => {
     expect(ana.attributes('href')).toBe('/users/ana.silva');
   });
 
-  it('removes a friend and announces that she left the list', async () => {
+  it('asks before removing a friend and announces that she left the list', async () => {
     getFriendList.mockResolvedValue([ANA, JOAO]);
     removeFriend.mockResolvedValue();
     const wrapper = await mountLoaded();
@@ -67,6 +72,7 @@ describe('FriendsView', () => {
     await wrapper.get('[aria-label="Remove Ana Silva from your friends"]').trigger('click');
     await flushPromises();
 
+    expect(window.confirm).toHaveBeenCalledWith('Remove Ana Silva from your friends?');
     expect(removeFriend).toHaveBeenCalledExactlyOnceWith('u-ana');
     const rows = wrapper.findAll('.friend');
     expect(rows).toHaveLength(1);
@@ -74,6 +80,19 @@ describe('FriendsView', () => {
     expect(wrapper.get('[role="status"]').text()).toBe(
       'Ana Silva is no longer in your friends list.',
     );
+  });
+
+  it('keeps the friend when the reader cancels the confirmation', async () => {
+    getFriendList.mockResolvedValue([ANA, JOAO]);
+    vi.mocked(window.confirm).mockReturnValue(false);
+    const wrapper = await mountLoaded();
+
+    await wrapper.get('[aria-label="Remove Ana Silva from your friends"]').trigger('click');
+    await flushPromises();
+
+    expect(removeFriend).not.toHaveBeenCalled();
+    expect(wrapper.findAll('.friend')).toHaveLength(2);
+    expect(wrapper.find('[role="status"]').exists()).toBe(false);
   });
 
   it('keeps the friend and shows the error when removing fails', async () => {
