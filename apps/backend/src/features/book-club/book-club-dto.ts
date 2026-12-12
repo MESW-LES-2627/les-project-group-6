@@ -1,4 +1,4 @@
-import type { MemberRole } from '../group/group.js';
+import type { GroupPrivacyType, MemberRole } from '../group/group.js';
 import type { UserId } from '../user/user.js';
 import type { RoundOutcome } from './book-club.js';
 import type { BookClubView, RoundView } from './book-club-service.js';
@@ -23,6 +23,8 @@ export interface BookClubDto {
   name: string;
   description: string;
   adminId: string;
+  /** `public` lets any signed-in reader join; `invite-only` only invited readers. */
+  privacy: GroupPrivacyType;
   /** Null shows the default cover. */
   coverUrl: string | null;
   members: { userId: string; role: MemberRole; joinedAt: string }[];
@@ -78,6 +80,7 @@ export function toBookClubDto({ club, rounds }: BookClubView, books: ClubBookVie
     name: club.name.value,
     description: club.description,
     adminId: club.adminId.value,
+    privacy: club.privacy.value,
     coverUrl: club.coverUrl,
     members: club.members.map((m) => ({
       userId: m.userId.value,

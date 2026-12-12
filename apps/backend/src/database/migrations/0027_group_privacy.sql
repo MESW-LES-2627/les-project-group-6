@@ -1,0 +1,2 @@
+ALTER TABLE "groups" ADD COLUMN "privacy" varchar(12) DEFAULT 'invite-only' NOT NULL;--> statement-breakpoint
+ALTER TABLE "groups" ADD CONSTRAINT "groups_privacy_check" CHECK ("groups"."privacy" IN ('public', 'invite-only'));

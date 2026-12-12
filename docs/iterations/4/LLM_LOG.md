@@ -203,3 +203,21 @@ Implement GitHub issue #253 "[Story] See which friends are reading now" (require
 #### Explanation of Changes
 
 Added `FriendsReadingNowService` and `GET /me/friends/reading-now` (friends only, running sessions only), the `FriendsReadingNow` Home component with an empty and an error state, and removed the mock; with backend unit and integration tests, a frontend spec and docs. [Iteration log](log.md#2026-12-11-friends-reading-now-on-home-253)
+
+### 2026-12-11: Public and invite-only groups (F-GRP-01)
+
+- **Date:** 2026-12-11
+- **Author:** Nimot Imran
+- **Model:** DeepSeek V4.1 Flash Free
+- **Tool:** OpenCode
+- **Domain:** database, backend, frontend, testing, docs
+
+#### Prompt
+
+```text
+As a group creator, I want to choose whether my group is public or invite only, so that I decide who can join it. 
+```
+
+#### Explanation of Changes
+
+Added migration `0027_group_privacy.sql` (`groups.privacy`, default `invite-only`, check constraint), the `GroupPrivacy` value object threaded through both aggregates, repositories, DTOs and routes, `POST /groups/:id/join`, and public visibility in both group reads. On the frontend, the create form now has Public/Invite only radio cards (invite only by default) and both group pages show the privacy and a join action for non-members of public groups. Added unit, integration and frontend tests tagged `F-GRP-01`, plus API route docs. Integration tests need a live PostgreSQL and were not run in this environment. [Iteration log](log.md#2026-12-11-public-and-invite-only-groups-f-grp-01)

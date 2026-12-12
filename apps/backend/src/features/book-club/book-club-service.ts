@@ -6,6 +6,7 @@ import type { SystemMessages } from '../group-chat/chat-service.js';
 import {
   GroupId,
   GroupName,
+  GroupPrivacy,
   type MemberJoined,
   type MemberJoinedListener,
 } from '../group/group.js';
@@ -24,6 +25,8 @@ export interface CreateBookClubCommand {
   description?: unknown;
   bookId: unknown;
   deadline: unknown;
+  /** `public` or `invite-only`; omitted means invite-only. */
+  privacy?: unknown;
 }
 
 export interface StartRoundCommand {
@@ -87,6 +90,10 @@ export class BookClubService implements MemberJoinedListener {
         description: typeof command.description === 'string' ? command.description : null,
         bookId: book.id,
         deadline: command.deadline,
+        privacy:
+          command.privacy === undefined
+            ? GroupPrivacy.inviteOnly()
+            : GroupPrivacy.of(command.privacy),
       },
       now,
     );
@@ -99,10 +106,12 @@ export class BookClubService implements MemberJoinedListener {
     return this.view(club);
   }
 
-  /** The club as seen by one of its members; anyone else gets 404, as if it did not exist. */
+  /** Members see the club; a public club is visible to any signed-in reader. */
   async get(id: unknown, readerId: unknown): Promise<BookClubView> {
     const club = await this.load(id);
-    if (!club.isMember(UserId.of(readerId))) throw new NotFoundError('Book club');
+    if (!club.isMember(UserId.of(readerId)) && !club.privacy.isPublic) {
+      throw new NotFoundError('Book club');
+    }
     return this.view(club);
   }
 

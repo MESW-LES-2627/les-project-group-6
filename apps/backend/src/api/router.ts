@@ -330,7 +330,9 @@ export function apiRouter(deps: ApiDependencies = {}): Router {
   }
 
   if (groupRosterRepository) {
-    router.use(groupMembershipRoutes(new GroupMembershipService(groupRosterRepository)));
+    router.use(
+      groupMembershipRoutes(new GroupMembershipService(groupRosterRepository, joinListeners)),
+    );
   }
 
   if (groupRosterRepository && images) {

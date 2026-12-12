@@ -1,6 +1,7 @@
 export type GroupKind = 'challenge' | 'book-club';
 export type GroupStatus = 'active' | 'scheduled' | 'completed';
 export type WinMetric = 'minutes' | 'pages' | 'books';
+export type GroupPrivacy = 'public' | 'invite-only';
 
 export interface GroupMember {
   id: string;
@@ -17,6 +18,8 @@ export interface GroupSummary {
   name: string;
   kind: GroupKind;
   status: GroupStatus;
+  /** Omitted by older fixtures; the API always sends it. */
+  privacy?: GroupPrivacy;
   /** Big line, for example "#2 · 420 min" */
   headline: string;
   /** 0 to 100 */
@@ -93,6 +96,7 @@ export interface ChallengeDetail {
   name: string;
   /** The group's uploaded cover; null or absent shows the default cover */
   coverUrl?: string | null;
+  privacy: GroupPrivacy;
   tagline: string;
   metric: { label: string; note: string };
   period: { label: string; note: string };
@@ -131,6 +135,7 @@ export interface BookClubDetail {
   name: string;
   /** The group's uploaded cover; null or absent shows the default cover */
   coverUrl?: string | null;
+  privacy: GroupPrivacy;
   title: string;
   subtitle: string;
   round: {

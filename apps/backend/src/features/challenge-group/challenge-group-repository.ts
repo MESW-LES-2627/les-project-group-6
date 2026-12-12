@@ -2,7 +2,7 @@ import { desc, eq, inArray } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { challenges, groups, member } from '../../database/schema.js';
 import { UserId } from '../user/user.js';
-import { GroupId, GroupName, memberRoleOf } from '../group/group.js';
+import { GroupId, GroupName, GroupPrivacy, memberRoleOf } from '../group/group.js';
 import { ChallengeGroup, ChallengePeriod, MetricGoal, WinMetric } from './challenge-group.js';
 
 export interface IChallengeGroupRepository {
@@ -24,6 +24,7 @@ function toDomain(row: GroupRow, members: MemberRow[], challenge: ChallengeRow):
     description: row.description,
     adminId: UserId.of(row.adminId),
     coverUrl: row.coverUrl,
+    privacy: GroupPrivacy.of(row.privacy),
     members: members.map((m) => ({
       userId: UserId.of(m.userId),
       role: memberRoleOf(m.role),
@@ -62,6 +63,7 @@ export class DrizzleChallengeGroupRepository implements IChallengeGroupRepositor
         description: group.description,
         kind: 'challenge',
         adminId: group.adminId.value,
+        privacy: group.privacy.value,
         createdAt: group.createdAt.toISOString(),
       });
       await tx.insert(member).values(

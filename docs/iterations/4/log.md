@@ -10,6 +10,7 @@ A running record of project work and decisions for iteration 4, with the newest 
 | Profile picture and bio (#251, F-PROF-01) | Built: `avatars` bucket (migration `0025`), `/me/photo` routes, `bio` on `PATCH /me`, the profile editor and pictures on the profile, header, friends list and leaderboards. Not yet tried against a real Supabase project |
 | Friends reading now (#253, F-SOC-04) | Built: `GET /me/friends/reading-now` and the Home "Reading now" list with an empty state; the mock is gone |
 | Image uploads (#217, F-GRP-01, F-BOOK-02, F-GRP-02) | Buckets (migration `0022`), signed-upload endpoints, the `ImageStorage` port, migration `0023` (`groups.cover_url`, `group_messages.image_path`) and the UI (chat pictures, group covers, manual book cover) are built. Not yet tried against a real Supabase project |
+| Group privacy (F-GRP-01) | Built: the creator chooses Public or Invite only (default), migration `0027` stores it with `invite-only` for existing groups, public groups open to any signed-in reader and accept a join; the group page shows who can join and offers "Join this group" |
 
 ## Next steps
 
@@ -19,6 +20,7 @@ A running record of project work and decisions for iteration 4, with the newest 
 - #217: add `SUPABASE_SERVICE_ROLE_KEY` to the backend's Render environment on staging and production (the backend needs it to upload).
 - #251: apply migration `0025` to staging and production, then try a picture upload end to end.
 - Apply migration `0022` to staging: [`backend-cd-stg.yml`](../../../.github/workflows/backend-cd-stg.yml) does not run migrations, only production CD does.
+- Group privacy: apply migration `0027` to staging and production, and decide whether public groups need a discovery list (the current change only opens a group the reader already has the link to).
 
 ## Log
 
@@ -100,3 +102,12 @@ A running record of project work and decisions for iteration 4, with the newest 
 ### 2026-12-11: Close the profile editor after saving the bio (#251)
 
 - **Fix:** the editor now closes once the bio is saved ([`ProfileView.vue`](../../../apps/frontend/src/views/ProfileView.vue)), with a regression test in [`ProfileView.spec.ts`](../../../apps/frontend/src/views/__tests__/ProfileView.spec.ts).
+
+### 2026-12-11: Public and invite-only groups (F-GRP-01)
+
+- **Decision:** the creator chooses **Public** or **Invite only** when creating a challenge or a book club, defaulting to invite only. Changing it later is out of scope. The choice is stored as `groups.privacy` so both group kinds share it; rejected: separate columns on `challenges`/`book_clubs`, which would duplicate the rule and the default for every aggregate.
+- **Data:** migration [`0027_group_privacy.sql`](../../../apps/backend/src/database/migrations/0027_group_privacy.sql) adds `privacy` with default `'invite-only'` and a check for `'public'`/`'invite-only'`. Existing rows automatically become invite only.
+- **Domain and API:** the `GroupPrivacy` value object in [`group.ts`](../../../apps/backend/src/features/group/group.ts) is carried by both aggregates and the roster. `POST /groups/challenges` and `POST /groups/book-clubs` accept `privacy`; both GETs return it and now show a public group to any signed-in reader. `POST /groups/:id/join` joins a public group (`204`), answers `403` on an invite-only one and does nothing when already a member. Invites keep working in public groups. [API routes](../../architecture/api_routes.md)
+- **Frontend:** the create form has Public/Invite only radio cards (invite only preselected) and previews the choice; the challenge and book club pages state "Public · anyone can join" or "Invite only · invited readers only", and a non-member of a public group gets "Join this group" instead of the member-only sections.
+- **Tests:** unit tests for the value object, both creation services, join/leave and invites (invite in a public group included); integration [`group-privacy-api.test.ts`](../../../apps/backend/tests/integration/group-privacy-api.test.ts) covers public, invite-only, invalid privacy, legacy rows and invites; frontend specs for the create form and both group pages. Tagged `F-GRP-01`. Integration tests need a live PostgreSQL and were not run here; unit (467) and frontend (109 across the touched specs) pass.
+- **Not included:** there is no public-group discovery list, so a reader reaches a public group through its link. The status and next steps record it.

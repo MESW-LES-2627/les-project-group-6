@@ -92,6 +92,37 @@ describe('CreateGroupView', () => {
     expect(wrapper.get('button[type="submit"]').text()).toBe('Create group & send 0 invites');
   });
 
+  it('defaults to invite only and previews the choice', async () => {
+    const wrapper = mountView();
+
+    const inviteOnly = wrapper.get<HTMLInputElement>('input[value="invite-only"]');
+    const publicGroup = wrapper.get<HTMLInputElement>('input[value="public"]');
+    expect(inviteOnly.element.checked).toBe(true);
+    expect(wrapper.get('.glance').text()).toContain('Invite only');
+
+    await publicGroup.setValue(true);
+    expect(wrapper.get('.glance').text()).toContain('Public · anyone can join');
+  });
+
+  it('creates a public group with the chosen privacy', async () => {
+    const id = 'e0eebc99-9c0b-4ef8-bb6d-6bb9bd380a02';
+    createChallengeGroup.mockResolvedValueOnce({ id } as ApiChallengeGroup);
+    await router.push('/groups/new');
+    const wrapper = mountView();
+    await wrapper.get('#group-name').setValue('Summer Challenge');
+    await wrapper.get('input[value="public"]').setValue(true);
+
+    await wrapper.get('form').trigger('submit');
+
+    expect(createChallengeGroup).toHaveBeenCalledWith({
+      name: 'Summer Challenge',
+      startDate: '2026-11-01',
+      durationDays: 30,
+      winMetric: 'pages',
+      privacy: 'public',
+    });
+  });
+
   it('lists only the friends from the API', async () => {
     const wrapper = mountView();
     await flushPromises();
@@ -190,6 +221,7 @@ describe('CreateGroupView', () => {
       startDate: '2026-11-01',
       durationDays: 30,
       winMetric: 'pages',
+      privacy: 'invite-only',
     });
     expect(inviteToGroup).toHaveBeenCalledWith(id, MAYA.id);
     await vi.waitFor(() => expect(router.currentRoute.value.params.groupId).toBe(id));
@@ -242,6 +274,7 @@ describe('CreateGroupView', () => {
       name: 'Classics',
       bookId: EMMA.id,
       deadline: '2026-12-15',
+      privacy: 'invite-only',
     });
     expect(inviteToGroup.mock.calls.map((c) => c[1]).sort()).toEqual([MAYA.id, JONAH.id].sort());
   });

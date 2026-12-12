@@ -11,7 +11,13 @@ import {
   WIN_METRICS,
   WinMetric,
 } from '../../src/features/challenge-group/challenge-group.js';
-import { GroupName, InvalidGroupNameError, memberRoleOf } from '../../src/features/group/group.js';
+import {
+  GroupName,
+  GroupPrivacy,
+  InvalidGroupNameError,
+  InvalidGroupPrivacyError,
+  memberRoleOf,
+} from '../../src/features/group/group.js';
 import { UserId } from '../../src/features/user/user.js';
 import { InvalidValueError } from '../../src/utils/errors.js';
 
@@ -37,6 +43,27 @@ describe('ChallengeGroup', () => {
     assert.strictEqual(group.members[0]!.role, 'admin');
     assert.ok(group.isMember(admin));
     assert.ok(group.challenge.metricGoal.isOpen);
+  });
+
+  test('a group is invite-only unless the creator chooses public', () => {
+    assert.strictEqual(newGroup().privacy.value, 'invite-only');
+
+    const group = ChallengeGroup.create({
+      adminId: UserId.generate(),
+      name: GroupName.of('Summer Challenge'),
+      period: ChallengePeriod.lasting('2026-11-01', 30),
+      winMetric: WinMetric.of('minutes'),
+      privacy: GroupPrivacy.public(),
+    });
+    assert.strictEqual(group.privacy.value, 'public');
+    assert.ok(group.privacy.isPublic);
+  });
+
+  test('only public and invite-only are valid privacies', () => {
+    assert.strictEqual(GroupPrivacy.of('public').value, 'public');
+    assert.strictEqual(GroupPrivacy.of('invite-only').value, 'invite-only');
+    assert.throws(() => GroupPrivacy.of('private'), InvalidGroupPrivacyError);
+    assert.throws(() => GroupPrivacy.of(undefined), InvalidGroupPrivacyError);
   });
 
   test('the status follows the challenge period', () => {

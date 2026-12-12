@@ -6,6 +6,11 @@ import type { GroupMembershipService } from './group-membership-service.js';
 export function groupMembershipRoutes(memberships: GroupMembershipService): Router {
   const router = Router();
 
+  router.post('/groups/:id/join', async (req, res) => {
+    await memberships.join(req.params.id, currentUserId(res));
+    res.status(204).end();
+  });
+
   router.delete('/groups/:id/members/me', async (req, res) => {
     await memberships.leave(req.params.id, currentUserId(res));
     res.status(204).end();

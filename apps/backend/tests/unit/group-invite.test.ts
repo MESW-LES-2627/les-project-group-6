@@ -6,6 +6,7 @@ import { InviteRuleError } from '../../src/features/group-invite/group-invite.js
 import { GroupInviteService } from '../../src/features/group-invite/group-invite-service.js';
 import {
   GroupId,
+  GroupPrivacy,
   GroupRoster,
   NotGroupAdminError,
   type MemberJoined,
@@ -82,6 +83,24 @@ describe('Group invites', () => {
     assert.ok(joined[0]!.userId.equals(MAYA));
     assert.deepStrictEqual(chat.texts, ['Maya Laurent joined the group']);
     assert.strictEqual((await invites.pendingFor(MAYA.value)).length, 0);
+  });
+
+  test('the admin still invites a friend to a public group', async () => {
+    rosters.put(
+      new GroupRoster(
+        GROUP,
+        'Summer Challenge',
+        'challenge',
+        ADMIN,
+        [{ userId: ADMIN, role: 'admin', joinedAt: NOW }],
+        GroupPrivacy.public(),
+      ),
+    );
+
+    const invite = await invites.invite(GROUP.value, ADMIN.value, MAYA.value);
+    await invites.accept(invite.id.value, MAYA.value);
+
+    assert.ok((await rosters.findById(GROUP))!.isMember(MAYA));
   });
 
   test('only friends, once, and only by the admin', async () => {
