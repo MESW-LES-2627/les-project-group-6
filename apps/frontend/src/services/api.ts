@@ -1749,11 +1749,13 @@ export async function getReadingGoals(year?: number): Promise<ApiReadingGoal[]> 
   return getJson(`/profile/goals${query}`, 'Failed to load your reading goals');
 }
 
-/** Creates a goal; `409 GOAL_EXISTS` when that year already has a goal for the metric. */
+/**
+ * Creates a goal for the current year (the server picks the year);
+ * `409 GOAL_EXISTS` when this year already has a goal for the metric.
+ */
 export async function createReadingGoal(goal: {
   metric: ApiGoalMetric;
   target: number;
-  year?: number;
 }): Promise<ApiReadingGoal> {
   return sendJson('POST', '/profile/goals', goal, 'Failed to save the reading goal');
 }

@@ -69,7 +69,7 @@ async function save(): Promise<void> {
   saving.value = true;
   formError.value = '';
   try {
-    const goal = await createReadingGoal({ metric: metric.value, target: value, year });
+    const goal = await createReadingGoal({ metric: metric.value, target: value });
     goals.value = [...goals.value, goal];
     adding.value = false;
   } catch (error) {
@@ -139,7 +139,7 @@ async function save(): Promise<void> {
           </select>
         </div>
         <div class="field">
-          <label for="goal-target">Target for {{ year }}</label>
+          <label for="goal-target">Target</label>
           <input
             id="goal-target"
             v-model.number="target"

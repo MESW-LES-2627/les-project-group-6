@@ -187,10 +187,10 @@ const endpoints: Endpoint[] = [
   },
   {
     name: 'createReadingGoal',
-    call: () => api.createReadingGoal({ metric: 'books', target: 24, year: 2026 }),
+    call: () => api.createReadingGoal({ metric: 'books', target: 24 }),
     method: 'POST',
     url: '/api/profile/goals',
-    body: { metric: 'books', target: 24, year: 2026 },
+    body: { metric: 'books', target: 24 },
     error: 'nope',
   },
   {

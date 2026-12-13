@@ -8,9 +8,7 @@ import ReadingGoals from '../ReadingGoals.vue';
 const api = vi.hoisted(() => ({
   getReadingGoals: vi.fn<(year?: number) => Promise<ApiReadingGoal[]>>(),
   createReadingGoal:
-    vi.fn<
-      (goal: { metric: ApiGoalMetric; target: number; year?: number }) => Promise<ApiReadingGoal>
-    >(),
+    vi.fn<(goal: { metric: ApiGoalMetric; target: number }) => Promise<ApiReadingGoal>>(),
 }));
 vi.mock('@/services/api', async (original) => ({
   ...(await original<typeof import('@/services/api')>()),
@@ -102,7 +100,7 @@ describe('ReadingGoals (#263)', () => {
     await wrapper.get('form').trigger('submit');
     await flushPromises();
 
-    expect(api.createReadingGoal).toHaveBeenCalledWith({ metric: 'books', target: 24, year: YEAR });
+    expect(api.createReadingGoal).toHaveBeenCalledWith({ metric: 'books', target: 24 });
     expect(wrapper.find('form').exists()).toBe(false);
     expect(wrapper.get('.goal-count').text()).toBe('3 of 24 books');
     // Minutes is still free, so the + comes back.
