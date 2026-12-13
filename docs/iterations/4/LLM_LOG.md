@@ -221,3 +221,38 @@ Implement GitHub issue #254 "[Story] See my friends' activity on the home page" 
 #### Explanation of Changes
 
 Added the `activity` backend feature (`GET /me/activity`, a `union all` query over `reviews` and finished `reading_status` rows with a keyset cursor, friends only) and the `FriendActivity` Home component with load more and an empty state, replacing the mock. Badges do not exist yet, so they are left for later. Tests and docs updated. [Iteration log](log.md#2026-12-11-friends-activity-on-the-home-page-254)
+
+### 2026-12-13: Personal reading goals (#263)
+
+- **Date:** 2026-12-13
+- **Author:** Vasco Gonçalves
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** database, backend, frontend, testing, docs
+
+#### Prompt
+
+```text
+Go for the backend integration with the endpoints, one is expected to be able to:
+
+1. GET /profile/goals this will retrieve the user goals given its token on the call
+2. POST /progile/goals/ this is the endpoint to create a new goal and the info will come on the request
+3. PUT /profile/goals/{goalId} this is done to edit the goal given the id
+4. GET /profile/goals/{goalId} this is to retrieve the info about a certain specific goal
+5. DELETE /profile/goals/{goalId} this is to delete a specific created goal for a user
+
+For now we have this ones, let's set it clear that a user can only apply 1 reading goal for minutes per year and apply a reading goal for books per year also, so for each year it has atmost 2 goals
+```
+
+```text
+Go for the front end, in the profile, the user should be able to see in the bottom the current goals, no need for a new page, it has a +, if there is already a goal to the current year then the + does not appear
+```
+
+```text
+yeah alter that on the home page to support the ones that are not mocked and allow to edit them also there. Goals can be edited at any time, they are purelly private
+```
+
+#### Explanation of Changes
+
+Rewrote migration `0027` to one row per goal (`id`, `metric`, `target`, unique per reader, year and metric); added the `reading-goal` backend feature with the five `/profile/goals` routes, progress computed on read from finished books and session minutes of that year, and `409 GOAL_EXISTS` for a third goal; added the shared `ReadingGoals` component on the profile and Home (add, edit, delete, on-schedule summary) and removed the Home goals mock; with backend unit and integration tests, frontend specs and the API routes and table UML docs. [Iteration log](log.md#2026-12-13-personal-reading-goals-263)
+
