@@ -52,6 +52,39 @@ export const users = pgTable(
   ],
 );
 
+// #263 (F-READ-05): a reader's goal for one calendar year, in books, minutes or both.
+// Progress is not stored: it comes from the books finished and the sessions of that year.
+export const readingGoals = pgTable(
+  'reading_goals',
+  {
+    userId: uuid('user_id').notNull(),
+    year: integer().notNull(),
+    targetBooks: integer('target_books'),
+    targetMinutes: integer('target_minutes'),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' })
+      .default(sql`CURRENT_TIMESTAMP`)
+      .notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' })
+      .default(sql`CURRENT_TIMESTAMP`)
+      .notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.year], name: 'reading_goals_pkey' }),
+    foreignKey({
+      columns: [table.userId],
+      foreignColumns: [users.id],
+      name: 'reading_goals_user_id_fkey',
+    }).onDelete('cascade'),
+    check('reading_goals_year_check', sql`${table.year} BETWEEN 2000 AND 2100`),
+    check(
+      'reading_goals_target_check',
+      sql`(${table.targetBooks} IS NOT NULL OR ${table.targetMinutes} IS NOT NULL)
+        AND (${table.targetBooks} IS NULL OR ${table.targetBooks} > 0)
+        AND (${table.targetMinutes} IS NULL OR ${table.targetMinutes} > 0)`,
+    ),
+  ],
+);
+
 export const friendships = pgTable(
   'friendships',
   {

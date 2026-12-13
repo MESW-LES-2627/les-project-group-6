@@ -30,6 +30,23 @@ CREATE TABLE users (
 -- Usernames are unique ignoring case (F-AUTH-01).
 CREATE UNIQUE INDEX users_username_lower_key ON users (lower(username));
 
+-- A reader's goal for one calendar year, in books, minutes or both (#263, F-READ-05).
+-- Progress is not stored: it comes from the books finished and the sessions of that year.
+CREATE TABLE reading_goals (
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    year INTEGER NOT NULL CHECK (year BETWEEN 2000 AND 2100),
+    target_books INTEGER,
+    target_minutes INTEGER,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id, year),
+    CONSTRAINT reading_goals_target_check CHECK (
+        (target_books IS NOT NULL OR target_minutes IS NOT NULL)
+        AND (target_books IS NULL OR target_books > 0)
+        AND (target_minutes IS NULL OR target_minutes > 0)
+    )
+);
+
 -- Represents mutual social connections and pending friend requests between users.
 CREATE TABLE friendships (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
