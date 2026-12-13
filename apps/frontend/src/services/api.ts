@@ -1723,3 +1723,37 @@ export async function voteForProposal(groupId: string, proposalId: string): Prom
     'Failed to vote',
   );
 }
+
+// ---------------------------------------------------------------------------
+// Personal reading goals (#263, F-READ-05)
+// ---------------------------------------------------------------------------
+
+/** What a goal counts: books finished, or counted minutes of reading sessions. */
+export type ApiGoalMetric = 'books' | 'minutes';
+
+/** One of the reader's yearly goals; at most one per metric and year. */
+export interface ApiReadingGoal {
+  id: string;
+  year: number;
+  metric: ApiGoalMetric;
+  target: number;
+  /** Books finished or minutes read in that year so far. */
+  progress: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** The reader's goals, newest year first; only one year when given. */
+export async function getReadingGoals(year?: number): Promise<ApiReadingGoal[]> {
+  const query = year === undefined ? '' : `?year=${year}`;
+  return getJson(`/profile/goals${query}`, 'Failed to load your reading goals');
+}
+
+/** Creates a goal; `409 GOAL_EXISTS` when that year already has a goal for the metric. */
+export async function createReadingGoal(goal: {
+  metric: ApiGoalMetric;
+  target: number;
+  year?: number;
+}): Promise<ApiReadingGoal> {
+  return sendJson('POST', '/profile/goals', goal, 'Failed to save the reading goal');
+}
