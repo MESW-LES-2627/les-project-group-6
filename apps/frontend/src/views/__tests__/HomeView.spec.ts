@@ -1,4 +1,4 @@
-// @req F-HOME-01 F-READ-04 F-READ-01
+// @req F-HOME-01 F-READ-04 F-READ-01 F-READ-05
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -40,6 +40,7 @@ const api = vi.hoisted(() => ({
   answerInvite: vi.fn<(id: string, answer: 'accept' | 'decline') => Promise<unknown>>(),
   getExplore: vi.fn<() => Promise<ApiExplore>>(),
   getStreak: vi.fn<() => Promise<ApiStreak>>(),
+  getReadingGoals: vi.fn<(year?: number) => Promise<unknown[]>>(async () => []),
 }));
 vi.mock('@/services/api', async (original) => ({
   ...(await original<typeof import('@/services/api')>()),
@@ -426,12 +427,6 @@ describe('HomeView', () => {
     expect(trending).toContain('1 reader this week');
   });
 
-  it('keeps the goals from the mock until their feature exists', async () => {
-    const wrapper = await mountView();
-
-    expect(wrapper.text()).toContain('18 of 24 books');
-  });
-
   it('shows the reusable skeletons while the sections load', async () => {
     let resolveGroups!: (groups: ApiChallengeGroup[]) => void;
     let resolveTrending!: (explore: ApiExplore) => void;
@@ -488,5 +483,17 @@ describe('HomeView streak', () => {
     expect(wrapper.text()).toContain('We could not load your streak.');
     expect(wrapper.find('.streak-line').exists()).toBe(false);
     expect(wrapper.text()).toContain('Circe');
+  });
+});
+
+describe('HomeView reading goals (#263)', () => {
+  it("shows the reader's own goals for this year, not sample ones", async () => {
+    const wrapper = await mountView();
+
+    expect(api.getReadingGoals).toHaveBeenCalledWith(new Date().getUTCFullYear());
+    const goals = wrapper.get('[aria-label="Your week and goals"] .goals-block');
+    expect(goals.get('h2').text()).toBe(`Your ${new Date().getUTCFullYear()} goals`);
+    expect(goals.text()).toContain('No goals for');
+    expect(goals.find('[aria-label="Add a reading goal"]').exists()).toBe(true);
   });
 });

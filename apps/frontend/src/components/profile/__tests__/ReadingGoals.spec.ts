@@ -9,6 +9,8 @@ const api = vi.hoisted(() => ({
   getReadingGoals: vi.fn<(year?: number) => Promise<ApiReadingGoal[]>>(),
   createReadingGoal:
     vi.fn<(goal: { metric: ApiGoalMetric; target: number }) => Promise<ApiReadingGoal>>(),
+  updateReadingGoal: vi.fn<(id: string, change: { target: number }) => Promise<ApiReadingGoal>>(),
+  deleteReadingGoal: vi.fn<(id: string) => Promise<void>>(),
 }));
 vi.mock('@/services/api', async (original) => ({
   ...(await original<typeof import('@/services/api')>()),
@@ -27,8 +29,8 @@ const goal = (metric: ApiGoalMetric, target: number, progress: number): ApiReadi
   updatedAt: '2026-01-01T00:00:00Z',
 });
 
-async function mountGoals() {
-  const wrapper = mount(ReadingGoals);
+async function mountGoals(variant: 'profile' | 'home' = 'profile') {
+  const wrapper = mount(ReadingGoals, { props: { variant } });
   await flushPromises();
   return wrapper;
 }
@@ -164,5 +166,117 @@ describe('ReadingGoals (#263)', () => {
 
     expect(wrapper.get('[role="alert"]').text()).toBe('Failed to load your reading goals');
     expect(wrapper.find(addButton).exists()).toBe(false);
+  });
+
+  it('edits a goal at any time, even once it is reached', async () => {
+    api.getReadingGoals.mockResolvedValue([goal('books', 24, 26)]);
+    api.updateReadingGoal.mockResolvedValue(goal('books', 30, 26));
+    const wrapper = await mountGoals();
+
+    await wrapper.get('[aria-label="Edit the books goal"]').trigger('click');
+    const input = wrapper.get('#goal-edit-g-books');
+    expect((input.element as HTMLInputElement).value).toBe('24');
+    // No new goal while one is being edited.
+    expect(wrapper.find(addButton).exists()).toBe(false);
+    await input.setValue(30);
+    await wrapper.get('.edit-form').trigger('submit');
+    await flushPromises();
+
+    expect(api.updateReadingGoal).toHaveBeenCalledWith('g-books', { target: 30 });
+    expect(wrapper.find('.edit-form').exists()).toBe(false);
+    expect(wrapper.get('.goal-count').text()).toBe('26 of 30 books');
+    expect(wrapper.find('.reached').exists()).toBe(false);
+  });
+
+  it('checks the new target and shows a failed save in the row', async () => {
+    api.getReadingGoals.mockResolvedValue([goal('books', 24, 0)]);
+    api.updateReadingGoal.mockRejectedValue(new Error('Failed to save the reading goal'));
+    const wrapper = await mountGoals();
+    await wrapper.get('[aria-label="Edit the books goal"]').trigger('click');
+
+    await wrapper.get('#goal-edit-g-books').setValue('0');
+    await wrapper.get('.edit-form').trigger('submit');
+    expect(wrapper.get('[role="alert"]').text()).toBe('Enter a whole number from 1 to 1,000,000.');
+    expect(api.updateReadingGoal).not.toHaveBeenCalled();
+
+    await wrapper.get('#goal-edit-g-books').setValue('12');
+    await wrapper.get('.edit-form').trigger('submit');
+    await flushPromises();
+    expect(wrapper.get('[role="alert"]').text()).toBe('Failed to save the reading goal');
+    expect(wrapper.find('.edit-form').exists()).toBe(true);
+
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Cancel')!
+      .trigger('click');
+    expect(wrapper.find('.edit-form').exists()).toBe(false);
+    expect(wrapper.get('.goal-count').text()).toBe('0 of 24 books');
+  });
+
+  it('deletes a goal, which frees its metric for a new one', async () => {
+    api.getReadingGoals.mockResolvedValue([goal('books', 24, 0), goal('minutes', 6000, 0)]);
+    api.deleteReadingGoal.mockResolvedValue();
+    const wrapper = await mountGoals();
+    expect(wrapper.find(addButton).exists()).toBe(false);
+
+    await wrapper.get('[aria-label="Edit the minutes goal"]').trigger('click');
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Delete goal')!
+      .trigger('click');
+    await flushPromises();
+
+    expect(api.deleteReadingGoal).toHaveBeenCalledWith('g-minutes');
+    expect(wrapper.findAll('li.goal')).toHaveLength(1);
+    expect(wrapper.find(addButton).exists()).toBe(true);
+  });
+
+  it('keeps the goal when the delete fails', async () => {
+    api.getReadingGoals.mockResolvedValue([goal('books', 24, 0)]);
+    api.deleteReadingGoal.mockRejectedValue(new Error('Failed to delete the reading goal'));
+    const wrapper = await mountGoals();
+    await wrapper.get('[aria-label="Edit the books goal"]').trigger('click');
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Delete goal')!
+      .trigger('click');
+    await flushPromises();
+
+    expect(wrapper.get('[role="alert"]').text()).toBe('Failed to delete the reading goal');
+    expect(wrapper.findAll('li.goal')).toHaveLength(1);
+  });
+
+  describe('on Home', () => {
+    afterEach(() => vi.useRealTimers());
+
+    it('titles the goals and sums up what is left, on schedule or not', async () => {
+      // Halfway through the year (UTC).
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date(Date.UTC(YEAR, 6, 2, 12)) });
+      api.getReadingGoals.mockResolvedValue([goal('books', 24, 18), goal('minutes', 6000, 1000)]);
+      const behind = await mountGoals('home');
+      expect(behind.get('h2').text()).toBe(`Your ${YEAR} goals`);
+      expect(behind.get('.summary').text()).toBe('6 books and 5,000 minutes to go.');
+      expect(behind.text()).toContain('75%');
+
+      api.getReadingGoals.mockResolvedValue([goal('books', 24, 18), goal('minutes', 6000, 3500)]);
+      const ahead = await mountGoals('home');
+      expect(ahead.get('.summary').text()).toBe('On schedule · 6 books and 2,500 minutes to go.');
+    });
+
+    it('leaves reached goals out of the summary', async () => {
+      api.getReadingGoals.mockResolvedValue([goal('books', 24, 30), goal('minutes', 6000, 10)]);
+      const one = await mountGoals('home');
+      expect(one.get('.summary').text()).toMatch(/5,990 minutes to go\.$/);
+
+      api.getReadingGoals.mockResolvedValue([goal('books', 24, 30)]);
+      const all = await mountGoals('home');
+      expect(all.get('.summary').text()).toBe('Every goal reached. Raise one if you want more.');
+    });
+
+    it('has no summary without goals', async () => {
+      api.getReadingGoals.mockResolvedValue([]);
+      const wrapper = await mountGoals('home');
+      expect(wrapper.find('.summary').exists()).toBe(false);
+    });
   });
 });

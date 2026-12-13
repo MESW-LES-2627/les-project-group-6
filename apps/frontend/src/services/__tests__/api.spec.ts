@@ -186,6 +186,21 @@ const endpoints: Endpoint[] = [
     error: 'nope',
   },
   {
+    name: 'updateReadingGoal',
+    call: () => api.updateReadingGoal('g1', { target: 30 }),
+    method: 'PUT',
+    url: '/api/profile/goals/g1',
+    body: { target: 30 },
+    error: 'nope',
+  },
+  {
+    name: 'deleteReadingGoal',
+    call: () => api.deleteReadingGoal('g1'),
+    method: 'DELETE',
+    url: '/api/profile/goals/g1',
+    error: 'nope',
+  },
+  {
     name: 'createReadingGoal',
     call: () => api.createReadingGoal({ metric: 'books', target: 24 }),
     method: 'POST',

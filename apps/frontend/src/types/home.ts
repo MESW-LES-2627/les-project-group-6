@@ -83,21 +83,3 @@ export interface TrendingBook {
   cover: string;
   note: string;
 }
-
-// ---------------------------------------------------------------------------
-// Sections whose features are not built yet (mock data in src/mocks/home.ts)
-// ---------------------------------------------------------------------------
-
-export interface YearGoals {
-  year: number;
-  booksRead: number;
-  booksGoal: number;
-  minutesRead: number;
-  minutesGoal: number;
-  onSchedule: boolean;
-}
-
-/** The home sections still on mock data until their features exist. */
-export interface UnbuiltHomeSections {
-  goals: YearGoals;
-}

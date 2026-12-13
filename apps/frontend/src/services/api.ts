@@ -1759,3 +1759,18 @@ export async function createReadingGoal(goal: {
 }): Promise<ApiReadingGoal> {
   return sendJson('POST', '/profile/goals', goal, 'Failed to save the reading goal');
 }
+
+/** Changes a goal's target; goals are private and can change at any time. */
+export async function updateReadingGoal(
+  goalId: string,
+  change: { target: number },
+): Promise<ApiReadingGoal> {
+  return sendJson('PUT', `/profile/goals/${id(goalId)}`, change, 'Failed to save the reading goal');
+}
+
+export async function deleteReadingGoal(goalId: string): Promise<void> {
+  await ensureOk(
+    await apiFetch(`/profile/goals/${id(goalId)}`, { method: 'DELETE' }),
+    'Failed to delete the reading goal',
+  );
+}
