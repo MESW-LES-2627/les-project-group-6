@@ -79,6 +79,10 @@ import { GroupCoverService } from '../features/group/group-cover-service.js';
 import { ProfilePhotoService } from '../features/user/profile-photo-service.js';
 import { profilePhotoRoutes } from '../features/user/profile-photo-routes.js';
 import { groupCoverRoutes } from '../features/group/group-cover-routes.js';
+import { ReadingGoalProgress } from '../features/reading-goal/goal-progress.js';
+import type { IReadingGoalRepository } from '../features/reading-goal/reading-goal-repository.js';
+import { readingGoalRoutes } from '../features/reading-goal/reading-goal-routes.js';
+import { ReadingGoalService } from '../features/reading-goal/reading-goal-service.js';
 
 export interface ApiDependencies {
   /** Verifies session tokens; without it every protected route answers 401. */
@@ -99,6 +103,8 @@ export interface ApiDependencies {
   readingSessionRepository?: IReadingSessionRepository;
   readingActivityQuery?: ReadingActivityQuery;
   readingProgressQuery?: ReadingProgressQuery;
+  /** The reader's yearly goals (#263, F-READ-05). */
+  readingGoalRepository?: IReadingGoalRepository;
   reviewRepository?: IReviewRepository;
   reviewQuery?: ReviewQuery;
   /** Friends' activity feed on the home page (F-SOC-03). */
@@ -144,6 +150,7 @@ export function apiRouter(deps: ApiDependencies = {}): Router {
     readingSessionRepository,
     readingActivityQuery,
     readingProgressQuery,
+    readingGoalRepository,
     reviewRepository,
     reviewQuery,
     activityQuery,
@@ -367,6 +374,17 @@ export function apiRouter(deps: ApiDependencies = {}): Router {
         new LibraryFolderService(
           folderRepository,
           new ReadingStatusLibraryMembership(readingStatusRepository),
+        ),
+      ),
+    );
+  }
+
+  if (readingGoalRepository && readingActivityQuery && readingProgressQuery) {
+    router.use(
+      readingGoalRoutes(
+        new ReadingGoalService(
+          readingGoalRepository,
+          new ReadingGoalProgress(readingActivityQuery, readingProgressQuery),
         ),
       ),
     );

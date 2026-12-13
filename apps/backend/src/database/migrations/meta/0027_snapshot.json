@@ -1,5 +1,5 @@
 {
-  "id": "23b44754-efcc-47e2-ac21-4ab850c5fccf",
+  "id": "fc50f777-5b1a-4800-86d5-3c6eb9503229",
   "prevId": "d4ed6d84-ad8f-4dcb-ba81-0e8dbdaad801",
   "version": "7",
   "dialect": "postgresql",
@@ -1392,6 +1392,13 @@
       "name": "reading_goals",
       "schema": "",
       "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
         "user_id": {
           "name": "user_id",
           "type": "uuid",
@@ -1404,17 +1411,17 @@
           "primaryKey": false,
           "notNull": true
         },
-        "target_books": {
-          "name": "target_books",
-          "type": "integer",
+        "metric": {
+          "name": "metric",
+          "type": "varchar(10)",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
-        "target_minutes": {
-          "name": "target_minutes",
+        "target": {
+          "name": "target",
           "type": "integer",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "created_at": {
           "name": "created_at",
@@ -1443,22 +1450,27 @@
           "onUpdate": "no action"
         }
       },
-      "compositePrimaryKeys": {
-        "reading_goals_pkey": {
-          "name": "reading_goals_pkey",
-          "columns": ["user_id", "year"]
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "reading_goals_user_year_metric_key": {
+          "name": "reading_goals_user_year_metric_key",
+          "nullsNotDistinct": false,
+          "columns": ["user_id", "year", "metric"]
         }
       },
-      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
         "reading_goals_year_check": {
           "name": "reading_goals_year_check",
           "value": "\"reading_goals\".\"year\" BETWEEN 2000 AND 2100"
         },
+        "reading_goals_metric_check": {
+          "name": "reading_goals_metric_check",
+          "value": "\"reading_goals\".\"metric\" IN ('books', 'minutes')"
+        },
         "reading_goals_target_check": {
           "name": "reading_goals_target_check",
-          "value": "(\"reading_goals\".\"target_books\" IS NOT NULL OR \"reading_goals\".\"target_minutes\" IS NOT NULL)\n        AND (\"reading_goals\".\"target_books\" IS NULL OR \"reading_goals\".\"target_books\" > 0)\n        AND (\"reading_goals\".\"target_minutes\" IS NULL OR \"reading_goals\".\"target_minutes\" > 0)"
+          "value": "\"reading_goals\".\"target\" > 0"
         }
       },
       "isRLSEnabled": false

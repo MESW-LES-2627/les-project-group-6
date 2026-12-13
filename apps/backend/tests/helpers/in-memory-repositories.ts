@@ -1,4 +1,12 @@
 import type { ImageBucket } from '../../src/features/image-upload/image.js';
+import type { IReadingGoalRepository } from '../../src/features/reading-goal/reading-goal-repository.js';
+import {
+  GoalTakenError,
+  type GoalMetric,
+  type GoalYear,
+  type ReadingGoal,
+  type ReadingGoalId,
+} from '../../src/features/reading-goal/reading-goal.js';
 import type { ImageStorage, UploadTicket } from '../../src/features/image-upload/image-storage.js';
 import { BusinessRuleViolationError } from '../../src/utils/errors.js';
 import { Isbn13, type Book, type BookId } from '../../src/features/book/book.js';
@@ -686,5 +694,46 @@ export class InMemoryImageStorage implements ImageStorage {
     return new Map(
       paths.map((p) => [p, `https://storage.test/sign/${bucket}/${p}?ttl=${seconds}`]),
     );
+  }
+}
+
+export class InMemoryReadingGoalRepository implements IReadingGoalRepository {
+  private readonly goals = new Map<string, ReadingGoal>();
+
+  async findById(id: ReadingGoalId): Promise<ReadingGoal | null> {
+    return this.goals.get(id.value) ?? null;
+  }
+
+  async findForUser(userId: UserId, year?: GoalYear): Promise<ReadingGoal[]> {
+    return [...this.goals.values()]
+      .filter((g) => g.isOwnedBy(userId) && (!year || g.year.value === year.value))
+      .sort((a, b) => b.year.value - a.year.value || a.metric.localeCompare(b.metric));
+  }
+
+  async findFor(userId: UserId, year: GoalYear, metric: GoalMetric): Promise<ReadingGoal | null> {
+    return (
+      [...this.goals.values()].find((g) => g.isOwnedBy(userId) && g.covers(year, metric)) ?? null
+    );
+  }
+
+  async add(goal: ReadingGoal): Promise<void> {
+    this.ensureFree(goal);
+    this.goals.set(goal.id.value, goal);
+  }
+
+  async save(goal: ReadingGoal): Promise<void> {
+    this.ensureFree(goal);
+    this.goals.set(goal.id.value, goal);
+  }
+
+  async delete(id: ReadingGoalId): Promise<void> {
+    this.goals.delete(id.value);
+  }
+
+  private ensureFree(goal: ReadingGoal): void {
+    const taken = [...this.goals.values()].some(
+      (g) => !g.id.equals(goal.id) && g.isOwnedBy(goal.userId) && g.covers(goal.year, goal.metric),
+    );
+    if (taken) throw new GoalTakenError(goal.year, goal.metric);
   }
 }

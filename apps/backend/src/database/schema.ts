@@ -52,15 +52,17 @@ export const users = pgTable(
   ],
 );
 
-// #263 (F-READ-05): a reader's goal for one calendar year, in books, minutes or both.
-// Progress is not stored: it comes from the books finished and the sessions of that year.
+// #263 (F-READ-05): a reader's goal for one calendar year, in books or in minutes. At most
+// one goal per metric and year, so two a year. Progress is not stored: it comes from the
+// books finished and the sessions of that year.
 export const readingGoals = pgTable(
   'reading_goals',
   {
+    id: uuid().defaultRandom().primaryKey().notNull(),
     userId: uuid('user_id').notNull(),
     year: integer().notNull(),
-    targetBooks: integer('target_books'),
-    targetMinutes: integer('target_minutes'),
+    metric: varchar({ length: 10 }).notNull(),
+    target: integer().notNull(),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' })
       .default(sql`CURRENT_TIMESTAMP`)
       .notNull(),
@@ -69,19 +71,15 @@ export const readingGoals = pgTable(
       .notNull(),
   },
   (table) => [
-    primaryKey({ columns: [table.userId, table.year], name: 'reading_goals_pkey' }),
     foreignKey({
       columns: [table.userId],
       foreignColumns: [users.id],
       name: 'reading_goals_user_id_fkey',
     }).onDelete('cascade'),
+    unique('reading_goals_user_year_metric_key').on(table.userId, table.year, table.metric),
     check('reading_goals_year_check', sql`${table.year} BETWEEN 2000 AND 2100`),
-    check(
-      'reading_goals_target_check',
-      sql`(${table.targetBooks} IS NOT NULL OR ${table.targetMinutes} IS NOT NULL)
-        AND (${table.targetBooks} IS NULL OR ${table.targetBooks} > 0)
-        AND (${table.targetMinutes} IS NULL OR ${table.targetMinutes} > 0)`,
-    ),
+    check('reading_goals_metric_check', sql`${table.metric} IN ('books', 'minutes')`),
+    check('reading_goals_target_check', sql`${table.target} > 0`),
   ],
 );
 
