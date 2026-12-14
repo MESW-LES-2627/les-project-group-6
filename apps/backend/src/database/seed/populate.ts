@@ -25,7 +25,7 @@ import {
   users,
   userTags,
 } from '../schema.js';
-import { dayMinutesCountForStreak } from '../../features/user/streak-rules.js';
+import { dayMinutesCountForStreak } from '../../features/statistics/streak-rules.js';
 import { Email, User, UserId, Username } from '../../features/user/user.js';
 import {
   BOOKS,

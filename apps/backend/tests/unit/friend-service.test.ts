@@ -4,13 +4,13 @@ import assert from 'node:assert/strict';
 import { InMemoryFriendRepository } from '../helpers/in-memory-repositories.js';
 import type { IUserRepository } from '../../src/features/user/user-repository.js';
 import { Email, User, UserId, Username } from '../../src/features/user/user.js';
-import { FriendService } from '../../src/features/friend/friend-service.js';
+import { FriendService } from '../../src/features/social/friend/friend-service.js';
 import {
   CannotFriendSelfError,
   FriendshipNotFoundError,
   FriendshipNotPendingError,
   UnauthorizedFriendshipActionError,
-} from '../../src/features/friend/friend.js';
+} from '../../src/features/social/friend/friend.js';
 import { InvalidValueError } from '../../src/utils/errors.js';
 
 class FakeUserRepository implements IUserRepository {

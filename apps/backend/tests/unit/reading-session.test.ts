@@ -2,14 +2,14 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { BookId } from '../../src/features/book/book.js';
-import { PageProgress } from '../../src/features/reading-status/reading-state.js';
+import { PageProgress } from '../../src/features/reading/status/reading-state.js';
 import {
   EndPageBeforeStartError,
   MAX_COUNTED_SECONDS,
   NotSessionOwnerError,
   ReadingSession,
   SessionAlreadyFinishedError,
-} from '../../src/features/reading-session/reading-session.js';
+} from '../../src/features/reading/session/reading-session.js';
 import { UserId } from '../../src/features/user/user.js';
 
 const START = new Date('2026-10-31T10:00:00Z');

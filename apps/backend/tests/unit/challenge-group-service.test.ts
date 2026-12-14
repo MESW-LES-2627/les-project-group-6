@@ -1,8 +1,8 @@
 // @req F-GRP-01 F-GRP-04 F-GRP-03
 import { test, describe, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { ChallengeGroupService } from '../../src/features/challenge-group/challenge-group-service.js';
-import { InvalidWinMetricError } from '../../src/features/challenge-group/challenge-group.js';
+import { ChallengeGroupService } from '../../src/features/groups/challenge/challenge-group-service.js';
+import { InvalidWinMetricError } from '../../src/features/groups/challenge/challenge-group.js';
 import { Email, User, UserId, Username } from '../../src/features/user/user.js';
 import { NotFoundError } from '../../src/utils/errors.js';
 import {

@@ -2,8 +2,8 @@
 import { test, describe, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { Book } from '../../src/features/book/book.js';
-import type { ReadingStatusType } from '../../src/features/reading-status/reading-state.js';
-import { ReadingStatus } from '../../src/features/reading-status/reading-status.js';
+import type { ReadingStatusType } from '../../src/features/reading/status/reading-state.js';
+import { ReadingStatus } from '../../src/features/reading/status/reading-status.js';
 import { ReviewService } from '../../src/features/review/review-service.js';
 import { InvalidRatingError, ReviewNotAllowedError } from '../../src/features/review/review.js';
 import { Email, User, UserId, Username } from '../../src/features/user/user.js';

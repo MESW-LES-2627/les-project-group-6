@@ -2,9 +2,9 @@
 import { beforeEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BookId } from '../../src/features/book/book.js';
-import type { LibraryMembership } from '../../src/features/library-folder/library-membership.js';
-import { LibraryTagService } from '../../src/features/library-tag/library-tag-service.js';
-import { InvalidTagNameError } from '../../src/features/library-tag/tag.js';
+import type { LibraryMembership } from '../../src/features/library/folders/library-membership.js';
+import { LibraryTagService } from '../../src/features/library/tags/library-tag-service.js';
+import { InvalidTagNameError } from '../../src/features/library/tags/tag.js';
 import { UserId } from '../../src/features/user/user.js';
 import { NotFoundError } from '../../src/utils/errors.js';
 import { InMemoryTagRepository } from '../helpers/in-memory-repositories.js';

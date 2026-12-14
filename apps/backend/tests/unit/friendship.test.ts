@@ -7,7 +7,7 @@ import {
   Friendship,
   FriendshipNotPendingError,
   UnauthorizedFriendshipActionError,
-} from '../../src/features/friend/friend.js';
+} from '../../src/features/social/friend/friend.js';
 
 describe('Friendship Entity', () => {
   const aliceId = UserId.generate();

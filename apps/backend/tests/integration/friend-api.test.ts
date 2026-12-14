@@ -3,7 +3,7 @@ import { after, beforeEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../../src/app.js';
 import { createDb } from '../../src/database/pool.js';
-import { DrizzleFriendRepository } from '../../src/features/friend/friend-repository.js';
+import { DrizzleFriendRepository } from '../../src/features/social/friend/friend-repository.js';
 import { DrizzleUserRepository } from '../../src/features/user/user-repository.js';
 import { Email, User, UserId, Username } from '../../src/features/user/user.js';
 import { authHeader, FakeAuthProvider } from '../helpers/auth.js';

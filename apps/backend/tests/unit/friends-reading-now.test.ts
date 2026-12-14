@@ -2,8 +2,8 @@
 import { beforeEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Book } from '../../src/features/book/book.js';
-import { FriendsReadingNowService } from '../../src/features/friend/friends-reading-now.js';
-import { ReadingSession } from '../../src/features/reading-session/reading-session.js';
+import { FriendsReadingNowService } from '../../src/features/social/friend/friends-reading-now.js';
+import { ReadingSession } from '../../src/features/reading/session/reading-session.js';
 import { UserId } from '../../src/features/user/user.js';
 import {
   InMemoryBookRepository,

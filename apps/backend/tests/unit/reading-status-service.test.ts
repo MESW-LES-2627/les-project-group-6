@@ -1,18 +1,18 @@
 // @req F-LIB-01 F-READ-02 F-READ-04 F-BOOK-02
 import { test, describe, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { ReadingStatusService } from '../../src/features/reading-status/reading-status-service.js';
+import { ReadingStatusService } from '../../src/features/reading/status/reading-status-service.js';
 import { Book, BookId } from '../../src/features/book/book.js';
 import {
   InvalidPageProgressError,
   InvalidReadingTransitionError,
-} from '../../src/features/reading-status/reading-state.js';
+} from '../../src/features/reading/status/reading-state.js';
 import {
   ProgressNotAllowedError,
   ReadingStatus,
-} from '../../src/features/reading-status/reading-status.js';
+} from '../../src/features/reading/status/reading-status.js';
 import { UserId } from '../../src/features/user/user.js';
-import type { StreakService } from '../../src/features/user/streak-service.js';
+import type { StreakService } from '../../src/features/statistics/streak-service.js';
 import { NotFoundError } from '../../src/utils/errors.js';
 import {
   InMemoryBookRepository,

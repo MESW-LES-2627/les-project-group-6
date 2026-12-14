@@ -1,8 +1,8 @@
 import type { Clock } from '../../utils/clock.js';
 import { BookId, type Book } from '../book/book.js';
 import type { IBookRepository } from '../book/book-repository.js';
-import type { ReadingActivityQuery } from '../reading-session/reading-activity-query.js';
-import type { ReadingProgressQuery } from '../reading-status/reading-progress-query.js';
+import type { ReadingActivityQuery } from '../reading/session/reading-activity-query.js';
+import type { ReadingProgressQuery } from '../reading/status/reading-progress-query.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const WEEK_MS = 7 * DAY_MS;

@@ -2,14 +2,14 @@
 import { test, describe, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { Book } from '../../src/features/book/book.js';
-import { ReadingSessionService } from '../../src/features/reading-session/reading-session-service.js';
-import { ReadingStatusService } from '../../src/features/reading-status/reading-status-service.js';
+import { ReadingSessionService } from '../../src/features/reading/session/reading-session-service.js';
+import { ReadingStatusService } from '../../src/features/reading/status/reading-status-service.js';
 import { Email, User, UserId, Username } from '../../src/features/user/user.js';
-import { StreakService } from '../../src/features/user/streak-service.js';
+import { StreakService } from '../../src/features/statistics/streak-service.js';
 import {
   dayMinutesCountForStreak,
   progressCountsForStreak,
-} from '../../src/features/user/streak-rules.js';
+} from '../../src/features/statistics/streak-rules.js';
 import { InvalidValueError, NotFoundError } from '../../src/utils/errors.js';
 import {
   InMemoryBookRepository,

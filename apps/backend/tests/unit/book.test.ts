@@ -7,7 +7,7 @@ import {
   InvalidIsbnError,
   InvalidPublishedYearError,
 } from '../../src/features/book/book.js';
-import { InvalidPageProgressError } from '../../src/features/reading-status/reading-state.js';
+import { InvalidPageProgressError } from '../../src/features/reading/status/reading-state.js';
 
 describe('Book', () => {
   test('create generates an identity and wraps fields in value objects', () => {

@@ -1,8 +1,8 @@
 import { ForbiddenError, NotFoundError } from '../../utils/errors.js';
 import { BookId } from '../book/book.js';
 import type { IBookRepository } from '../book/book-repository.js';
-import type { IFriendRepository } from '../friend/friend-repository.js';
-import type { IReadingStatusRepository } from '../reading-status/reading-status-repository.js';
+import type { IFriendRepository } from '../social/friend/friend-repository.js';
+import type { IReadingStatusRepository } from '../reading/status/reading-status-repository.js';
 import { CanViewProfile } from '../user/profile-visibility.js';
 import { UserId } from '../user/user.js';
 import type { IUserRepository } from '../user/user-repository.js';

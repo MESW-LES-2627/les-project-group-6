@@ -253,9 +253,9 @@ A book in a reader's library is Not started, In progress, Finished or Did not fi
 
 | Pattern role | Concrete implementation | Explanation |
 | --- | --- | --- |
-| Context | [`ReadingStatus`](../apps/backend/src/features/reading-status/reading-status.ts) | Holds the current `state` and delegates `startReading`, `finish`, `abandon`, progress updates to it |
-| State | [`ReadingState`](../apps/backend/src/features/reading-status/reading-state.ts) (abstract) | Declares the transitions and the flags `tracksProgress` and `allowsReview` |
-| Concrete states | `NotStarted`, `InProgress`, `Finished`, `DidNotFinish` in [`reading-state.ts`](../apps/backend/src/features/reading-status/reading-state.ts) | Each returns the next state or throws `InvalidReadingTransitionError` |
+| Context | [`ReadingStatus`](../apps/backend/src/features/reading/status/reading-status.ts) | Holds the current `state` and delegates `startReading`, `finish`, `abandon`, progress updates to it |
+| State | [`ReadingState`](../apps/backend/src/features/reading/status/reading-state.ts) (abstract) | Declares the transitions and the flags `tracksProgress` and `allowsReview` |
+| Concrete states | `NotStarted`, `InProgress`, `Finished`, `DidNotFinish` in [`reading-state.ts`](../apps/backend/src/features/reading/status/reading-state.ts) | Each returns the next state or throws `InvalidReadingTransitionError` |
 
 **Illustration:** the `ReadingStatus` and `ReadingState` classes in the [iteration 2 class diagram](#223-iteration-2).
 
@@ -277,10 +277,10 @@ When a member joins a group, the chat announces them and a book club adds its ro
 
 | Pattern role | Concrete implementation | Explanation |
 | --- | --- | --- |
-| Subject | [`GroupInviteService`](../apps/backend/src/features/group-invite/group-invite-service.ts), [`ReadingSessionService`](../apps/backend/src/features/reading-session/reading-session-service.ts) | Notify every listener after an invite is accepted or a session finishes |
-| Event | `MemberJoined` in [`group.ts`](../apps/backend/src/features/group/group.ts), `SessionCompleted` in [`reading-session-service.ts`](../apps/backend/src/features/reading-session/reading-session-service.ts) | Plain values: ids and dates |
+| Subject | [`GroupInviteService`](../apps/backend/src/features/groups/invite/group-invite-service.ts), [`ReadingSessionService`](../apps/backend/src/features/reading/session/reading-session-service.ts) | Notify every listener after an invite is accepted or a session finishes |
+| Event | `MemberJoined` in [`group.ts`](../apps/backend/src/features/groups/group/group.ts), `SessionCompleted` in [`reading-session-service.ts`](../apps/backend/src/features/reading/session/reading-session-service.ts) | Plain values: ids and dates |
 | Observer | `MemberJoinedListener`, `SessionCompletedListener` | One method each: `memberJoined(event)`, `sessionCompleted(event)` |
-| Concrete observers | [`JoinAnnouncer`](../apps/backend/src/features/group-chat/join-announcer.ts), [`BookClubService`](../apps/backend/src/features/book-club/book-club-service.ts) | Post "X joined the group"; add the round book to the new member's library |
+| Concrete observers | [`JoinAnnouncer`](../apps/backend/src/features/groups/chat/join-announcer.ts), [`BookClubService`](../apps/backend/src/features/groups/book-club/book-club-service.ts) | Post "X joined the group"; add the round book to the new member's library |
 | Wiring | [`router.ts`](../apps/backend/src/api/router.ts) | Builds the listener lists when the app starts |
 
 **Illustration:** the dotted event arrows in the [iteration 2 class diagram](#223-iteration-2).
@@ -318,7 +318,7 @@ Another catalogue (for example Google Books) is one new adapter; the service and
 
 #### Problem in context
 
-A challenge can be won on minutes, pages, books or a streak (`WIN_METRICS` in [`challenge-group.ts`](../apps/backend/src/features/challenge-group/challenge-group.ts)). Only minutes is scored today, but the other metrics are planned. A single `scoreFor(metric)` method with a `switch` would put every metric's query in one class and force edits there whenever a metric is added.
+A challenge can be won on minutes, pages, books or a streak (`WIN_METRICS` in [`challenge-group.ts`](../apps/backend/src/features/groups/challenge/challenge-group.ts)). Only minutes is scored today, but the other metrics are planned. A single `scoreFor(metric)` method with a `switch` would put every metric's query in one class and force edits there whenever a metric is added.
 
 #### The pattern: selection and implementation
 
@@ -328,10 +328,10 @@ A challenge can be won on minutes, pages, books or a streak (`WIN_METRICS` in [`
 
 | Pattern role | Concrete implementation | Explanation |
 | --- | --- | --- |
-| Strategy | [`ScoreStrategy`](../apps/backend/src/features/challenge-group/standings-query.ts) | One method, `byBook(group, memberIds)`, returning each member's per-book score |
-| Concrete strategy | [`CountedMinutesScore`](../apps/backend/src/features/challenge-group/standings-query.ts) | Counts the minutes that count inside the challenge period, through `ReadingActivityQuery` |
-| Context | [`StandingsQuery`](../apps/backend/src/features/challenge-group/standings-query.ts) | Looks up `strategies[winMetric]` and returns `null` for a metric that is not scored yet |
-| Variant key | [`WinMetric`](../apps/backend/src/features/challenge-group/challenge-group.ts) | `minutes`, `pages`, `books`, `streak`; validates the metric coming from the API |
+| Strategy | [`ScoreStrategy`](../apps/backend/src/features/groups/challenge/standings-query.ts) | One method, `byBook(group, memberIds)`, returning each member's per-book score |
+| Concrete strategy | [`CountedMinutesScore`](../apps/backend/src/features/groups/challenge/standings-query.ts) | Counts the minutes that count inside the challenge period, through `ReadingActivityQuery` |
+| Context | [`StandingsQuery`](../apps/backend/src/features/groups/challenge/standings-query.ts) | Looks up `strategies[winMetric]` and returns `null` for a metric that is not scored yet |
+| Variant key | [`WinMetric`](../apps/backend/src/features/groups/challenge/challenge-group.ts) | `minutes`, `pages`, `books`, `streak`; validates the metric coming from the API |
 
 **Illustration:** `ScoreStrategy` and `CountedMinutesScore` in the [iteration 3 class diagram](#224-iteration-3).
 
@@ -343,7 +343,7 @@ A new metric is one new class registered in the map; `StandingsQuery` and the le
 
 ### 6.1. Shotgun surgery: the streak rules
 
-**Location and evidence.** What counts as a reading day lives in [`streak-rules.ts`](../apps/backend/src/features/user/streak-rules.ts), but [`ReadingStatusService`](../apps/backend/src/features/reading-status/reading-status-service.ts) imports `progressCountsForStreak` and calls `StreakService.recordReadToday` directly, and [`ReadingSessionService`](../apps/backend/src/features/reading-session/reading-session-service.ts) calls `StreakService.recordSession` after every finished session. Since iteration 3 (#193) the session rule (5+ counted minutes in a day, summed over sessions) is applied inside `StreakService`, so Reading session no longer knows the rule, only that the streak must hear about each session.
+**Location and evidence.** What counts as a reading day lives in [`streak-rules.ts`](../apps/backend/src/features/statistics/streak-rules.ts), but [`ReadingStatusService`](../apps/backend/src/features/reading/status/reading-status-service.ts) imports `progressCountsForStreak` and calls `StreakService.recordReadToday` directly, and [`ReadingSessionService`](../apps/backend/src/features/reading/session/reading-session-service.ts) calls `StreakService.recordSession` after every finished session. Since iteration 3 (#193) the session rule (5+ counted minutes in a day, summed over sessions) is applied inside `StreakService`, so Reading session no longer knows the rule, only that the streak must hear about each session.
 
 **Design consequences.** A change to the streak (for example the planned "streak freeze") touches Users, Reading session and Reading status. The links are strong, between far-apart modules, and about rules that change often: the unbalanced links in the [change analysis of iteration 2](#42-scenario-2--adding-reader-badges-iteration-2). The Users module also mixes stable profile data with the volatile streak.
 
@@ -353,7 +353,7 @@ A new metric is one new class registered in the map; `StandingsQuery` and the le
 
 ### 6.2. Duplicated code: challenge and round periods
 
-**Location and evidence.** [`ChallengePeriod`](../apps/backend/src/features/challenge-group/challenge-group.ts) and [`RoundPeriod`](../apps/backend/src/features/book-club/book-club.ts) both parse a start and an end day, reject an end before the start, cap the length at 365 days, and expose `startsAt` and `endsAt` as half-open ranges. The two implementations differ only in the field names (`endDate` vs `deadline`) and the error type.
+**Location and evidence.** [`ChallengePeriod`](../apps/backend/src/features/groups/challenge/challenge-group.ts) and [`RoundPeriod`](../apps/backend/src/features/groups/book-club/book-club.ts) both parse a start and an end day, reject an end before the start, cap the length at 365 days, and expose `startsAt` and `endsAt` as half-open ranges. The two implementations differ only in the field names (`endDate` vs `deadline`) and the error type.
 
 **Design consequences.** A change to the date rules (for example a timezone, a maximum length or a leap-day rule) has to be made twice. The two aggregates are far apart and the rules change together, so this is duplicated knowledge rather than a deliberate copy.
 
@@ -363,7 +363,7 @@ A new metric is one new class registered in the map; `StandingsQuery` and the le
 
 ### 6.3. Duplicated code: group membership
 
-**Location and evidence.** [`ChallengeGroup`](../apps/backend/src/features/challenge-group/challenge-group.ts) and [`BookClub`](../apps/backend/src/features/book-club/book-club.ts) each keep a private `_members` array, an `adminId`, a `members` getter and an `isMember` method, and each creates the admin's first `Membership` in its `create` factory. [`GroupRoster`](../apps/backend/src/features/group/group.ts) repeats `isMember`, `isAdmin`, `requireCanLeave` and `requireMember` for the read side. The [iteration 3 class diagram](#224-iteration-3) still shows the target `Group` abstraction, but the code does not implement it.
+**Location and evidence.** [`ChallengeGroup`](../apps/backend/src/features/groups/challenge/challenge-group.ts) and [`BookClub`](../apps/backend/src/features/groups/book-club/book-club.ts) each keep a private `_members` array, an `adminId`, a `members` getter and an `isMember` method, and each creates the admin's first `Membership` in its `create` factory. [`GroupRoster`](../apps/backend/src/features/groups/group/group.ts) repeats `isMember`, `isAdmin`, `requireCanLeave` and `requireMember` for the read side. The [iteration 3 class diagram](#224-iteration-3) still shows the target `Group` abstraction, but the code does not implement it.
 
 **Design consequences.** A membership rule (for example "the admin cannot leave while others remain") has to be kept in three places. The two aggregates are separate roots, which is correct, but the membership value is the same concept in both.
 
