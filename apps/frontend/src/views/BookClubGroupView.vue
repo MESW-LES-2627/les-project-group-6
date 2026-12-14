@@ -244,7 +244,9 @@ async function startRound() {
           </section>
 
           <section v-if="isMember" class="section" aria-labelledby="conversation-title">
-            <h2 id="conversation-title" class="section-title heading-gap">Club conversation</h2>
+            <h2 id="conversation-title" class="section-title heading-gap" tabindex="-1">
+              Club conversation
+            </h2>
             <GroupChat
               :messages="club.messages"
               :me="me"

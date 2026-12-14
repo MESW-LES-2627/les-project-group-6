@@ -130,6 +130,41 @@ export async function getMe(): Promise<ApiMe> {
   return response.json() as Promise<ApiMe>;
 }
 
+export interface ApiNotification {
+  id: string;
+  kind: 'friend-request' | 'group-invite' | 'chat-message';
+  sourceId: string;
+  actorName: string | null;
+  groupId: string | null;
+  groupName: string | null;
+  createdAt: string;
+  readAt: string | null;
+}
+
+export function getNotifications(signal: AbortSignal, before?: string) {
+  return getJson<{ items: ApiNotification[]; nextCursor: string | null }>(
+    `/me/notifications${before ? `?before=${encodeURIComponent(before)}` : ''}`,
+    'Could not load notifications',
+    { signal },
+  );
+}
+
+export function getUnreadNotificationCount(signal: AbortSignal) {
+  return getJson<{ count: number }>(
+    '/me/notifications/unread-count',
+    'Could not load unread count',
+    { signal },
+  );
+}
+
+export function markNotificationRead(id: string, signal: AbortSignal) {
+  return getJson<{ readAt: string }>(
+    `/me/notifications/${encodeURIComponent(id)}/read`,
+    'Could not mark the notification as read',
+    { method: 'PATCH', signal },
+  );
+}
+
 /** The reader's live streak statistics and 28-day reading calendar grid. */
 export async function getStreak(): Promise<ApiStreak> {
   const response = await ensureOk(await apiFetch('/me/streak'), 'Failed to load your streak');

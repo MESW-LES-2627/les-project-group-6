@@ -1,6 +1,7 @@
-// @req F-GRP-03 F-GRP-07 F-GRP-08 F-GRP-02
+// @req F-GRP-03 F-GRP-07 F-GRP-08 F-GRP-02 F-NOT-01
 import { flushPromises, mount } from '@vue/test-utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createMemoryHistory, createRouter } from 'vue-router';
 
 import router from '@/router';
 import {
@@ -191,6 +192,30 @@ describe('GroupDetailView', () => {
     vi.clearAllMocks();
     getFriends.mockResolvedValue([]);
     getGroupInvites.mockResolvedValue([]);
+  });
+
+  it('focuses the conversation when a chat notification opens the current group', async () => {
+    getChallengeGroup.mockResolvedValueOnce(apiGroup);
+    getGroupMessages.mockResolvedValue([]);
+    const navigation = createRouter({
+      history: createMemoryHistory(),
+      routes: router.options.routes,
+    });
+    const location = { name: 'group-detail', params: { groupId: apiGroup.id } };
+    await navigation.push(location);
+    const wrapper = mount(GroupDetailView, {
+      props: { groupId: apiGroup.id },
+      global: { plugins: [navigation] },
+      attachTo: document.body,
+    });
+    try {
+      await flushPromises();
+      await navigation.push({ ...location, hash: '#conversation-title' });
+      await flushPromises();
+      expect(document.activeElement).toBe(wrapper.get('#conversation-title').element);
+    } finally {
+      wrapper.unmount();
+    }
   });
 
   it('sends a chat message on a challenge from the API', async () => {

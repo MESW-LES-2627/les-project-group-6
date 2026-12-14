@@ -33,7 +33,7 @@ export class GroupInviteService {
     if (await this.invites.hasPending(group.groupId, invitee)) {
       throw new InviteRuleError('This reader already has a pending invite');
     }
-    await this.invites.save(invite);
+    await this.invites.createInvite(invite, group.name);
     return invite;
   }
 

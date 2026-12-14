@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { RouterLink } from 'vue-router';
+import NotificationBell from './NotificationBell.vue';
 
-const props = defineProps<{
+defineProps<{
   initials: string;
   /** The reader's profile picture (F-PROF-01); without one the initials show. */
   photoUrl?: string | null;
-  unreadNotifications: number;
+  notificationRecipientId?: string;
 }>();
 
 const emit = defineEmits<{ 'sign-out': [] }>();
@@ -50,12 +51,6 @@ onBeforeUnmount(() => {
   document.removeEventListener('click', onDocumentClick);
   document.removeEventListener('keydown', onDocumentKeydown);
 });
-
-const notificationsLabel = computed(() =>
-  props.unreadNotifications > 0
-    ? `Notifications, ${props.unreadNotifications} unread`
-    : 'Notifications',
-);
 </script>
 
 <template>
@@ -81,25 +76,7 @@ const notificationsLabel = computed(() =>
       </nav>
 
       <div class="tools">
-        <button type="button" class="icon-button notifications" :aria-label="notificationsLabel">
-          <svg
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
-            <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
-          </svg>
-          <span v-if="unreadNotifications > 0" class="badge" aria-hidden="true">
-            {{ unreadNotifications > 9 ? '9+' : unreadNotifications }}
-          </span>
-        </button>
+        <NotificationBell v-if="notificationRecipientId" :key="notificationRecipientId" />
 
         <div ref="menuRoot" class="account">
           <button
@@ -149,6 +126,7 @@ const notificationsLabel = computed(() =>
 }
 
 .bar {
+  position: relative;
   display: flex;
   gap: var(--space-10);
   align-items: center;
@@ -222,23 +200,6 @@ const notificationsLabel = computed(() =>
 
 .icon-button:hover {
   background: var(--color-surface-hover);
-}
-
-.badge {
-  position: absolute;
-  top: 7px;
-  right: 6px;
-  min-width: 17px;
-  height: 17px;
-  padding: 0 var(--space-1);
-  border-radius: 9px;
-  background: var(--color-primary);
-  box-shadow: 0 0 0 2px var(--color-bg);
-  color: var(--color-on-primary-strong);
-  font-size: var(--font-size-2xs);
-  font-weight: 700;
-  line-height: 17px;
-  text-align: center;
 }
 
 .account {

@@ -1,7 +1,9 @@
-import { and, desc, eq, or } from 'drizzle-orm';
+import { and, desc, eq, or, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { friendships, users } from '../../../database/schema.js';
 import { UserId } from '../../user/user.js';
+import { NotificationRepository } from '../notifications/notification-repository.js';
+import type { NotificationService } from '../notifications/notification-service.js';
 import { Friendship, FriendshipId, friendshipStatusOf } from './friend.js';
 
 /** A friend as the invite list shows them. */
@@ -39,6 +41,7 @@ function toRow(friendship: Friendship): FriendshipInsert {
 }
 
 export interface IFriendRepository {
+  createRequest(friendship: Friendship): Promise<{ friendship: Friendship; created: boolean }>;
   areFriends(a: UserId, b: UserId): Promise<boolean>;
   friendsOf(userId: UserId): Promise<FriendView[]>;
   findById(id: FriendshipId): Promise<Friendship | null>;
@@ -51,7 +54,28 @@ export interface IFriendRepository {
 const ACCEPTED = 'accepted';
 
 export class DrizzleFriendRepository implements IFriendRepository {
-  constructor(private readonly db: NodePgDatabase) {}
+  constructor(
+    private readonly db: NodePgDatabase,
+    private readonly notifications?: NotificationService,
+  ) {}
+
+  async createRequest(
+    friendship: Friendship,
+  ): Promise<{ friendship: Friendship; created: boolean }> {
+    return this.db.transaction(async (tx) => {
+      // Requests in either direction share the same lock, including concurrent retries.
+      const pair = [friendship.requesterId.value, friendship.addresseeId.value].sort().join(':');
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`friend:${pair}`}, 0))`);
+      const friends = new DrizzleFriendRepository(tx);
+      const existing = await friends.findBetween(friendship.requesterId, friendship.addresseeId);
+      if (existing && (existing.status === 'pending' || existing.status === 'accepted')) {
+        return { friendship: existing, created: false };
+      }
+      await friends.save(friendship);
+      await this.notifications?.friendRequested(new NotificationRepository(tx), friendship);
+      return { friendship, created: true };
+    });
+  }
 
   async areFriends(a: UserId, b: UserId): Promise<boolean> {
     const rows = await this.db

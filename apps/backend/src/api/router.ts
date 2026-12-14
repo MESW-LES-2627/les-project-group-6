@@ -80,8 +80,11 @@ import { GroupCoverService } from '../features/groups/group/group-cover-service.
 import { ProfilePhotoService } from '../features/user/profile-photo-service.js';
 import { profilePhotoRoutes } from '../features/user/profile-photo-routes.js';
 import { groupCoverRoutes } from '../features/groups/group/group-cover-routes.js';
+import type { NotificationRepository } from '../features/social/notifications/notification-repository.js';
+import { notificationRoutes } from '../features/social/notifications/notification-routes.js';
 
 export interface ApiDependencies {
+  notificationRepository?: NotificationRepository;
   /** Verifies session tokens; without it every protected route answers 401. */
   authProvider?: AuthProvider;
   healthCheck?: DatabaseHealthCheck;
@@ -198,6 +201,7 @@ export function apiRouter(deps: ApiDependencies = {}): Router {
 
   // Everything mounted below is protected (401 without a token, 403 PROFILE_REQUIRED without a profile).
   router.use(authenticated, withUser);
+  if (deps.notificationRepository) router.use(notificationRoutes(deps.notificationRepository));
 
   if (userRepository && images) {
     router.use(profilePhotoRoutes(new ProfilePhotoService(userRepository, images)));
@@ -345,7 +349,14 @@ export function apiRouter(deps: ApiDependencies = {}): Router {
 
   if (groupRosterRepository) {
     router.use(
-      groupMembershipRoutes(new GroupMembershipService(groupRosterRepository, joinListeners)),
+      groupMembershipRoutes(
+        new GroupMembershipService(
+          groupRosterRepository,
+          joinListeners,
+          undefined,
+          (reader, group) => chatNotifier.leave(reader.value, group.value),
+        ),
+      ),
     );
   }
 

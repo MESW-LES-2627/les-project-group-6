@@ -14,6 +14,7 @@ A running record of project work and decisions for iteration 4, with the newest 
 | Image uploads (#217, F-GRP-01, F-BOOK-02, F-GRP-02) | Buckets (migration `0022`), signed-upload endpoints, the `ImageStorage` port, migration `0023` (`groups.cover_url`, `group_messages.image_path`) and the UI (chat pictures, group covers, manual book cover) are built. Not yet tried against a real Supabase project |
 | Friends list (#185, F-SOC-01) | A section on `/profile` lists the reader's accepted friends with name and username, opens each profile and removes a friend; an empty state points to Explore. The Friends tab and `/friends` route are gone. Deterministic Playwright checks cover all four scenarios |
 | Group privacy (F-GRP-01) | Built: the creator chooses Public or Invite only (default), migration `0027` stores it with `invite-only` for existing groups, public groups open to any signed-in reader and accept a join; the group page shows who can join and offers "Join this group" |
+| In-app notifications (#200, F-NOT-01) | Built locally. The header inbox shows friend requests, group invitations, and new messages from chats the reader does not have open. Read state persists. Staging verification is pending. |
 
 ## Next steps
 
@@ -26,6 +27,7 @@ A running record of project work and decisions for iteration 4, with the newest 
 - Apply migration `0022` to staging: [`backend-cd-stg.yml`](../../../.github/workflows/backend-cd-stg.yml) does not run migrations, only production CD does.
 - Update the component diagram for iteration 4 so its components match the bounded-context folders (Reading, Library, Groups, Social, Statistics).
 - #254: add `badge-earned` events to the friends' feed once badges exist (a third `union all` branch in `DrizzleActivityQuery` and a new `kind`).
+- #200: after migration `0028` reaches staging, use two test accounts to verify the badge, exact invite-only invitation, chat delivery with two tabs and a reconnect, and read state after reload.
 
 ## Log
 
@@ -158,4 +160,10 @@ A running record of project work and decisions for iteration 4, with the newest 
 - **Decision:** friends belong on the reader's own profile rather than in a separate destination, so the **Friends** tab and the `/friends` route are gone. The list now lives in [`FriendsList.vue`](../../../apps/frontend/src/components/profile/FriendsList.vue), embedded in [`ProfileView.vue`](../../../apps/frontend/src/views/ProfileView.vue); it keeps the loading, empty and error states, the profile links and the remove confirmation, and `FriendsView.vue` was deleted. Rejected: keeping `/friends` as a redirect, because no page links to it any more and the profile is the only place friends live.
 - **Tests:** the view spec moved to [`FriendsList.spec.ts`](../../../apps/frontend/src/components/profile/__tests__/FriendsList.spec.ts); [`ProfileView.spec.ts`](../../../apps/frontend/src/views/__tests__/ProfileView.spec.ts) checks the section is embedded, and the header and router specs were updated. The deterministic friends e2e suite now opens `/profile`.
 - Updated the [frontend routes](../../architecture/api_routes.md#frontend-routes-vue-router), the frontend guide and the e2e guide.
+
+### 2026-12-14: In-app notifications for requests, invitations and chat (#200, F-NOT-01)
+
+- Added a recipient-scoped inbox with an unread count and persistent, idempotent read timestamps. Source writes and inbox entries commit together. Notification rows are unique per recipient, event kind and source. [Issue #200](https://github.com/MESW-LES-2627/les-project-group-6/issues/200) · [Migration 0028](../../../apps/backend/src/database/migrations/0028_in_app_notifications.sql) · [API routes](../../architecture/api_routes.md#in-app-notifications-200-f-not-01)
+- The bell polls every 10 seconds in the foreground and also refreshes on focus. This uses the same REST endpoints for initial load and subsequent updates, avoiding a second always-open socket. Chat delivery uses the authenticated room for the specific chat and treats any joined tab as open. Links focus the existing request, invitation, or conversation. [Bell](../../../apps/frontend/src/components/layout/NotificationBell.vue) · [Socket rooms](../../../apps/backend/src/features/groups/chat/chat-socket.ts)
+- All 735 backend tests passed on disposable PostgreSQL 17, and all 819 frontend tests passed. Local coverage includes recipient isolation, duplicate delivery, repeated mark-read, invite-only invitations, and chat room presence across tabs. Desktop and mobile Chromium checks with a fixture API verified keyboard controls, all three destinations and read state after reload. [Backend integration tests](../../../apps/backend/tests/integration/notifications-api.test.ts) · [Frontend notification tests](../../../apps/frontend/src/components/layout/__tests__/NotificationBell.spec.ts)
 
