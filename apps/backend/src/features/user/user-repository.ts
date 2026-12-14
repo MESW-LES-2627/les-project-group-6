@@ -32,7 +32,8 @@ function uniqueViolation(error: unknown): Error | null {
 
 type UserRow = typeof users.$inferSelect;
 
-// Data Mapper: the only place that knows both the users row and the User entity.
+// Data Mapper: the only place that knows both the users row and the User entity. The
+// streak columns belong to `ReadingStreak` (statistics/streak-repository.ts).
 function toDomain(row: UserRow): User {
   return User.reconstitute({
     id: UserId.of(row.id),
@@ -43,10 +44,6 @@ function toDomain(row: UserRow): User {
     bio: row.bio,
     timezone: row.timezone,
     profileVisibility: row.profileVisibility === 'public' ? 'public' : 'private',
-    streakType: row.streakType,
-    currentStreak: row.currentStreak,
-    longestStreak: row.longestStreak,
-    lastReadDate: row.lastReadDate,
     createdAt: row.createdAt ? new Date(row.createdAt) : new Date(),
   });
 }
@@ -61,10 +58,6 @@ function toRow(user: User): typeof users.$inferInsert {
     bio: user.bio,
     timezone: user.timezone,
     profileVisibility: user.profileVisibility,
-    streakType: user.streakType,
-    currentStreak: user.currentStreak,
-    longestStreak: user.longestStreak,
-    lastReadDate: user.lastReadDate,
     createdAt: user.createdAt.toISOString(),
   };
 }
@@ -134,9 +127,6 @@ export class DrizzleUserRepository implements IUserRepository {
           bio: row.bio,
           timezone: row.timezone,
           profileVisibility: row.profileVisibility,
-          currentStreak: row.currentStreak,
-          longestStreak: row.longestStreak,
-          lastReadDate: row.lastReadDate,
         },
       });
   }

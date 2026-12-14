@@ -246,3 +246,22 @@ ok, so, first of all lets reestructure the features by bounded contexts like you
 #### Explanation of Changes
 
 Reviewed the backend for patterns, code smells and folder structure, then compared the proposed bounded contexts with the iteration 3 component diagram. The author chose to put reading status with reading sessions, to shorten subfolder names but keep file names, and to move the streak to `statistics/` now. A script moved the folders with `git mv` and updated every relative import in `src/` and `tests/`; Stryker and the doc links were updated as well. No behaviour changed. [Iteration log](log.md#2026-12-14-backend-features-grouped-by-bounded-context)
+
+### 2026-12-14: Streak moved out of the User entity
+
+- **Date:** 2026-12-14
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** backend, architecture, testing, docs
+
+#### Prompt
+
+```text
+can you already to the migration of streak out of user entity?
+```
+
+#### Explanation of Changes
+
+Extracted the `ReadingStreak` aggregate and `IStreakRepository` (Drizzle and in-memory) into `features/statistics/`, removed the streak state and behaviour from `User` and `DrizzleUserRepository`, and updated `StreakService`, the `/me` routes, `UserService`, the router, `server.ts`, the seed and the tests. The data stays in the `users` columns (no migration). [Iteration log](log.md#2026-12-14-streak-moved-out-of-the-user-entity)
+

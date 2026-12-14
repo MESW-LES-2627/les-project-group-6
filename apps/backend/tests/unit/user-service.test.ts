@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import type { AuthIdentity } from '../../src/features/auth/auth-provider.js';
 import { Friendship } from '../../src/features/social/friend/friend.js';
 import type { LibraryItemView } from '../../src/features/library/library-query.js';
+import { ReadingStreak } from '../../src/features/statistics/reading-streak.js';
 import { StreakService } from '../../src/features/statistics/streak-service.js';
 import { UserService } from '../../src/features/user/user-service.js';
 import {
@@ -22,6 +23,7 @@ import {
 import {
   InMemoryFriendRepository,
   InMemoryReadingSessionRepository,
+  InMemoryStreakRepository,
   InMemoryUserRepository,
 } from '../helpers/in-memory-repositories.js';
 
@@ -35,14 +37,23 @@ describe('UserService', () => {
   let users: InMemoryUserRepository;
   let friends: InMemoryFriendRepository;
   let sessions: InMemoryReadingSessionRepository;
+  let stored: InMemoryStreakRepository;
   let service: UserService;
 
   beforeEach(() => {
     users = new InMemoryUserRepository();
     friends = new InMemoryFriendRepository();
     sessions = new InMemoryReadingSessionRepository();
+    stored = new InMemoryStreakRepository();
     service = new UserService(users, friends, sessions);
   });
+
+  /** The reader read on these days (oldest first). */
+  const readOn = async (reader: User, ...days: string[]) => {
+    const streak = ReadingStreak.startFor(reader.id);
+    for (const day of days) streak.recordReadingDay(day);
+    await stored.save(streak);
+  };
 
   const seed = async (
     username: string,
@@ -292,12 +303,18 @@ describe('UserService', () => {
 
     test('returns the live streak of a visible profile', async () => {
       const target = await seed('target_user', 'public');
-      target.recordReadingDay('2026-11-15');
-      target.recordReadingDay('2026-11-16');
-      await users.save(target);
+      await readOn(target, '2026-11-15', '2026-11-16');
 
-      const onDay = (day: string) =>
-        new UserService(users, friends, sessions, () => new Date(`${day}T12:00:00Z`));
+      const onDay = (day: string) => {
+        const at = () => new Date(`${day}T12:00:00Z`);
+        return new UserService(
+          users,
+          friends,
+          sessions,
+          at,
+          new StreakService(users, stored, sessions, at),
+        );
+      };
 
       const alive = await onDay('2026-11-17').getProfileByUsername('target_user', target.id.value);
       assert.equal(alive.streak?.current, 2);
@@ -312,11 +329,9 @@ describe('UserService', () => {
     test('a visible profile has the same streak summary as GET /me/streak', async () => {
       const viewer = await seed('viewer_user');
       const target = await seed('target_user', 'public');
-      target.recordReadingDay('2026-11-15');
-      target.recordReadingDay('2026-11-16');
-      await users.save(target);
+      await readOn(target, '2026-11-15', '2026-11-16');
       const at = () => new Date('2026-11-16T20:00:00Z');
-      const streaks = new StreakService(users, sessions, at);
+      const streaks = new StreakService(users, stored, sessions, at);
 
       const profile = await new UserService(
         users,

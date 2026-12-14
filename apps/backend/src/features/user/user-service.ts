@@ -190,7 +190,7 @@ export class UserService {
       const at = this.now();
       streak = this.streaks
         ? await this.streaks.summaryFor(target, at)
-        : StreakService.summaryOf(target, at, []);
+        : StreakService.emptySummary(target, at);
       books = this.library ? shownBooks(await this.library.forUser(target.id), isSelf) : [];
     }
 

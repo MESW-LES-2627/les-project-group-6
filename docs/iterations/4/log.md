@@ -10,7 +10,7 @@ A running record of project work and decisions for iteration 4, with the newest 
 | Profile picture and bio (#251, F-PROF-01) | Built: `avatars` bucket (migration `0025`), `/me/photo` routes, `bio` on `PATCH /me`, the profile editor and pictures on the profile, header, friends list and leaderboards. Not yet tried against a real Supabase project |
 | Friends reading now (#253, F-SOC-04) | Built: `GET /me/friends/reading-now` and the Home "Reading now" list with an empty state; the mock is gone |
 | Friends' activity (#254, F-SOC-03) | Built: `GET /me/activity` (reviews and finished books of friends, cursor pages of 10) and the "From your circle" feed on Home with load more and an empty state. Badges are not built, so badge events are not in the feed yet |
-| Backend structure | Features grouped by bounded context (`reading/`, `library/`, `groups/`, `social/`, `statistics/`). The component diagram still shows the iteration 3 layout |
+| Backend structure | Features grouped by bounded context (`reading/`, `library/`, `groups/`, `social/`, `statistics/`); the streak is its own `ReadingStreak` aggregate. The component diagram still shows the iteration 3 layout |
 | Image uploads (#217, F-GRP-01, F-BOOK-02, F-GRP-02) | Buckets (migration `0022`), signed-upload endpoints, the `ImageStorage` port, migration `0023` (`groups.cover_url`, `group_messages.image_path`) and the UI (chat pictures, group covers, manual book cover) are built. Not yet tried against a real Supabase project |
 | Group privacy (F-GRP-01) | Built: the creator chooses Public or Invite only (default), migration `0027` stores it with `invite-only` for existing groups, public groups open to any signed-in reader and accept a join; the group page shows who can join and offers "Join this group" |
 
@@ -131,3 +131,12 @@ A running record of project work and decisions for iteration 4, with the newest 
 - **Scope:** only files were moved and relative imports updated, with no change in behaviour. The streak data still lives on `User`; making the streak react to events is still smell [6.1](../../design.md#61-shotgun-surgery-the-streak-rules).
 - **Docs:** links updated in [`design.md`](../../design.md), the [API routes](../../architecture/api_routes.md), the [backend README](../../../apps/backend/README.md#folder-layout), the root README and the `oop-ddd-review` skill. Logs of past iterations and old specs keep their original paths.
 - **Tests:** backend typecheck, lint, Prettier and build pass; 713 tests pass (unit and integration, on the local PostgreSQL).
+
+### 2026-12-14: Streak moved out of the User entity
+
+- **Decision:** the daily reading streak is now its own aggregate, [`ReadingStreak`](../../../apps/backend/src/features/statistics/reading-streak.ts), in the Statistics context, with [`IStreakRepository` and `DrizzleStreakRepository`](../../../apps/backend/src/features/statistics/streak-repository.ts). `User` no longer has `currentStreak`, `longestStreak`, `lastReadDate`, `recordReadingDay` or `streakOn`; `StreakService` loads the reader only for their timezone. This is the first half of the refactoring for smell [6.1](../../design.md#61-shotgun-surgery-the-streak-rules).
+- **Persistence:** the streak keeps its columns in `users`, and only the streak repository reads or writes them. `DrizzleUserRepository` stopped writing them, so a profile edit loaded before a reading day can no longer write the old streak back. Rejected for now: a `reading_streaks` table, which needs a data migration and dropping columns from `users` on staging and production for no change in behaviour. It can be done later behind the same repository.
+- **API:** no change in shape. `GET`/`PATCH /me`, `GET /me/streak` and `/users/:username` return the same fields; `ApiDependencies` has a new `streakRepository`.
+- **Still to do:** Reading status and Reading session still call `StreakService` directly; replacing those calls with events completes 6.1.
+- **Tests:** domain tests moved to `ReadingStreak`; `InMemoryStreakRepository` in the test helpers; new [`streak-repository.test.ts`](../../../apps/backend/tests/integration/streak-repository.test.ts) (empty streak, save and reload, a profile save leaves the streak alone). Backend typecheck, lint, Prettier and build pass; 716 tests pass on the local PostgreSQL.
+

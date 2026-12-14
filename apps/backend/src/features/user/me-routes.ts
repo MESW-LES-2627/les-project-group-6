@@ -1,7 +1,8 @@
 import { Router, type RequestHandler } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { currentIdentity, currentUser, currentUserId } from '../../middleware/auth.js';
-import { StreakService } from '../statistics/streak-service.js';
+import { ReadingStreak } from '../statistics/reading-streak.js';
+import { StreakService, type StreakStatusDto } from '../statistics/streak-service.js';
 import type { User } from './user.js';
 import type { UserService } from './user-service.js';
 
@@ -23,24 +24,21 @@ export interface MeDto {
   readToday: boolean;
 }
 
-export const toMeDto = (user: User, at: Date = new Date()): MeDto => {
-  const streak = StreakService.statusOf(user, at);
-  return {
-    id: user.id.value,
-    email: user.email.value,
-    username: user.username.value,
-    displayName: user.displayName,
-    bio: user.bio,
-    timezone: user.timezone,
-    photoUrl: user.photoUrl,
-    profileVisibility: user.profileVisibility,
-    createdAt: user.createdAt.toISOString(),
-    streakType: user.streakType,
-    currentStreak: streak.currentStreak,
-    longestStreak: streak.longestStreak,
-    readToday: streak.readToday,
-  };
-};
+export const toMeDto = (user: User, streak: StreakStatusDto): MeDto => ({
+  id: user.id.value,
+  email: user.email.value,
+  username: user.username.value,
+  displayName: user.displayName,
+  bio: user.bio,
+  timezone: user.timezone,
+  photoUrl: user.photoUrl,
+  profileVisibility: user.profileVisibility,
+  createdAt: user.createdAt.toISOString(),
+  streakType: streak.streakType,
+  currentStreak: streak.currentStreak,
+  longestStreak: streak.longestStreak,
+  readToday: streak.readToday,
+});
 
 /**
  * The signed-in reader's own profile (F-AUTH-01). `POST /me` only needs a valid
@@ -53,6 +51,12 @@ export function meRoutes(
   streaks?: StreakService,
 ): Router {
   const router = Router();
+
+  // The live streak of a reader; a new reader, or one without a streak service, has none yet.
+  const streakOf = async (user: User): Promise<StreakStatusDto> =>
+    streaks
+      ? streaks.statusFor(user)
+      : StreakService.statusOf(ReadingStreak.startFor(user.id), user.timezone, new Date());
 
   // Public: the sign-up form checks the username before creating the account.
   // Limited per IP so the route cannot be used to list which usernames exist.
@@ -77,18 +81,19 @@ export function meRoutes(
       displayName,
       timezone,
     });
-    res.status(201).json(toMeDto(user));
+    res.status(201).json(toMeDto(user, await streakOf(user)));
   });
 
   router.get('/me', authenticated, withUser, async (_req, res) => {
-    res.status(200).json(toMeDto(currentUser(res)));
+    const user = currentUser(res);
+    res.status(200).json(toMeDto(user, await streakOf(user)));
   });
 
   router.get('/me/streak', authenticated, withUser, async (_req, res) => {
     const user = currentUser(res);
     const summary = streaks
       ? await streaks.summaryFor(user)
-      : StreakService.summaryOf(user, new Date(), []);
+      : StreakService.emptySummary(user, new Date());
     res.status(200).json(summary);
   });
 
@@ -100,7 +105,7 @@ export function meRoutes(
       bio,
       profileVisibility,
     });
-    res.status(200).json(toMeDto(updated));
+    res.status(200).json(toMeDto(updated, await streakOf(updated)));
   });
 
   router.get('/users', authenticated, withUser, async (req, res) => {
