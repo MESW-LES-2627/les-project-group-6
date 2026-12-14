@@ -7,7 +7,7 @@ import PageHeader from '@/components/layout/PageHeader.vue';
 import InfoNote from '@/components/groups/InfoNote.vue';
 import ToggleSwitch from '@/components/groups/ToggleSwitch.vue';
 import { createBookClub, createChallengeGroup, getFriends, inviteToGroup } from '@/services/api';
-import type { GroupKind, GroupMember, WinMetric } from '@/types/groups';
+import type { GroupKind, GroupMember, GroupPrivacy, WinMetric } from '@/types/groups';
 import { endDate, formatLongDate, formatPeriod, toIsoDate } from '@/utils/groups';
 
 // Challenges and book clubs are saved through the API, then each selected friend
@@ -24,6 +24,7 @@ const durations = [7, 14, 30, 60];
 const kind = ref<GroupKind>('challenge');
 const name = ref('');
 const picture = ref('');
+const privacy = ref<GroupPrivacy>('invite-only');
 const startDate = ref(toIsoDate(new Date()));
 const duration = ref(30);
 const metric = ref<WinMetric>('pages');
@@ -68,6 +69,9 @@ const checksSummary = computed(() => {
   if (!inactivityPause.value) off.push('inactivity pause');
   return off.length ? `${off.join(' and ')} off` : 'Still-reading checks and inactivity pause on';
 });
+const privacyLabel = computed(() =>
+  privacy.value === 'public' ? 'Public · anyone can join' : 'Invite only',
+);
 
 onMounted(async () => {
   try {
@@ -107,11 +111,13 @@ async function submit() {
           startDate: startDate.value,
           durationDays: duration.value,
           winMetric: metric.value,
+          privacy: privacy.value,
         })
       : await createBookClub({
           name: name.value.trim(),
           bookId: book.value!.id,
           deadline: roundDeadline.value,
+          privacy: privacy.value,
         });
     await sendInvites(group.id);
     void router.push({ name: 'group-detail', params: { groupId: group.id } });
@@ -177,6 +183,37 @@ async function submit() {
               <p v-if="picture" class="hint">{{ picture }}</p>
             </div>
           </div>
+          <fieldset class="privacy">
+            <legend>Who can join?</legend>
+            <div class="privacy-options">
+              <label :class="['privacy-option', { selected: privacy === 'invite-only' }]">
+                <input
+                  v-model="privacy"
+                  type="radio"
+                  name="privacy"
+                  value="invite-only"
+                  aria-describedby="privacy-invite-note"
+                />
+                <span class="privacy-title">Invite only</span>
+                <span id="privacy-invite-note" class="privacy-note">
+                  Only friends you invite can join. This is the default.
+                </span>
+              </label>
+              <label :class="['privacy-option', { selected: privacy === 'public' }]">
+                <input
+                  v-model="privacy"
+                  type="radio"
+                  name="privacy"
+                  value="public"
+                  aria-describedby="privacy-public-note"
+                />
+                <span class="privacy-title">Public</span>
+                <span id="privacy-public-note" class="privacy-note">
+                  Anyone with the link can join.
+                </span>
+              </label>
+            </div>
+          </fieldset>
           <p class="hint">
             A challenge lets any book count. A book club reads one selected book per round.
           </p>
@@ -365,6 +402,7 @@ async function submit() {
             <span class="tag tag-highlight">
               {{ isChallenge ? 'Challenge' : 'Book club' }} · Scheduled
             </span>
+            <span class="tag">{{ privacyLabel }}</span>
           </p>
           <template v-if="isChallenge">
             <p>{{ formatPeriod(startDate, duration) }}</p>
@@ -461,6 +499,54 @@ async function submit() {
 
 .field.wide {
   margin-top: var(--space-4);
+}
+
+.privacy {
+  margin: var(--space-5) 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.privacy legend {
+  margin-bottom: var(--space-2);
+  padding: 0;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+}
+
+.privacy-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.privacy-option {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
+.privacy-option.selected {
+  border-color: var(--color-primary);
+  background: var(--color-surface-muted);
+}
+
+.privacy-option input {
+  align-self: flex-start;
+}
+
+.privacy-title {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+
+.privacy-note {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
 }
 
 label {
@@ -679,7 +765,8 @@ input::placeholder {
 @media (max-width: 599px) {
   .fields,
   .cap-row,
-  .friends {
+  .friends,
+  .privacy-options {
     grid-template-columns: minmax(0, 1fr);
   }
 }

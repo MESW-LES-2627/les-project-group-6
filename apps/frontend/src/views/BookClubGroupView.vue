@@ -11,7 +11,7 @@ import LeaveGroup from '@/components/groups/LeaveGroup.vue';
 import ToggleSwitch from '@/components/groups/ToggleSwitch.vue';
 import PagePlate from '@/components/layout/PagePlate.vue';
 import BookCoverImage from '@/components/library/BookCoverImage.vue';
-import { openPoll, proposeBook, startNextRound, voteForProposal } from '@/services/api';
+import { openPoll, proposeBook, startNextRound, voteForProposal, joinGroup } from '@/services/api';
 import type { BookClubDetail, ProposalOption } from '@/types/groups';
 import { toIsoDate } from '@/utils/groups';
 
@@ -29,6 +29,7 @@ const me = props.club.members.find((m) => m.id === props.meId) ?? {
   initials: 'YO',
   handle: '',
 };
+const isMember = computed(() => props.club.members.some((m) => m.id === props.meId));
 const book = props.club.round.book;
 
 const options = ref<ProposalOption[]>(props.club.voting?.options.map((o) => ({ ...o })) ?? []);
@@ -40,6 +41,8 @@ const pickedProposal = ref<PickedBook | null>(null);
 const proposalMessage = ref('');
 const actionError = ref('');
 const showAdmin = ref(false);
+const joining = ref(false);
+const joinError = ref('');
 
 // Admin panel
 const pollCloses = ref(toIsoDate(new Date(Date.now() + 7 * 86_400_000)));
@@ -49,7 +52,27 @@ const nextDeadline = ref(toIsoDate(new Date(Date.now() + 30 * 86_400_000)));
 
 const maxVotes = computed(() => Math.max(1, ...options.value.map((o) => o.votes)));
 const votingOpen = computed(() => props.club.voting?.status === 'open');
-const canVote = computed(() => votingOpen.value && (changingVote.value || !yourVote.value));
+const canVote = computed(
+  () => isMember.value && votingOpen.value && (changingVote.value || !yourVote.value),
+);
+const privacyNote = computed(() =>
+  props.club.privacy === 'public'
+    ? 'Public · anyone can join'
+    : 'Invite only · invited readers only',
+);
+
+async function join() {
+  joining.value = true;
+  joinError.value = '';
+  try {
+    await joinGroup(props.club.id);
+    emit('changed');
+  } catch (error) {
+    joinError.value = (error as Error).message;
+  } finally {
+    joining.value = false;
+  }
+}
 
 /** Runs an action, shows its error, and asks the page to reload on success. */
 async function act(work: () => Promise<unknown>, onDone?: () => void) {
@@ -103,7 +126,7 @@ async function startRound() {
         </div>
       </template>
       <p>
-        Book club · {{ club.round.label }} · {{ club.members.length }}
+        Book club · {{ privacyNote }} · {{ club.round.label }} · {{ club.members.length }}
         {{ club.members.length === 1 ? 'member' : 'members' }}
       </p>
       <p class="lede">
@@ -113,13 +136,17 @@ async function startRound() {
       </p>
       <template #actions>
         <RouterLink
+          v-if="isMember"
           class="plate-button"
           :to="{ name: 'active-session', params: { bookId: book.id } }"
         >
           Start reading {{ book.title }}
         </RouterLink>
+        <button v-else type="button" class="plate-button" :disabled="joining" @click="join">
+          {{ joining ? 'Joining…' : 'Join this group' }}
+        </button>
         <button
-          v-if="club.isAdmin"
+          v-if="isMember && club.isAdmin"
           type="button"
           class="plate-link"
           :aria-expanded="showAdmin"
@@ -154,8 +181,14 @@ async function startRound() {
 
     <div class="page-column">
       <p v-if="actionError" class="action-error" role="alert">{{ actionError }}</p>
+      <p v-if="joinError" class="action-error" role="alert">{{ joinError }}</p>
 
-      <section v-if="showAdmin" id="admin-panel" class="admin" aria-labelledby="admin-title">
+      <section
+        v-if="isMember && showAdmin"
+        id="admin-panel"
+        class="admin"
+        aria-labelledby="admin-title"
+      >
         <h2 id="admin-title" class="section-title heading-gap">Admin &amp; settings</h2>
         <div class="admin-grid">
           <InviteFriends class="admin-block" :group-id="club.id" :members="club.members" />
@@ -210,7 +243,7 @@ async function startRound() {
             <GroupLeaderboard with-progress :entries="club.leaderboard" :me-id="me.id" />
           </section>
 
-          <section class="section" aria-labelledby="conversation-title">
+          <section v-if="isMember" class="section" aria-labelledby="conversation-title">
             <h2 id="conversation-title" class="section-title heading-gap">Club conversation</h2>
             <GroupChat
               :messages="club.messages"
@@ -293,7 +326,7 @@ async function startRound() {
                 {{ changingVote ? 'Keep my vote' : 'Change my vote' }}
               </button>
 
-              <form v-if="votingOpen" class="proposal" @submit.prevent="submitProposal">
+              <form v-if="votingOpen && isMember" class="proposal" @submit.prevent="submitProposal">
                 <BookPicker
                   v-model="pickedProposal"
                   input-id="proposal-title"
@@ -322,7 +355,7 @@ async function startRound() {
             <p v-else class="lede">This is the club’s first round.</p>
           </section>
 
-          <LeaveGroup :group-id="club.id" :group-name="club.name" />
+          <LeaveGroup v-if="isMember" :group-id="club.id" :group-name="club.name" />
         </div>
       </div>
     </div>

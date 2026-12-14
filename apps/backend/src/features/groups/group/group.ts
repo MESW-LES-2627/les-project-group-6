@@ -69,6 +69,39 @@ export function groupKindOf(raw: string): GroupKind {
   return raw;
 }
 
+export const GROUP_PRIVACIES = ['public', 'invite-only'] as const;
+export type GroupPrivacyType = (typeof GROUP_PRIVACIES)[number];
+
+export class InvalidGroupPrivacyError extends InvalidValueError {
+  constructor(raw: unknown) {
+    super(`Group privacy must be one of ${GROUP_PRIVACIES.join(', ')}, got ${String(raw)}`);
+  }
+}
+
+/** Who may join a group: any signed-in reader, or only the readers the admin invites. */
+export class GroupPrivacy {
+  private constructor(readonly value: GroupPrivacyType) {}
+
+  /** The default for every group, including groups created before the option existed. */
+  static inviteOnly(): GroupPrivacy {
+    return new GroupPrivacy('invite-only');
+  }
+
+  static public(): GroupPrivacy {
+    return new GroupPrivacy('public');
+  }
+
+  static of(raw: unknown): GroupPrivacy {
+    if (!(GROUP_PRIVACIES as readonly unknown[]).includes(raw))
+      throw new InvalidGroupPrivacyError(raw);
+    return new GroupPrivacy(raw as GroupPrivacyType);
+  }
+
+  get isPublic(): boolean {
+    return this.value === 'public';
+  }
+}
+
 export class NotGroupAdminError extends ForbiddenError {
   constructor(action: string) {
     super(`Only the group admin can ${action}`);
@@ -96,6 +129,7 @@ export class GroupRoster {
     readonly kind: GroupKind,
     readonly adminId: UserId,
     readonly members: readonly Membership[],
+    readonly privacy: GroupPrivacy = GroupPrivacy.inviteOnly(),
   ) {}
 
   isMember(userId: UserId): boolean {
@@ -104,6 +138,10 @@ export class GroupRoster {
 
   isAdmin(userId: UserId): boolean {
     return this.adminId.equals(userId);
+  }
+
+  get isPublic(): boolean {
+    return this.privacy.isPublic;
   }
 
   /**

@@ -87,12 +87,22 @@ describe('BookClubService and BookPollService', () => {
     const { club, rounds } = await clubs.create(form());
 
     assert.strictEqual(club.name.value, 'Classics');
+    assert.strictEqual(club.privacy.value, 'invite-only');
     assert.strictEqual(rounds[0]!.outcome, 'active');
     assert.strictEqual(rounds[0]!.daysLeft, 27);
     const status = await statuses.findByUserAndBook(ADMIN, emma.id);
     assert.strictEqual(status?.status, 'not-started');
     assert.match(chat.texts[0]!, /Demo Reader started Classics\. Round 1: Emma/);
     assert.strictEqual((await clubs.forMember(ADMIN.value)).length, 1);
+  });
+
+  test('a public club is visible to any reader, an invite-only one is not', async () => {
+    const { club } = await clubs.create({ ...form(), privacy: 'public' });
+    assert.strictEqual(club.privacy.value, 'public');
+    assert.strictEqual((await clubs.get(club.id.value, MAYA.value)).club.id.value, club.id.value);
+
+    const { club: privateClub } = await clubs.create(form());
+    await assert.rejects(clubs.get(privateClub.id.value, MAYA.value), NotFoundError);
   });
 
   test('a book already in the library keeps its status', async () => {

@@ -39,6 +39,7 @@ const inviteToGroup = vi.hoisted(() =>
 const voteForProposal = vi.hoisted(() =>
   vi.fn<(groupId: string, proposalId: string) => Promise<ApiPoll>>(),
 );
+const joinGroup = vi.hoisted(() => vi.fn<(groupId: string) => Promise<void>>());
 const sendGroupMessage = vi.hoisted(() =>
   vi.fn<
     (groupId: string, payload: { clientId: string; body: string }) => Promise<ApiChatMessage>
@@ -55,6 +56,7 @@ vi.mock('@/services/api', async (importOriginal) => ({
   inviteToGroup,
   voteForProposal,
   sendGroupMessage,
+  joinGroup,
 }));
 
 // The live chat would open a socket; the page tests only need it to exist.
@@ -244,6 +246,34 @@ describe('GroupDetailView', () => {
 
     expect(wrapper.get('.rank').text()).toBe('#1of 1');
     expect(wrapper.get('.board').text()).toContain('Demo Reader · you');
+    wrapper.unmount();
+  });
+
+  it('shows a public challenge to a non-member, who joins it', async () => {
+    const publicGroup: ApiChallengeGroupDetail = {
+      ...apiGroup,
+      id: 'e0eebc99-9c0b-4ef8-bb6d-6bb9bd380a02',
+      name: 'Summer Challenge',
+      privacy: 'public',
+      adminId: MAYA,
+      members: [{ userId: MAYA, role: 'admin', joinedAt: '2026-10-31T10:00:00Z' }],
+      standings: [],
+    };
+    getChallengeGroup.mockResolvedValueOnce(publicGroup);
+    getChallengeGroup.mockResolvedValueOnce(publicGroup);
+
+    const wrapper = mountGroup(publicGroup.id);
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('Public · anyone can join');
+    expect(wrapper.text()).not.toContain('Group conversation');
+    joinGroup.mockResolvedValue();
+
+    const join = wrapper.findAll('button').find((b) => b.text() === 'Join this group')!;
+    await join.trigger('click');
+    await flushPromises();
+
+    expect(joinGroup).toHaveBeenCalledWith(publicGroup.id);
     wrapper.unmount();
   });
 

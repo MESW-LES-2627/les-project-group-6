@@ -13,6 +13,7 @@ A running record of project work and decisions for iteration 4, with the newest 
 | Backend structure | Features grouped by bounded context (`reading/`, `library/`, `groups/`, `social/`, `statistics/`); the streak is its own `ReadingStreak` aggregate. The component diagram still shows the iteration 3 layout |
 | Image uploads (#217, F-GRP-01, F-BOOK-02, F-GRP-02) | Buckets (migration `0022`), signed-upload endpoints, the `ImageStorage` port, migration `0023` (`groups.cover_url`, `group_messages.image_path`) and the UI (chat pictures, group covers, manual book cover) are built. Not yet tried against a real Supabase project |
 | Friends list (#185, F-SOC-01) | A section on `/profile` lists the reader's accepted friends with name and username, opens each profile and removes a friend; an empty state points to Explore. The Friends tab and `/friends` route are gone. Deterministic Playwright checks cover all four scenarios |
+| Group privacy (F-GRP-01) | Built: the creator chooses Public or Invite only (default), migration `0027` stores it with `invite-only` for existing groups, public groups open to any signed-in reader and accept a join; the group page shows who can join and offers "Join this group" |
 
 ## Next steps
 
@@ -21,6 +22,7 @@ A running record of project work and decisions for iteration 4, with the newest 
 - #217: files uploaded but never saved stay in the buckets; add a cleanup job if they pile up.
 - #217: add `SUPABASE_SERVICE_ROLE_KEY` to the backend's Render environment on staging and production (the backend needs it to upload).
 - #251: apply migration `0025` to staging and production, then try a picture upload end to end.
+- Group privacy: apply migration `0027` to staging and production, and decide whether public groups need a discovery list (the current change only opens a group the reader already has the link to).
 - Apply migration `0022` to staging: [`backend-cd-stg.yml`](../../../.github/workflows/backend-cd-stg.yml) does not run migrations, only production CD does.
 - Update the component diagram for iteration 4 so its components match the bounded-context folders (Reading, Library, Groups, Social, Statistics).
 - #254: add `badge-earned` events to the friends' feed once badges exist (a third `union all` branch in `DrizzleActivityQuery` and a new `kind`).
@@ -120,11 +122,21 @@ A running record of project work and decisions for iteration 4, with the newest 
 
 - **Fix:** the editor now closes once the bio is saved ([`ProfileView.vue`](../../../apps/frontend/src/views/ProfileView.vue)), with a regression test in [`ProfileView.spec.ts`](../../../apps/frontend/src/views/__tests__/ProfileView.spec.ts).
 
+### 2026-12-11: Public and invite-only groups (F-GRP-01)
+
+- **Decision:** the creator chooses **Public** or **Invite only** when creating a challenge or a book club, defaulting to invite only. Changing it later is out of scope. The choice is stored as `groups.privacy` so both group kinds share it; rejected: separate columns on `challenges`/`book_clubs`, which would duplicate the rule and the default for every aggregate.
+- **Data:** migration [`0027_group_privacy.sql`](../../../apps/backend/src/database/migrations/0027_group_privacy.sql) adds `privacy` with default `'invite-only'` and a check for `'public'`/`'invite-only'`. Existing rows automatically become invite only.
+- **Domain and API:** the `GroupPrivacy` value object in [`group.ts`](../../../apps/backend/src/features/groups/group/group.ts) is carried by both aggregates and the roster. `POST /groups/challenges` and `POST /groups/book-clubs` accept `privacy`; both GETs return it and now show a public group to any signed-in reader. `POST /groups/:id/join` joins a public group (`204`), answers `403` on an invite-only one and does nothing when already a member. Invites keep working in public groups. [API routes](../../architecture/api_routes.md)
+- **Frontend:** the create form has Public/Invite only radio cards (invite only preselected) and previews the choice; the challenge and book club pages state "Public · anyone can join" or "Invite only · invited readers only", and a non-member of a public group gets "Join this group" instead of the member-only sections.
+- **Tests:** unit tests for the value object, both creation services, join/leave and invites (invite in a public group included); integration [`group-privacy-api.test.ts`](../../../apps/backend/tests/integration/group-privacy-api.test.ts) covers public, invite-only, invalid privacy, legacy rows and invites; frontend specs for the create form and both group pages. Tagged `F-GRP-01`. Integration tests need a live PostgreSQL and were not run here; unit (467) and frontend (109 across the touched specs) pass.
+- **Not included:** there is no public-group discovery list, so a reader reaches a public group through its link. The status and next steps record it.
+
 ### 2026-12-12: Confirm before removing a friend (F-SOC-01)
 
 - **Fix:** removing a friend now asks for confirmation first, so a stray tap does not break the connection, especially on mobile. The prompt names the reader: `Remove <name> from your friends?`. A cancel leaves the list untouched and sends no request.
 - Applies to both places that remove a friend: the friends list ([`FriendsView.vue`](../../../apps/frontend/src/views/FriendsView.vue)) and the friend's profile ([`UserView.vue`](../../../apps/frontend/src/views/UserView.vue)). Reuses the native `window.confirm` dialog already used by the other destructive actions (leave group, remove a library book, delete a review), so no new component or backend change.
 - **Tests:** [`FriendsView.spec.ts`](../../../apps/frontend/src/views/__tests__/FriendsView.spec.ts) and [`UserView.spec.ts`](../../../apps/frontend/src/views/__tests__/UserView.spec.ts) check the prompt text, the removal after confirming, and that cancelling keeps the friend. Tagged `F-SOC-01`.
+
 ### 2026-12-14: Backend features grouped by bounded context
 
 - **Decision:** the 18 flat folders in `apps/backend/src/features/` are grouped by bounded context, following the components of the [iteration 3 component diagram](../../oop_assets/component_diagram_iteration_3.md): `groups/` (`group`, `challenge`, `book-club`, `invite`, `chat`, `book-requests`), `social/` (`friend`, `activity`), `library/` (the library query, `folders`, `tags`), `reading/` (`status`, `session`) and `statistics/` (the streak service and rules, moved out of `user/`). `book`, `review`, `explore`, `user`, `auth` and `image-upload` stay where they were.

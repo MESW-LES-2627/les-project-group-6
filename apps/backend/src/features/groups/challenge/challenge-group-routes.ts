@@ -12,7 +12,8 @@ export function challengeGroupRoutes(
   const router = Router();
 
   router.post('/groups/challenges', async (req, res) => {
-    const { name, description, startDate, durationDays, winMetric, metricGoal } = req.body ?? {};
+    const { name, description, startDate, durationDays, winMetric, metricGoal, privacy } =
+      req.body ?? {};
     const { group, status } = await groups.create({
       userId: currentUserId(res),
       name,
@@ -21,6 +22,7 @@ export function challengeGroupRoutes(
       durationDays,
       winMetric,
       metricGoal,
+      privacy,
     });
     res.status(201).json(toChallengeGroupDto(group, status));
   });
