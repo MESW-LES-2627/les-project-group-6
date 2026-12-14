@@ -284,7 +284,7 @@ Extracted the `ReadingStreak` aggregate and `IStreakRepository` (Drizzle and in-
 ### 2026-12-14: Move the friends list onto the profile (#185, F-SOC-01)
 
 - **Date:** 2026-12-14
-- **Author:** gbemme
+- **Author:** Nimot Imran
 - **Model:** DeepSeek V4.1 Flash Free
 - **Tool:** OpenCode
 - **Domain:** frontend, testing, docs
