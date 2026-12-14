@@ -4,14 +4,14 @@ import assert from 'node:assert/strict';
 import { createApp } from '../../src/app.js';
 import { createDb } from '../../src/database/pool.js';
 import { DrizzleBookRepository } from '../../src/features/book/book-repository.js';
-import { DrizzleChallengeGroupRepository } from '../../src/features/challenge-group/challenge-group-repository.js';
+import { DrizzleChallengeGroupRepository } from '../../src/features/groups/challenge/challenge-group-repository.js';
 import {
   StandingsQuery,
   type StandingView,
-} from '../../src/features/challenge-group/standings-query.js';
-import { DrizzleGroupBookRepository } from '../../src/features/group-book/group-book-repository.js';
-import { DrizzleGroupRosterRepository } from '../../src/features/group/group-roster-repository.js';
-import { DrizzleReadingStatusRepository } from '../../src/features/reading-status/reading-status-repository.js';
+} from '../../src/features/groups/challenge/standings-query.js';
+import { DrizzleGroupBookRepository } from '../../src/features/groups/book-requests/group-book-repository.js';
+import { DrizzleGroupRosterRepository } from '../../src/features/groups/group/group-roster-repository.js';
+import { DrizzleReadingStatusRepository } from '../../src/features/reading/status/reading-status-repository.js';
 import { DrizzleUserRepository } from '../../src/features/user/user-repository.js';
 import { Email, User, UserId, Username } from '../../src/features/user/user.js';
 import { authHeader, FakeAuthProvider } from '../helpers/auth.js';

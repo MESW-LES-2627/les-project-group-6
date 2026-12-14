@@ -2,19 +2,19 @@
 import { test, describe, beforeEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { Book, type BookId } from '../../src/features/book/book.js';
-import { ReadingStatus } from '../../src/features/reading-status/reading-status.js';
-import { ReadingStatusService } from '../../src/features/reading-status/reading-status-service.js';
+import { ReadingStatus } from '../../src/features/reading/status/reading-status.js';
+import { ReadingStatusService } from '../../src/features/reading/status/reading-status-service.js';
 import { UserId } from '../../src/features/user/user.js';
-import type { StreakService } from '../../src/features/user/streak-service.js';
+import type { StreakService } from '../../src/features/statistics/streak-service.js';
 import {
   AnotherSessionActiveError,
   ReadingSessionService,
   type SessionCompleted,
-} from '../../src/features/reading-session/reading-session-service.js';
+} from '../../src/features/reading/session/reading-session-service.js';
 import {
   NotSessionOwnerError,
   SessionAlreadyFinishedError,
-} from '../../src/features/reading-session/reading-session.js';
+} from '../../src/features/reading/session/reading-session.js';
 import { InvalidValueError, NotFoundError } from '../../src/utils/errors.js';
 import {
   InMemoryBookRepository,

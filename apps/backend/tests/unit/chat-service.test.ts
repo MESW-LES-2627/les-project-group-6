@@ -1,13 +1,13 @@
 // @req F-GRP-02
 import { beforeEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { GroupId } from '../../src/features/group/group.js';
+import { GroupId } from '../../src/features/groups/group/group.js';
 import type {
   ChatMessageDto,
   MessageDeletedEvent,
-} from '../../src/features/group-chat/chat-dto.js';
-import type { ChatNotifier } from '../../src/features/group-chat/chat-notifier.js';
-import { ChatService } from '../../src/features/group-chat/chat-service.js';
+} from '../../src/features/groups/chat/chat-dto.js';
+import type { ChatNotifier } from '../../src/features/groups/chat/chat-notifier.js';
+import { ChatService } from '../../src/features/groups/chat/chat-service.js';
 import { UserId } from '../../src/features/user/user.js';
 import { ForbiddenError, InvalidValueError, NotFoundError } from '../../src/utils/errors.js';
 import { InvalidImageError } from '../../src/features/image-upload/image.js';

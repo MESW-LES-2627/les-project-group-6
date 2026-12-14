@@ -6,14 +6,14 @@ import {
   bookRequestStatusOf,
   BookRequestRuleError,
   GroupBookRequest,
-} from '../../src/features/group-book/group-book.js';
+} from '../../src/features/groups/book-requests/group-book.js';
 import {
   GroupId,
   GroupRoster,
   NotGroupAdminError,
   NotGroupMemberError,
   type GroupKind,
-} from '../../src/features/group/group.js';
+} from '../../src/features/groups/group/group.js';
 import { UserId } from '../../src/features/user/user.js';
 import { InvalidValueError } from '../../src/utils/errors.js';
 

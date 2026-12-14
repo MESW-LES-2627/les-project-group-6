@@ -2,8 +2,8 @@
 import { after, beforeEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createDb } from '../../src/database/pool.js';
-import { DrizzleFriendRepository } from '../../src/features/friend/friend-repository.js';
-import { Friendship } from '../../src/features/friend/friend.js';
+import { DrizzleFriendRepository } from '../../src/features/social/friend/friend-repository.js';
+import { Friendship } from '../../src/features/social/friend/friend.js';
 import { DrizzleUserRepository } from '../../src/features/user/user-repository.js';
 import { Email, User, UserId, Username } from '../../src/features/user/user.js';
 import { createTestPool, truncateTables } from '../helpers/test-db.js';

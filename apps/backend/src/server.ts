@@ -9,30 +9,31 @@ import { OpenLibraryCatalog } from './features/book/open-library-catalog.js';
 import { DrizzleSubjectRepository } from './features/book/subject-repository.js';
 import { DrizzleBookFeatureQuery } from './features/explore/recommendation/book-feature-query.js';
 import { DrizzleReaderTasteQuery } from './features/explore/recommendation/reader-taste-query.js';
-import { DrizzleChallengeGroupRepository } from './features/challenge-group/challenge-group-repository.js';
-import { StandingsQuery } from './features/challenge-group/standings-query.js';
-import { DrizzleChatMessageRepository } from './features/group-chat/chat-message-repository.js';
-import { registerChatSocket, SocketIoChatNotifier } from './features/group-chat/chat-socket.js';
-import { DrizzleGroupMembership } from './features/group-chat/group-membership-query.js';
+import { DrizzleChallengeGroupRepository } from './features/groups/challenge/challenge-group-repository.js';
+import { StandingsQuery } from './features/groups/challenge/standings-query.js';
+import { DrizzleChatMessageRepository } from './features/groups/chat/chat-message-repository.js';
+import { registerChatSocket, SocketIoChatNotifier } from './features/groups/chat/chat-socket.js';
+import { DrizzleGroupMembership } from './features/groups/chat/group-membership-query.js';
 import { SupabaseImageStorage } from './features/image-upload/image-storage.js';
 import { DrizzleUserRepository } from './features/user/user-repository.js';
-import { DrizzleBookClubRepository } from './features/book-club/book-club-repository.js';
-import { DrizzleBookPollRepository } from './features/book-club/book-poll-repository.js';
-import { ClubProgressQuery } from './features/book-club/club-progress-query.js';
-import { DrizzleFriendRepository } from './features/friend/friend-repository.js';
-import { DrizzleGroupInviteRepository } from './features/group-invite/group-invite-repository.js';
-import { DrizzleGroupBookRepository } from './features/group-book/group-book-repository.js';
-import { DrizzleGroupRosterRepository } from './features/group/group-roster-repository.js';
+import { DrizzleStreakRepository } from './features/statistics/streak-repository.js';
+import { DrizzleBookClubRepository } from './features/groups/book-club/book-club-repository.js';
+import { DrizzleBookPollRepository } from './features/groups/book-club/book-poll-repository.js';
+import { ClubProgressQuery } from './features/groups/book-club/club-progress-query.js';
+import { DrizzleFriendRepository } from './features/social/friend/friend-repository.js';
+import { DrizzleGroupInviteRepository } from './features/groups/invite/group-invite-repository.js';
+import { DrizzleGroupBookRepository } from './features/groups/book-requests/group-book-repository.js';
+import { DrizzleGroupRosterRepository } from './features/groups/group/group-roster-repository.js';
 import { DrizzleLibraryQuery } from './features/library/library-query.js';
-import { DrizzleFolderRepository } from './features/library-folder/folder-repository.js';
-import { DrizzleTagRepository } from './features/library-tag/tag-repository.js';
-import { DrizzleReadingActivityQuery } from './features/reading-session/reading-activity-query.js';
-import { DrizzleReadingSessionRepository } from './features/reading-session/reading-session-repository.js';
-import { DrizzleReadingProgressQuery } from './features/reading-status/reading-progress-query.js';
-import { DrizzleActivityQuery } from './features/activity/activity-query.js';
+import { DrizzleFolderRepository } from './features/library/folders/folder-repository.js';
+import { DrizzleTagRepository } from './features/library/tags/tag-repository.js';
+import { DrizzleReadingActivityQuery } from './features/reading/session/reading-activity-query.js';
+import { DrizzleReadingSessionRepository } from './features/reading/session/reading-session-repository.js';
+import { DrizzleReadingProgressQuery } from './features/reading/status/reading-progress-query.js';
+import { DrizzleActivityQuery } from './features/social/activity/activity-query.js';
 import { DrizzleReviewQuery } from './features/review/review-query.js';
 import { DrizzleReviewRepository } from './features/review/review-repository.js';
-import { DrizzleReadingStatusRepository } from './features/reading-status/reading-status-repository.js';
+import { DrizzleReadingStatusRepository } from './features/reading/status/reading-status-repository.js';
 
 if (!env.supabaseUrl) {
   throw new Error('SUPABASE_URL is not set; the API cannot verify sessions (see .env.example).');
@@ -81,6 +82,7 @@ const server = createApp({
   reviewQuery: new DrizzleReviewQuery(db),
   activityQuery: new DrizzleActivityQuery(db),
   userRepository: new DrizzleUserRepository(db),
+  streakRepository: new DrizzleStreakRepository(db),
   challengeGroupRepository: new DrizzleChallengeGroupRepository(db),
   standingsQuery: new StandingsQuery(db),
   groupRosterRepository: new DrizzleGroupRosterRepository(db),

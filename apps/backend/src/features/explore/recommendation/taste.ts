@@ -1,4 +1,4 @@
-import type { ReadingStatusType } from '../../reading-status/reading-state.js';
+import type { ReadingStatusType } from '../../reading/status/reading-state.js';
 import type { FeatureKind } from './recommendation-scorer.js';
 
 // F-EXP-06 (#218): the constants of the For you recommender.

@@ -1,48 +1,53 @@
 import type { ImageBucket } from '../../src/features/image-upload/image.js';
 import type { ImageStorage, UploadTicket } from '../../src/features/image-upload/image-storage.js';
 import { BusinessRuleViolationError } from '../../src/utils/errors.js';
+import { ReadingStreak } from '../../src/features/statistics/reading-streak.js';
+import type { IStreakRepository } from '../../src/features/statistics/streak-repository.js';
 import { Isbn13, type Book, type BookId } from '../../src/features/book/book.js';
 import type { IBookRepository } from '../../src/features/book/book-repository.js';
 import type {
   ReadingStatus,
   ReadingStatusId,
-} from '../../src/features/reading-status/reading-status.js';
-import type { IReadingStatusRepository } from '../../src/features/reading-status/reading-status-repository.js';
+} from '../../src/features/reading/status/reading-status.js';
+import type { IReadingStatusRepository } from '../../src/features/reading/status/reading-status-repository.js';
 import type {
   ReadingSession,
   ReadingSessionId,
-} from '../../src/features/reading-session/reading-session.js';
+} from '../../src/features/reading/session/reading-session.js';
 import type {
   IReadingSessionRepository,
   ReadingStats,
-} from '../../src/features/reading-session/reading-session-repository.js';
-import type { ChallengeGroup } from '../../src/features/challenge-group/challenge-group.js';
+} from '../../src/features/reading/session/reading-session-repository.js';
+import type { ChallengeGroup } from '../../src/features/groups/challenge/challenge-group.js';
 import {
   GroupRoster,
   type GroupId,
   type MemberRole,
   type Membership,
-} from '../../src/features/group/group.js';
-import type { IGroupRosterRepository } from '../../src/features/group/group-roster-repository.js';
-import type { BookClub } from '../../src/features/book-club/book-club.js';
-import type { IBookClubRepository } from '../../src/features/book-club/book-club-repository.js';
-import type { BookPoll } from '../../src/features/book-club/book-poll.js';
-import type { IBookPollRepository } from '../../src/features/book-club/book-poll-repository.js';
-import type { FriendView, IFriendRepository } from '../../src/features/friend/friend-repository.js';
-import type { Friendship, FriendshipId } from '../../src/features/friend/friend.js';
-import type { GroupInvite, InviteId } from '../../src/features/group-invite/group-invite.js';
+} from '../../src/features/groups/group/group.js';
+import type { IGroupRosterRepository } from '../../src/features/groups/group/group-roster-repository.js';
+import type { BookClub } from '../../src/features/groups/book-club/book-club.js';
+import type { IBookClubRepository } from '../../src/features/groups/book-club/book-club-repository.js';
+import type { BookPoll } from '../../src/features/groups/book-club/book-poll.js';
+import type { IBookPollRepository } from '../../src/features/groups/book-club/book-poll-repository.js';
+import type {
+  FriendView,
+  IFriendRepository,
+} from '../../src/features/social/friend/friend-repository.js';
+import type { Friendship, FriendshipId } from '../../src/features/social/friend/friend.js';
+import type { GroupInvite, InviteId } from '../../src/features/groups/invite/group-invite.js';
 import type {
   IGroupInviteRepository,
   PendingInvite,
-} from '../../src/features/group-invite/group-invite-repository.js';
-import { ChatMessage, type MessageId } from '../../src/features/group-chat/chat-message.js';
+} from '../../src/features/groups/invite/group-invite-repository.js';
+import { ChatMessage, type MessageId } from '../../src/features/groups/chat/chat-message.js';
 import type {
   IChatMessageRepository,
   MessageCursor,
-} from '../../src/features/group-chat/chat-message-repository.js';
-import type { GroupMembership } from '../../src/features/group-chat/group-membership-query.js';
-import type { SystemMessages } from '../../src/features/group-chat/chat-service.js';
-import type { IChallengeGroupRepository } from '../../src/features/challenge-group/challenge-group-repository.js';
+} from '../../src/features/groups/chat/chat-message-repository.js';
+import type { GroupMembership } from '../../src/features/groups/chat/group-membership-query.js';
+import type { SystemMessages } from '../../src/features/groups/chat/chat-service.js';
+import type { IChallengeGroupRepository } from '../../src/features/groups/challenge/challenge-group-repository.js';
 import type { IUserRepository } from '../../src/features/user/user-repository.js';
 import type { Review } from '../../src/features/review/review.js';
 import type { IReviewRepository } from '../../src/features/review/review-repository.js';
@@ -54,10 +59,10 @@ import type {
 import type {
   FolderView,
   IFolderRepository,
-} from '../../src/features/library-folder/folder-repository.js';
-import type { Folder, FolderId, FolderName } from '../../src/features/library-folder/folder.js';
-import type { ITagRepository, TagView } from '../../src/features/library-tag/tag-repository.js';
-import type { Tag, TagId, TagName } from '../../src/features/library-tag/tag.js';
+} from '../../src/features/library/folders/folder-repository.js';
+import type { Folder, FolderId, FolderName } from '../../src/features/library/folders/folder.js';
+import type { ITagRepository, TagView } from '../../src/features/library/tags/tag-repository.js';
+import type { Tag, TagId, TagName } from '../../src/features/library/tags/tag.js';
 import {
   UsernameTakenError,
   type User,
@@ -276,6 +281,30 @@ export class InMemoryUserRepository implements IUserRepository {
     this.users.set(user.id.value, user);
   }
 }
+
+export class InMemoryStreakRepository implements IStreakRepository {
+  private readonly streaks = new Map<string, ReadingStreak>();
+
+  async findByUser(userId: UserId): Promise<ReadingStreak> {
+    const stored = this.streaks.get(userId.value);
+    // A copy, as a database would give, so unsaved changes never leak.
+    return stored
+      ? ReadingStreak.reconstitute({ ...stateOf(stored) })
+      : ReadingStreak.startFor(userId);
+  }
+
+  async save(streak: ReadingStreak): Promise<void> {
+    this.streaks.set(streak.userId.value, ReadingStreak.reconstitute(stateOf(streak)));
+  }
+}
+
+const stateOf = (streak: ReadingStreak) => ({
+  userId: streak.userId,
+  streakType: streak.streakType,
+  currentStreak: streak.currentStreak,
+  longestStreak: streak.longestStreak,
+  lastReadDate: streak.lastReadDate,
+});
 
 export class InMemoryChallengeGroupRepository implements IChallengeGroupRepository {
   private readonly groups = new Map<string, ChallengeGroup>();
