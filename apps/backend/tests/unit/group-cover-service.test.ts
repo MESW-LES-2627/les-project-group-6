@@ -1,8 +1,8 @@
 // @req F-GRP-01
 import { beforeEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { GroupCoverService } from '../../src/features/group/group-cover-service.js';
-import { GroupId, GroupRoster, NotGroupAdminError } from '../../src/features/group/group.js';
+import { GroupCoverService } from '../../src/features/groups/group/group-cover-service.js';
+import { GroupId, GroupRoster, NotGroupAdminError } from '../../src/features/groups/group/group.js';
 import { InvalidImageError } from '../../src/features/image-upload/image.js';
 import { ImageUploads } from '../../src/features/image-upload/image-uploads.js';
 import { UserId } from '../../src/features/user/user.js';

@@ -1,13 +1,13 @@
 // @req F-GRP-01
 import { test, describe, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { GroupMembershipService } from '../../src/features/group/group-membership-service.js';
+import { GroupMembershipService } from '../../src/features/groups/group/group-membership-service.js';
 import {
   AdminCannotLeaveError,
   GroupId,
   GroupPrivacy,
   GroupRoster,
-} from '../../src/features/group/group.js';
+} from '../../src/features/groups/group/group.js';
 import { UserId } from '../../src/features/user/user.js';
 import { ForbiddenError, NotFoundError } from '../../src/utils/errors.js';
 import { InMemoryGroupRosterRepository } from '../helpers/in-memory-repositories.js';

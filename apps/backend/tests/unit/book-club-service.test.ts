@@ -2,17 +2,17 @@
 import { test, describe, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { Book } from '../../src/features/book/book.js';
-import { RoundStillActiveError } from '../../src/features/book-club/book-club.js';
-import { BookClubService } from '../../src/features/book-club/book-club-service.js';
-import { PollRuleError } from '../../src/features/book-club/book-poll.js';
-import { PrivateBookNotAllowedError } from '../../src/features/book-club/club-book.js';
-import { BookPollService } from '../../src/features/book-club/book-poll-service.js';
-import { InvalidGroupNameError } from '../../src/features/group/group.js';
-import { PageProgress, ReadingState } from '../../src/features/reading-status/reading-state.js';
+import { RoundStillActiveError } from '../../src/features/groups/book-club/book-club.js';
+import { BookClubService } from '../../src/features/groups/book-club/book-club-service.js';
+import { PollRuleError } from '../../src/features/groups/book-club/book-poll.js';
+import { PrivateBookNotAllowedError } from '../../src/features/groups/book-club/club-book.js';
+import { BookPollService } from '../../src/features/groups/book-club/book-poll-service.js';
+import { InvalidGroupNameError } from '../../src/features/groups/group/group.js';
+import { PageProgress, ReadingState } from '../../src/features/reading/status/reading-state.js';
 import {
   ReadingStatus,
   ReadingStatusId,
-} from '../../src/features/reading-status/reading-status.js';
+} from '../../src/features/reading/status/reading-status.js';
 import { Email, User, UserId, Username } from '../../src/features/user/user.js';
 import { NotFoundError } from '../../src/utils/errors.js';
 import {

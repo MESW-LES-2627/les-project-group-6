@@ -1,16 +1,16 @@
 // @req F-GRP-01
 import { test, describe, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { JoinAnnouncer } from '../../src/features/group-chat/join-announcer.js';
-import { InviteRuleError } from '../../src/features/group-invite/group-invite.js';
-import { GroupInviteService } from '../../src/features/group-invite/group-invite-service.js';
+import { JoinAnnouncer } from '../../src/features/groups/chat/join-announcer.js';
+import { InviteRuleError } from '../../src/features/groups/invite/group-invite.js';
+import { GroupInviteService } from '../../src/features/groups/invite/group-invite-service.js';
 import {
   GroupId,
   GroupPrivacy,
   GroupRoster,
   NotGroupAdminError,
   type MemberJoined,
-} from '../../src/features/group/group.js';
+} from '../../src/features/groups/group/group.js';
 import { Email, User, UserId, Username } from '../../src/features/user/user.js';
 import { NotFoundError } from '../../src/utils/errors.js';
 import {

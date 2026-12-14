@@ -2,9 +2,9 @@
 import { beforeEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BookId } from '../../src/features/book/book.js';
-import { FolderNameTakenError } from '../../src/features/library-folder/folder.js';
-import type { LibraryMembership } from '../../src/features/library-folder/library-membership.js';
-import { LibraryFolderService } from '../../src/features/library-folder/library-folder-service.js';
+import { FolderNameTakenError } from '../../src/features/library/folders/folder.js';
+import type { LibraryMembership } from '../../src/features/library/folders/library-membership.js';
+import { LibraryFolderService } from '../../src/features/library/folders/library-folder-service.js';
 import { UserId } from '../../src/features/user/user.js';
 import { NotFoundError } from '../../src/utils/errors.js';
 import { InMemoryFolderRepository } from '../helpers/in-memory-repositories.js';

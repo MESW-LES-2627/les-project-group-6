@@ -7,8 +7,8 @@ import {
   InvalidRoundPeriodError,
   RoundPeriod,
   RoundStillActiveError,
-} from '../../src/features/book-club/book-club.js';
-import { GroupName, NotGroupAdminError } from '../../src/features/group/group.js';
+} from '../../src/features/groups/book-club/book-club.js';
+import { GroupName, NotGroupAdminError } from '../../src/features/groups/group/group.js';
 import { UserId } from '../../src/features/user/user.js';
 
 const NOW = new Date('2026-11-04T10:00:00Z');

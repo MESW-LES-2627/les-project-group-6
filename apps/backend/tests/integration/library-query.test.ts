@@ -8,7 +8,7 @@ import {
   DrizzleLibraryQuery,
   type LibraryItemView,
 } from '../../src/features/library/library-query.js';
-import type { ReadingStatusType } from '../../src/features/reading-status/reading-state.js';
+import type { ReadingStatusType } from '../../src/features/reading/status/reading-state.js';
 import { UserId } from '../../src/features/user/user.js';
 import { createTestPool, truncateTables } from '../helpers/test-db.js';
 

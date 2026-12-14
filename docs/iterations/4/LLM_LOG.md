@@ -224,3 +224,25 @@ As a group creator, I want to choose whether my group is public or invite only, 
 #### Explanation of Changes
 
 Added migration `0027_group_privacy.sql` (`groups.privacy`, default `invite-only`, check constraint), the `GroupPrivacy` value object threaded through both aggregates, repositories, DTOs and routes, `POST /groups/:id/join`, and public visibility in both group reads. On the frontend, the create form now has Public/Invite only radio cards (invite only by default) and both group pages show the privacy and a join action for non-members of public groups. Added unit, integration and frontend tests tagged `F-GRP-01`, plus API route docs. Integration tests need a live PostgreSQL and were not run in this environment. [Iteration log](log.md#2026-12-11-public-and-invite-only-groups-f-grp-01)
+
+Added the `activity` backend feature (`GET /me/activity`, a `union all` query over `reviews` and finished `reading_status` rows with a keyset cursor, friends only) and the `FriendActivity` Home component with load more and an empty state, replacing the mock. Badges do not exist yet, so they are left for later. Tests and docs updated. [Iteration log](log.md#2026-12-11-friends-activity-on-the-home-page-254)
+
+### 2026-12-14: Backend features grouped by bounded context
+
+- **Date:** 2026-12-14
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** architecture, backend, docs
+
+#### Prompt
+
+```text
+I need you to look at my repo structure of folders an the code and see if the structure is good or if we can improve. I am looking here on document Document 4–8 existing design patterns for my OOP classes and to solve 3-6 existing code smells that already exists and possible refactorations. Also amybe simplify or improve the folder structure with the best practices
+
+ok, so, first of all lets reestructure the features by bounded contexts like you said. Thes belong together is in sync with component diagram? do you think we need to rename the features name of the folder?
+```
+
+#### Explanation of Changes
+
+Reviewed the backend for patterns, code smells and folder structure, then compared the proposed bounded contexts with the iteration 3 component diagram. The author chose to put reading status with reading sessions, to shorten subfolder names but keep file names, and to move the streak to `statistics/` now. A script moved the folders with `git mv` and updated every relative import in `src/` and `tests/`; Stryker and the doc links were updated as well. No behaviour changed. [Iteration log](log.md#2026-12-14-backend-features-grouped-by-bounded-context)

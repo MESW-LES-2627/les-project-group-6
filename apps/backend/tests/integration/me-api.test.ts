@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createApp } from '../../src/app.js';
 import { createDb } from '../../src/database/pool.js';
 import type { MeDto } from '../../src/features/user/me-routes.js';
-import type { StreakSummaryDto } from '../../src/features/user/streak-service.js';
+import type { StreakSummaryDto } from '../../src/features/statistics/streak-service.js';
 import type { UserProfileView } from '../../src/features/user/user-service.js';
 import { DrizzleUserRepository } from '../../src/features/user/user-repository.js';
 import { UserId } from '../../src/features/user/user.js';

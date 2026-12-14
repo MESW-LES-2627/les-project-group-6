@@ -1,14 +1,14 @@
 // @req F-GRP-02
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { GroupId } from '../../src/features/group/group.js';
+import { GroupId } from '../../src/features/groups/group/group.js';
 import {
   ChatMessage,
   ClientMessageId,
   InvalidMessageBodyError,
   MAX_MESSAGE_LENGTH,
   MessageBody,
-} from '../../src/features/group-chat/chat-message.js';
+} from '../../src/features/groups/chat/chat-message.js';
 import { UserId } from '../../src/features/user/user.js';
 import { ForbiddenError } from '../../src/utils/errors.js';
 

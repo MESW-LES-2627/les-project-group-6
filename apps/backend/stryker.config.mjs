@@ -12,7 +12,7 @@ export default {
     '!src/features/**/*-{routes,repository,dto,query,socket,notifier,announcer}.ts',
     '!src/features/auth/**',
     '!src/features/book/{open-library-catalog,query-cache,book-catalog}.ts',
-    '!src/features/library-folder/library-membership.ts',
+    '!src/features/library/folders/library-membership.ts',
     'src/utils/calendar.ts',
   ],
   ignorePatterns: ['coverage', 'reports', 'dist'],

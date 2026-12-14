@@ -7,8 +7,8 @@ import {
   InvalidValueError,
   NotFoundError,
 } from '../../utils/errors.js';
-import { ReadingStatus } from '../reading-status/reading-status.js';
-import type { IReadingStatusRepository } from '../reading-status/reading-status-repository.js';
+import { ReadingStatus } from '../reading/status/reading-status.js';
+import type { IReadingStatusRepository } from '../reading/status/reading-status-repository.js';
 import { UserId } from '../user/user.js';
 import { Book, BookId, Isbn13, type NewBookProps } from './book.js';
 import type { IBookRepository } from './book-repository.js';

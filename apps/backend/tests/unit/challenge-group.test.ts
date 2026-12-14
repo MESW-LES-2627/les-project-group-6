@@ -10,14 +10,14 @@ import {
   MetricGoal,
   WIN_METRICS,
   WinMetric,
-} from '../../src/features/challenge-group/challenge-group.js';
+} from '../../src/features/groups/challenge/challenge-group.js';
 import {
   GroupName,
   GroupPrivacy,
   InvalidGroupNameError,
   InvalidGroupPrivacyError,
   memberRoleOf,
-} from '../../src/features/group/group.js';
+} from '../../src/features/groups/group/group.js';
 import { UserId } from '../../src/features/user/user.js';
 import { InvalidValueError } from '../../src/utils/errors.js';
 

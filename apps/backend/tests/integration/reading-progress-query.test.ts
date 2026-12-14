@@ -7,7 +7,7 @@ import { Book } from '../../src/features/book/book.js';
 import {
   DrizzleReadingProgressQuery,
   MOST_ADDED_CEILING_FACTOR,
-} from '../../src/features/reading-status/reading-progress-query.js';
+} from '../../src/features/reading/status/reading-progress-query.js';
 import { DrizzleUserRepository } from '../../src/features/user/user-repository.js';
 import { Email, User, UserId, Username } from '../../src/features/user/user.js';
 import { createTestPool, truncateTables } from '../helpers/test-db.js';

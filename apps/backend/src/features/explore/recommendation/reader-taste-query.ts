@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { readingStatus, reviews } from '../../../database/schema.js';
-import type { ReadingStatusType } from '../../reading-status/reading-state.js';
+import type { ReadingStatusType } from '../../reading/status/reading-state.js';
 
 /** One book of the reader's library, with their rating when they gave one. */
 export interface TasteBook {

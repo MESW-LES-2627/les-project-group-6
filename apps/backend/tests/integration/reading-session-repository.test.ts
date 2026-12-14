@@ -3,12 +3,12 @@ import { test, describe, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createDb } from '../../src/database/pool.js';
 import { DrizzleBookRepository } from '../../src/features/book/book-repository.js';
-import { DrizzleReadingSessionRepository } from '../../src/features/reading-session/reading-session-repository.js';
-import { ReadingSessionService } from '../../src/features/reading-session/reading-session-service.js';
+import { DrizzleReadingSessionRepository } from '../../src/features/reading/session/reading-session-repository.js';
+import { ReadingSessionService } from '../../src/features/reading/session/reading-session-service.js';
 import { DrizzleUserRepository } from '../../src/features/user/user-repository.js';
 import { Book } from '../../src/features/book/book.js';
-import { ReadingSession } from '../../src/features/reading-session/reading-session.js';
-import { PageProgress } from '../../src/features/reading-status/reading-state.js';
+import { ReadingSession } from '../../src/features/reading/session/reading-session.js';
+import { PageProgress } from '../../src/features/reading/status/reading-state.js';
 import { Email, User, UserId, Username } from '../../src/features/user/user.js';
 import { createTestPool, truncateTables } from '../helpers/test-db.js';
 

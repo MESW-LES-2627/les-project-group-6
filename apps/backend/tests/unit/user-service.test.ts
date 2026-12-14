@@ -2,9 +2,9 @@
 import { beforeEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { AuthIdentity } from '../../src/features/auth/auth-provider.js';
-import { Friendship } from '../../src/features/friend/friend.js';
+import { Friendship } from '../../src/features/social/friend/friend.js';
 import type { LibraryItemView } from '../../src/features/library/library-query.js';
-import { StreakService } from '../../src/features/user/streak-service.js';
+import { StreakService } from '../../src/features/statistics/streak-service.js';
 import { UserService } from '../../src/features/user/user-service.js';
 import {
   Email,

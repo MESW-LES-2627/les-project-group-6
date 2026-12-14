@@ -1,7 +1,7 @@
 import { Router, type RequestHandler } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { currentIdentity, currentUser, currentUserId } from '../../middleware/auth.js';
-import { StreakService } from './streak-service.js';
+import { StreakService } from '../statistics/streak-service.js';
 import type { User } from './user.js';
 import type { UserService } from './user-service.js';
 

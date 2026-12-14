@@ -15,7 +15,7 @@ Your job has two parts:
 ## Project context
 
 - Stack: Node.js + TypeScript + Express 5, PostgreSQL via `pg`, Drizzle used **only as a typed query builder**.
-- Layout under `apps/backend/src/` (feature folders; the DDD layers are files, not folders):
+- Layout under `apps/backend/src/` (feature folders grouped by bounded context, e.g. `features/groups/invite/`, `features/reading/status/`; the DDD layers are files, not folders; below, `features/<name>/` means the feature folder wherever it sits):
   - `features/<name>/<name>.ts`: entity or aggregate plus its value objects, typed id and errors. **Pure TypeScript.**
   - `features/<name>/<name>-service.ts`: application service, one method per use case, receives repository interfaces. **Pure TypeScript.**
   - `features/<name>/<name>-repository.ts`: repository interface, Drizzle implementation and the Data Mapper functions.
