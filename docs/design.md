@@ -30,6 +30,7 @@ How Bookmarked is designed, and how that design changed from one iteration to th
    - [6.2. Duplicated code: challenge and round periods](#62-duplicated-code-challenge-and-round-periods)
    - [6.3. Duplicated code: group membership](#63-duplicated-code-group-membership)
    - [6.4. Duplicated code: profile visibility (fixed)](#64-duplicated-code-profile-visibility-fixed)
+   - [6.5. Feature envy and long method: the profile's friendship status](#65-feature-envy-and-long-method-the-profiles-friendship-status)
 
 ## 1. Project overview
 
@@ -380,3 +381,13 @@ A new metric is one new class registered in the map; `StandingsQuery` and the le
 **Refactoring applied in iteration 3.** A `CanViewProfile` Specification in [`profile-visibility.ts`](../apps/backend/src/features/user/profile-visibility.ts) now owns the rule. `UserService` and `ReviewService` ask the specification, and `needsFriendship` lets the review service skip the friend lookup for the owner and public profiles. The specification has its own unit tests and the existing user and review service tests still pass. See the [iteration 3 log](iterations/3/log.md#2026-12-02-oop-design-assets-for-iteration-3).
 
 **Implementation status (if applicable).** Done. This is the pattern implementation for iteration 3; the other smells above remain possible refactorings.
+
+### 6.5. Feature envy and long method: the profile's friendship status
+
+**Location and evidence (before).** [`UserService.getProfileByUsername`](../apps/backend/src/features/user/user-service.ts) was about 75 lines. It read `friendship.status` and `friendship.requesterId` to work out `friends`, `pending_sent` or `pending_received` itself, then loaded the session stats, the streak and the books in the same method. [`FriendService`](../apps/backend/src/features/social/friend/friend-service.ts) checked the same statuses again (`existing.status === 'pending' || existing.status === 'accepted'`, `existing.status !== 'accepted'`).
+
+**Design consequences.** The service envied the data of `Friendship`: the meaning of each status was decided outside the aggregate that owns it, in two services. A new status (for example a blocked reader) would have to be added to every one of these checks.
+
+**Refactoring applied in iteration 4.** Move Method (tell, don't ask): [`Friendship`](../apps/backend/src/features/social/friend/friend.ts) now answers `relationTo(viewer)`, `isOpen` and `isAccepted`, and both services ask it. Extract Method: `getProfileByUsername` is now a short sequence (`findByUsername`, `relationBetween`, `CanViewProfile`, `visibleContent`), and a hidden profile uses one `HIDDEN_CONTENT` constant instead of four variables set to empty values. The API response did not change.
+
+**Implementation status (if applicable).** Done in iteration 4, with unit tests for `relationTo` in [`friendship.test.ts`](../apps/backend/tests/unit/friendship.test.ts).
