@@ -353,13 +353,13 @@ A new metric is one new class registered in the map; `StandingsQuery` and the le
 
 ### 6.2. Duplicated code: challenge and round periods
 
-**Location and evidence.** [`ChallengePeriod`](../apps/backend/src/features/groups/challenge/challenge-group.ts) and [`RoundPeriod`](../apps/backend/src/features/groups/book-club/book-club.ts) both parse a start and an end day, reject an end before the start, cap the length at 365 days, and expose `startsAt` and `endsAt` as half-open ranges. The two implementations differ only in the field names (`endDate` vs `deadline`) and the error type.
+**Location and evidence (before).** [`ChallengePeriod`](../apps/backend/src/features/groups/challenge/challenge-group.ts) and [`RoundPeriod`](../apps/backend/src/features/groups/book-club/book-club.ts) both parse a start and an end day, reject an end before the start, cap the length at 365 days, and expose `startsAt` and `endsAt` as half-open ranges. The two implementations differ only in the field names (`endDate` vs `deadline`) and the error type.
 
 **Design consequences.** A change to the date rules (for example a timezone, a maximum length or a leap-day rule) has to be made twice. The two aggregates are far apart and the rules change together, so this is duplicated knowledge rather than a deliberate copy.
 
 **Possible refactoring.** Extract a `DatePeriod` value object (start day, end day, `days`, `startsAt`, `endsAt`, validation) and let `ChallengePeriod` and `RoundPeriod` be thin named wrappers or type aliases. The challenge and round code keeps its own error messages by passing the label. Not done in iteration 3; it is a small, low-risk follow-up.
 
-**Implementation status (if applicable).** Not done. The duplication is stable today, so it is a follow-up rather than a blocker.
+**Implementation status (if applicable).** Done in iteration 4. [`DatePeriod`](../apps/backend/src/utils/date-period.ts) in the shared kernel holds the rules once (valid ISO days, end not before start, a maximum length, `startsAt`, `endsAt`, `daysLeft`), configured by a small `DatePeriodRules` object (maximum days, the words used in messages and the error class). `ChallengePeriod` and `RoundPeriod` extend it and keep only what is their own: `lasting` and `statusAt` for a challenge, `startingOn` and the `deadline` name for a round, and their own error types (`InvalidChallengePeriodError`, `InvalidRoundPeriodError`). Inheritance was chosen over composition here because both are periods in every sense (Liskov holds) and composition would have needed forwarding getters for every property. Callers, repositories and DTOs did not change.
 
 ### 6.3. Duplicated code: group membership
 

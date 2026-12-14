@@ -1,4 +1,4 @@
-import { DAY_MS, parseIsoDay } from '../../../utils/calendar.js';
+import { DatePeriod, type DatePeriodRules } from '../../../utils/date-period.js';
 import { InvalidValueError } from '../../../utils/errors.js';
 import type { UserId } from '../../user/user.js';
 import { GroupId, type GroupName, type Membership } from '../group/group.js';
@@ -53,49 +53,24 @@ export class InvalidChallengePeriodError extends InvalidValueError {}
 
 export const MAX_CHALLENGE_DAYS = 365;
 
-function parseDay(raw: unknown, label: string): Date {
-  const date = parseIsoDay(raw);
-  if (!date) throw new InvalidChallengePeriodError(`Invalid ${label}: ${String(raw)}`);
-  return date;
-}
+const CHALLENGE_DAYS: DatePeriodRules = {
+  maxDays: MAX_CHALLENGE_DAYS,
+  thing: 'challenge',
+  endLabel: 'end date',
+  invalid: InvalidChallengePeriodError,
+};
 
 export type ChallengeStatus = 'scheduled' | 'active' | 'completed';
 
 // Value object: the inclusive calendar days a challenge runs, in UTC.
-export class ChallengePeriod {
-  private constructor(
-    readonly startDate: string,
-    readonly endDate: string,
-  ) {}
-
+export class ChallengePeriod extends DatePeriod {
   static of(start: unknown, end: unknown): ChallengePeriod {
-    const from = parseDay(start, 'start date');
-    const to = parseDay(end, 'end date');
-    const days = (to.getTime() - from.getTime()) / DAY_MS + 1;
-    if (days < 1) throw new InvalidChallengePeriodError('The end date is before the start date');
-    if (days > MAX_CHALLENGE_DAYS) {
-      throw new InvalidChallengePeriodError(`A challenge lasts at most ${MAX_CHALLENGE_DAYS} days`);
-    }
-    return new ChallengePeriod(start as string, end as string);
+    return new ChallengePeriod(...DatePeriod.validate(start, end, CHALLENGE_DAYS));
   }
 
   /** A period of `days` days starting on `start`, as the create form sends it. */
   static lasting(start: unknown, days: unknown): ChallengePeriod {
-    const from = parseDay(start, 'start date');
-    if (!Number.isInteger(days) || (days as number) < 1) {
-      throw new InvalidChallengePeriodError(`Invalid duration: ${String(days)}`);
-    }
-    const end = new Date(from.getTime() + ((days as number) - 1) * DAY_MS);
-    return ChallengePeriod.of(start, end.toISOString().slice(0, 10));
-  }
-
-  /** First instant after the last day, for half-open time ranges. */
-  get endsAt(): Date {
-    return new Date(new Date(`${this.endDate}T00:00:00Z`).getTime() + DAY_MS);
-  }
-
-  get startsAt(): Date {
-    return new Date(`${this.startDate}T00:00:00Z`);
+    return ChallengePeriod.of(start, DatePeriod.endOf(start, days, CHALLENGE_DAYS));
   }
 
   statusAt(now: Date): ChallengeStatus {
