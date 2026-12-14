@@ -1214,8 +1214,13 @@ export function mapApiFriend(friend: ApiFriend): GroupMember {
   };
 }
 
+/** The reader's accepted friends, with their name and username (F-SOC-01). */
+export async function getFriendList(): Promise<ApiFriend[]> {
+  return getJson<ApiFriend[]>('/me/friends', 'Failed to load friends');
+}
+
 export async function getFriends(): Promise<GroupMember[]> {
-  const friends = await getJson<ApiFriend[]>('/me/friends', 'Failed to load friends');
+  const friends = await getFriendList();
   return friends.map(mapApiFriend);
 }
 

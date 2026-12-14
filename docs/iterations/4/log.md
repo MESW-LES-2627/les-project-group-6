@@ -12,6 +12,7 @@ A running record of project work and decisions for iteration 4, with the newest 
 | Friends' activity (#254, F-SOC-03) | Built: `GET /me/activity` (reviews and finished books of friends, cursor pages of 10) and the "From your circle" feed on Home with load more and an empty state. Badges are not built, so badge events are not in the feed yet |
 | Backend structure | Features grouped by bounded context (`reading/`, `library/`, `groups/`, `social/`, `statistics/`); the streak is its own `ReadingStreak` aggregate. The component diagram still shows the iteration 3 layout |
 | Image uploads (#217, F-GRP-01, F-BOOK-02, F-GRP-02) | Buckets (migration `0022`), signed-upload endpoints, the `ImageStorage` port, migration `0023` (`groups.cover_url`, `group_messages.image_path`) and the UI (chat pictures, group covers, manual book cover) are built. Not yet tried against a real Supabase project |
+| Friends list (#185, F-SOC-01) | A section on `/profile` lists the reader's accepted friends with name and username, opens each profile and removes a friend; an empty state points to Explore. The Friends tab and `/friends` route are gone. Deterministic Playwright checks cover all four scenarios |
 
 ## Next steps
 
@@ -60,6 +61,12 @@ A running record of project work and decisions for iteration 4, with the newest 
 ### 2026-12-09: E2E workflow migrates its database
 
 - The E2E run on main (`70375d3`) failed in the groups, group page and chat specs: the shared database it uses never received migration `0023`, so every query on `groups.cover_url` failed and the app showed "could not load your groups". [`e2e.yml`](../../../.github/workflows/e2e.yml) now runs `db:migrate` before starting the backend.
+
+### 2026-12-10: Friends list (#185, F-SOC-01)
+
+- The backend already served the two routes this story needs (`GET /me/friends`, `DELETE /friends/:userId`), so no backend change was made. The new page is [`FriendsView.vue`](../../../apps/frontend/src/views/FriendsView.vue) at `/friends`, also in the main navigation: it lists each accepted friend with their name and `@username`, the name opens the existing `/users/:username` profile, and **Remove** deletes the friendship and takes the row out at once. With no friends, the page says **No friends yet** and links to Explore. The API client gained `getFriendList()` (the raw `ApiFriend[]`), while `getFriends()` keeps returning group members for the invite lists.
+- **Decision: test the page deterministically.** A live-stack spec would need a second reader with an accepted friendship in the shared database, and removing it would edit another reader's row. [`friends.spec.ts`](../../../apps/frontend/e2e/friends.spec.ts) instead restores a synthetic Supabase session and mocks the friends and delete routes, covering the four acceptance scenarios on desktop and mobile. It runs with [`playwright.friends.config.ts`](../../../apps/frontend/playwright.friends.config.ts); the ordinary e2e config excludes it.
+- **Tests.** Six view tests in [`FriendsView.spec.ts`](../../../apps/frontend/src/views/__tests__/FriendsView.spec.ts), plus router, header and API-client cases. Frontend unit/component, typecheck and lint pass; the deterministic suite passes on desktop and mobile.
 
 ### 2026-12-09: Explore lists hold 12 books (#218)
 
@@ -113,6 +120,11 @@ A running record of project work and decisions for iteration 4, with the newest 
 
 - **Fix:** the editor now closes once the bio is saved ([`ProfileView.vue`](../../../apps/frontend/src/views/ProfileView.vue)), with a regression test in [`ProfileView.spec.ts`](../../../apps/frontend/src/views/__tests__/ProfileView.spec.ts).
 
+### 2026-12-12: Confirm before removing a friend (F-SOC-01)
+
+- **Fix:** removing a friend now asks for confirmation first, so a stray tap does not break the connection, especially on mobile. The prompt names the reader: `Remove <name> from your friends?`. A cancel leaves the list untouched and sends no request.
+- Applies to both places that remove a friend: the friends list ([`FriendsView.vue`](../../../apps/frontend/src/views/FriendsView.vue)) and the friend's profile ([`UserView.vue`](../../../apps/frontend/src/views/UserView.vue)). Reuses the native `window.confirm` dialog already used by the other destructive actions (leave group, remove a library book, delete a review), so no new component or backend change.
+- **Tests:** [`FriendsView.spec.ts`](../../../apps/frontend/src/views/__tests__/FriendsView.spec.ts) and [`UserView.spec.ts`](../../../apps/frontend/src/views/__tests__/UserView.spec.ts) check the prompt text, the removal after confirming, and that cancelling keeps the friend. Tagged `F-SOC-01`.
 ### 2026-12-14: Backend features grouped by bounded context
 
 - **Decision:** the 18 flat folders in `apps/backend/src/features/` are grouped by bounded context, following the components of the [iteration 3 component diagram](../../oop_assets/component_diagram_iteration_3.md): `groups/` (`group`, `challenge`, `book-club`, `invite`, `chat`, `book-requests`), `social/` (`friend`, `activity`), `library/` (the library query, `folders`, `tags`), `reading/` (`status`, `session`) and `statistics/` (the streak service and rules, moved out of `user/`). `book`, `review`, `explore`, `user`, `auth` and `image-upload` stay where they were.
@@ -128,4 +140,10 @@ A running record of project work and decisions for iteration 4, with the newest 
 - **API:** no change in shape. `GET`/`PATCH /me`, `GET /me/streak` and `/users/:username` return the same fields; `ApiDependencies` has a new `streakRepository`.
 - **Still to do:** Reading status and Reading session still call `StreakService` directly; replacing those calls with events completes 6.1.
 - **Tests:** domain tests moved to `ReadingStreak`; `InMemoryStreakRepository` in the test helpers; new [`streak-repository.test.ts`](../../../apps/backend/tests/integration/streak-repository.test.ts) (empty streak, save and reload, a profile save leaves the streak alone). Backend typecheck, lint, Prettier and build pass; 716 tests pass on the local PostgreSQL.
+
+### 2026-12-14: Friends list moves onto the profile (#185, F-SOC-01)
+
+- **Decision:** friends belong on the reader's own profile rather than in a separate destination, so the **Friends** tab and the `/friends` route are gone. The list now lives in [`FriendsList.vue`](../../../apps/frontend/src/components/profile/FriendsList.vue), embedded in [`ProfileView.vue`](../../../apps/frontend/src/views/ProfileView.vue); it keeps the loading, empty and error states, the profile links and the remove confirmation, and `FriendsView.vue` was deleted. Rejected: keeping `/friends` as a redirect, because no page links to it any more and the profile is the only place friends live.
+- **Tests:** the view spec moved to [`FriendsList.spec.ts`](../../../apps/frontend/src/components/profile/__tests__/FriendsList.spec.ts); [`ProfileView.spec.ts`](../../../apps/frontend/src/views/__tests__/ProfileView.spec.ts) checks the section is embedded, and the header and router specs were updated. The deterministic friends e2e suite now opens `/profile`.
+- Updated the [frontend routes](../../architecture/api_routes.md#frontend-routes-vue-router), the frontend guide and the e2e guide.
 

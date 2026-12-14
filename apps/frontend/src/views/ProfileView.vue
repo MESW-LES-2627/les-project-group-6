@@ -9,6 +9,7 @@ import ChapterLevel from '@/components/profile/ChapterLevel.vue';
 import CoverGrid from '@/components/profile/CoverGrid.vue';
 import CurrentlyReading from '@/components/profile/CurrentlyReading.vue';
 import FolderList from '@/components/profile/FolderList.vue';
+import FriendsList from '@/components/profile/FriendsList.vue';
 import MonthRecap from '@/components/profile/MonthRecap.vue';
 import ReadingTime from '@/components/profile/ReadingTime.vue';
 import BookShelf from '@/components/profile/BookShelf.vue';
@@ -236,6 +237,7 @@ onMounted(async () => {
 
         <FolderList class="top-rule" :folders="folders" />
         <ReviewList v-if="reviews" class="top-rule" :reviews="reviews" />
+        <FriendsList class="top-rule" />
         <MonthRecap class="top-rule" :recap="mockProfile.recap" />
       </div>
     </template>

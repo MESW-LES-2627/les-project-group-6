@@ -269,6 +269,6 @@ Defined in [`apps/frontend/src/router/index.ts`](../../apps/frontend/src/router/
 | `/groups` | `groups` | Signed in | Lists the reader's challenges and book clubs, plus pending invites. |
 | `/groups/new` | `group-create` | Signed in | Creates a challenge or a book club. |
 | `/groups/:groupId` | `group-detail` | Signed in | A challenge or book club page, with standings, chat, voting and admin. |
-| `/profile` | `profile` | Signed in | The reader's profile. |
+| `/profile` | `profile` | Signed in | The reader's profile: bookplate, books, folders, reading stats, reviews and friends (with a link to each friend's profile and a remove action; an empty state points to Explore). |
 | `/users/:username` | `user-profile` | Signed in | Another reader's profile, reading activity, and friendship actions. |
 | `/:pathMatch(.*)*` | `not-found` | Signed in | Not-found page for unknown paths. |

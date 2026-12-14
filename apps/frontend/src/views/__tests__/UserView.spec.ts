@@ -1,6 +1,6 @@
 // @req F-PROF-01 F-PROF-02 F-SOC-01 F-SOC-02 F-READ-04
 import { flushPromises, mount } from '@vue/test-utils';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter } from 'vue-router';
 
 import {
@@ -123,7 +123,12 @@ const mockProfile: ApiUserProfile = {
 };
 
 describe('UserView', () => {
+  beforeEach(() => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+  });
+
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.clearAllMocks();
   });
 
@@ -356,7 +361,7 @@ describe('UserView', () => {
     expect(wrapper.text()).toContain('Add friend');
   });
 
-  it('displays confirmed friends and allows removing friend', async () => {
+  it('displays confirmed friends and allows removing friend after confirming', async () => {
     api.getUserProfile.mockResolvedValueOnce({
       ...mockProfile,
       friendshipStatus: 'friends',
@@ -372,8 +377,26 @@ describe('UserView', () => {
     await removeBtn.trigger('click');
     await flushPromises();
 
+    expect(window.confirm).toHaveBeenCalledWith('Remove Alice Wonderland from your friends?');
     expect(api.removeFriend).toHaveBeenCalledWith('u-123');
     expect(wrapper.text()).toContain('Add friend');
+  });
+
+  it('does not remove a friend when the reader cancels the confirmation', async () => {
+    api.getUserProfile.mockResolvedValueOnce({
+      ...mockProfile,
+      friendshipStatus: 'friends',
+    });
+    vi.mocked(window.confirm).mockReturnValue(false);
+
+    const wrapper = await mountView('alice_reads');
+    await flushPromises();
+
+    await wrapper.get('.remove-friend-button').trigger('click');
+    await flushPromises();
+
+    expect(api.removeFriend).not.toHaveBeenCalled();
+    expect(wrapper.text()).toContain('Friends');
   });
 
   it('displays private profile message and hides activity when isVisible is false', async () => {
