@@ -270,7 +270,8 @@ export class ApiBuilder {
             bookRepository,
             undefined,
             statuses,
-            streakListeners,
+            // The library page first, then the streak: the order the finish had before.
+            statuses ? [statuses, ...streakListeners] : streakListeners,
           ),
         ),
       );

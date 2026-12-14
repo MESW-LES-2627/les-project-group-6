@@ -39,10 +39,12 @@ export interface SessionCompleted {
   startedAt: Date;
   endedAt: Date;
   countedMinutes: number;
+  /** The page the reader stopped on, or null when they did not say. */
+  endPage: number | null;
 }
 
-// Observer: features that react to a finished session (the streak, badges) subscribe here
-// instead of being called by this service.
+// Observer: features that react to a finished session (the library page, the streak,
+// badges) subscribe here instead of being called by this service.
 export interface SessionCompletedListener {
   sessionCompleted(event: SessionCompleted): Promise<void>;
 }
@@ -103,14 +105,8 @@ export class ReadingSessionService {
     session.finish(reader, this.now(), endPage);
     await this.sessions.save(session);
 
-    // The session is saved: what follows must not turn a committed finish into an
-    // error, or a retry would get 409. Each step is best-effort and logged.
-    if (endPage) {
-      await this.bestEffort('library page', () =>
-        this.readingStatuses?.recordPageReached(session.userId, session.bookId, endPage),
-      );
-    }
-    // Published once, after the session is saved.
+    // Published once, after the session is saved. What follows must not turn a committed
+    // finish into an error, or a retry would get 409: each listener is best-effort and logged.
     const event: SessionCompleted = {
       sessionId: session.id.value,
       userId: session.userId.value,
@@ -118,6 +114,7 @@ export class ReadingSessionService {
       startedAt: session.startedAt,
       endedAt: session.endedAt ?? this.now(),
       countedMinutes: session.countedMinutes,
+      endPage: endPage?.page ?? null,
     };
     for (const listener of this.listeners) {
       await this.bestEffort('SessionCompleted listener', () => listener.sessionCompleted(event));

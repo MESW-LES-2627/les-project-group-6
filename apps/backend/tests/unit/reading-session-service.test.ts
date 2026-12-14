@@ -268,6 +268,7 @@ describe('ReadingSessionService', () => {
           startedAt,
           endedAt: now,
           countedMinutes: 25,
+          endPage: null,
         },
       ]);
     });
@@ -288,11 +289,13 @@ describe('ReadingSessionService', () => {
     beforeEach(() => {
       statuses = new InMemoryReadingStatusRepository();
       library = new ReadingStatusService(statuses, books);
+      // The library listens for finished sessions to move to the end page (Observer).
       withLibrary = new ReadingSessionService(
         new InMemoryReadingSessionRepository(),
         books,
         () => now,
         library,
+        [library],
       );
     });
 
@@ -452,9 +455,9 @@ describe('ReadingSessionService: steps after a finished session is saved', () =>
       {
         sessionStartPage: async () => 10,
         ensureInProgress: async () => undefined,
-        recordPageReached: boom,
       } as unknown as ReadingStatusService,
       [
+        { sessionCompleted: boom }, // the library page
         Object.assign(Object.create(StreakService.prototype), {
           recordSession: boom,
         }) as StreakService,

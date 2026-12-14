@@ -2,7 +2,11 @@ import { InvalidValueError, NotFoundError } from '../../../utils/errors.js';
 import { BookId } from '../../book/book.js';
 import type { IBookRepository } from '../../book/book-repository.js';
 import { UserId } from '../../user/user.js';
-import { ReadingState, type PageProgress } from './reading-state.js';
+import type {
+  SessionCompleted,
+  SessionCompletedListener,
+} from '../session/reading-session-service.js';
+import { PageProgress, ReadingState } from './reading-state.js';
 import {
   ReadingStatus,
   ReadingStatusId,
@@ -32,7 +36,7 @@ export interface UpdateReadingStatusCommand {
 }
 
 // Application service: one method per use case on the reader's library.
-export class ReadingStatusService {
+export class ReadingStatusService implements SessionCompletedListener {
   constructor(
     private readonly readingStatuses: IReadingStatusRepository,
     private readonly books: IBookRepository,
@@ -164,6 +168,19 @@ export class ReadingStatusService {
     status.logProgress(progress, book?.pageCount ?? null);
     await this.readingStatuses.save(status);
     await this.publishProgress(before, status);
+  }
+
+  /**
+   * Observer: a finished session moves the library entry to the page the reader stopped
+   * on, so the session service does not call this service after a finish.
+   */
+  async sessionCompleted(event: SessionCompleted): Promise<void> {
+    if (event.endPage === null) return;
+    await this.recordPageReached(
+      UserId.of(event.userId),
+      BookId.of(event.bookId),
+      PageProgress.of(event.endPage),
+    );
   }
 
   /** Published after every saved change; each listener decides whether it matters. */

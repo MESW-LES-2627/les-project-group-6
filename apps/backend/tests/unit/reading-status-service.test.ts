@@ -37,6 +37,46 @@ describe('ReadingStatusService', () => {
     await books.save(book);
   });
 
+  describe('as a SessionCompleted listener', () => {
+    const finishedSession = (endPage: number | null) => ({
+      sessionId: 'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380c01',
+      userId: USER_ID,
+      bookId: book.id.value,
+      startedAt: new Date('2026-11-04T10:00:00Z'),
+      endedAt: new Date('2026-11-04T10:30:00Z'),
+      countedMinutes: 30,
+      endPage,
+    });
+    const page = async () =>
+      (await statuses.findByUserAndBook(UserId.of(USER_ID), book.id))?.progress.page;
+
+    test('moves the library entry to the page the session ended on', async () => {
+      await service.set({
+        userId: USER_ID,
+        bookId: book.id.value,
+        status: 'in-progress',
+        currentPage: 40,
+      });
+
+      await service.sessionCompleted(finishedSession(70));
+
+      assert.strictEqual(await page(), 70);
+    });
+
+    test('leaves the entry alone when the reader gave no end page', async () => {
+      await service.set({
+        userId: USER_ID,
+        bookId: book.id.value,
+        status: 'in-progress',
+        currentPage: 40,
+      });
+
+      await service.sessionCompleted(finishedSession(null));
+
+      assert.strictEqual(await page(), 40);
+    });
+  });
+
   test('set creates the entry once and then updates it', async () => {
     const first = await service.set({
       userId: USER_ID,
