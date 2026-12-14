@@ -12,7 +12,7 @@ import type { Clock } from '../../utils/clock.js';
 import { CanViewProfile } from './profile-visibility.js';
 import { StreakService, type StreakSummaryDto } from '../statistics/streak-service.js';
 import type { IUserRepository } from './user-repository.js';
-import { User, UserId, Username, UsernameTakenError } from './user.js';
+import { User, UserId, Username, UsernameTakenError, withoutHandle } from './user.js';
 
 export interface CreateProfileInput {
   username: unknown;
@@ -105,7 +105,7 @@ export class UserService {
     if (await this.users.findById(identity.userId)) {
       throw new BusinessRuleViolationError('Your profile already exists');
     }
-    const username = Username.of(asText(input.username, 'Username').trim().replace(/^@/, ''));
+    const username = Username.parse(asText(input.username, 'Username'));
     if (await this.users.findByUsername(username)) throw new UsernameTakenError();
 
     const user = User.register({
@@ -135,7 +135,7 @@ export class UserService {
 
   /** Public check used by the sign-up form before the account is created. */
   async isUsernameAvailable(raw: unknown): Promise<boolean> {
-    const username = Username.of(typeof raw === 'string' ? raw.trim().replace(/^@/, '') : raw);
+    const username = Username.parse(raw);
     return (await this.users.findByUsername(username)) === null;
   }
 
@@ -178,7 +178,7 @@ export class UserService {
    * Strips any leading `@` and trims query. Returns empty array if query length < 2.
    */
   async searchUsers(rawQuery: string, limit = 20): Promise<UserSearchResultDto[]> {
-    const query = rawQuery.trim().replace(/^@/, '');
+    const query = withoutHandle(rawQuery);
     if (query.length < 2) return [];
 
     const found = await this.users.search(query, limit);
@@ -196,7 +196,7 @@ export class UserService {
   private async findByUsername(raw: unknown): Promise<User> {
     let username: Username;
     try {
-      username = Username.of(typeof raw === 'string' ? raw.trim().replace(/^@/, '') : raw);
+      username = Username.parse(raw);
     } catch {
       throw new NotFoundError('User');
     }

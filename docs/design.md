@@ -31,6 +31,7 @@ How Bookmarked is designed, and how that design changed from one iteration to th
    - [6.3. Duplicated code: group membership](#63-duplicated-code-group-membership)
    - [6.4. Duplicated code: profile visibility (fixed)](#64-duplicated-code-profile-visibility-fixed)
    - [6.5. Feature envy and long method: the profile's friendship status](#65-feature-envy-and-long-method-the-profiles-friendship-status)
+   - [6.6. Primitive obsession: typed usernames](#66-primitive-obsession-typed-usernames)
 
 ## 1. Project overview
 
@@ -391,3 +392,13 @@ A new metric is one new class registered in the map; `StandingsQuery` and the le
 **Refactoring applied in iteration 4.** Move Method (tell, don't ask): [`Friendship`](../apps/backend/src/features/social/friend/friend.ts) now answers `relationTo(viewer)`, `isOpen` and `isAccepted`, and both services ask it. Extract Method: `getProfileByUsername` is now a short sequence (`findByUsername`, `relationBetween`, `CanViewProfile`, `visibleContent`), and a hidden profile uses one `HIDDEN_CONTENT` constant instead of four variables set to empty values. The API response did not change.
 
 **Implementation status (if applicable).** Done in iteration 4, with unit tests for `relationTo` in [`friendship.test.ts`](../apps/backend/tests/unit/friendship.test.ts).
+
+### 6.6. Primitive obsession: typed usernames
+
+**Location and evidence (before).** `Username` validated the format, but every caller first cleaned what the reader typed with `.trim().replace(/^@/, '')`: three times in [`UserService`](../apps/backend/src/features/user/user-service.ts) (sign-up, availability check, profile link), once for the user search and once more in [`DrizzleUserRepository.search`](../apps/backend/src/features/user/user-repository.ts).
+
+**Design consequences.** The rule "a username can be typed with an `@`" lived in five places, two of them in different layers. Forgetting it in a new caller would make `@ana` fail validation in one screen and pass in another.
+
+**Refactoring applied in iteration 4.** `Username.parse(raw)` (in [`user.ts`](../apps/backend/src/features/user/user.ts)) reads a username as a reader types it and then validates it with `Username.of`; `withoutHandle` is the same cleaning for search text, which is not a full username. The five copies are gone.
+
+**Implementation status (if applicable).** Done in iteration 4, with a unit test in [`value-objects.test.ts`](../apps/backend/tests/unit/value-objects.test.ts).
