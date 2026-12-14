@@ -1,6 +1,8 @@
 import type { ImageBucket } from '../../src/features/image-upload/image.js';
 import type { ImageStorage, UploadTicket } from '../../src/features/image-upload/image-storage.js';
 import { BusinessRuleViolationError } from '../../src/utils/errors.js';
+import { ReadingStreak } from '../../src/features/statistics/reading-streak.js';
+import type { IStreakRepository } from '../../src/features/statistics/streak-repository.js';
 import { Isbn13, type Book, type BookId } from '../../src/features/book/book.js';
 import type { IBookRepository } from '../../src/features/book/book-repository.js';
 import type {
@@ -279,6 +281,30 @@ export class InMemoryUserRepository implements IUserRepository {
     this.users.set(user.id.value, user);
   }
 }
+
+export class InMemoryStreakRepository implements IStreakRepository {
+  private readonly streaks = new Map<string, ReadingStreak>();
+
+  async findByUser(userId: UserId): Promise<ReadingStreak> {
+    const stored = this.streaks.get(userId.value);
+    // A copy, as a database would give, so unsaved changes never leak.
+    return stored
+      ? ReadingStreak.reconstitute({ ...stateOf(stored) })
+      : ReadingStreak.startFor(userId);
+  }
+
+  async save(streak: ReadingStreak): Promise<void> {
+    this.streaks.set(streak.userId.value, ReadingStreak.reconstitute(stateOf(streak)));
+  }
+}
+
+const stateOf = (streak: ReadingStreak) => ({
+  userId: streak.userId,
+  streakType: streak.streakType,
+  currentStreak: streak.currentStreak,
+  longestStreak: streak.longestStreak,
+  lastReadDate: streak.lastReadDate,
+});
 
 export class InMemoryChallengeGroupRepository implements IChallengeGroupRepository {
   private readonly groups = new Map<string, ChallengeGroup>();

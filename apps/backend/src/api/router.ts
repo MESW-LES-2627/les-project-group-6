@@ -69,6 +69,7 @@ import type { GroupMembership } from '../features/groups/chat/group-membership-q
 import { JoinAnnouncer } from '../features/groups/chat/join-announcer.js';
 import { DenyAllAuthProvider, type AuthProvider } from '../features/auth/auth-provider.js';
 import { meRoutes } from '../features/user/me-routes.js';
+import type { IStreakRepository } from '../features/statistics/streak-repository.js';
 import { StreakService } from '../features/statistics/streak-service.js';
 import { UserService } from '../features/user/user-service.js';
 import { authenticate, requireUser } from '../middleware/auth.js';
@@ -104,6 +105,8 @@ export interface ApiDependencies {
   /** Friends' activity feed on the home page (F-SOC-03). */
   activityQuery?: ActivityQuery;
   userRepository?: IUserRepository;
+  /** The readers' reading streaks (F-READ-04); without it every streak shows 0. */
+  streakRepository?: IStreakRepository;
   challengeGroupRepository?: IChallengeGroupRepository;
   standingsQuery?: StandingsQuery;
   groupRosterRepository?: IGroupRosterRepository;
@@ -148,6 +151,7 @@ export function apiRouter(deps: ApiDependencies = {}): Router {
     reviewQuery,
     activityQuery,
     userRepository,
+    streakRepository,
     challengeGroupRepository,
     standingsQuery,
     groupRosterRepository,
@@ -167,9 +171,10 @@ export function apiRouter(deps: ApiDependencies = {}): Router {
 
   router.use(healthRoutes(healthCheck));
 
-  const streakService = userRepository
-    ? new StreakService(userRepository, readingSessionRepository)
-    : undefined;
+  const streakService =
+    userRepository && streakRepository
+      ? new StreakService(userRepository, streakRepository, readingSessionRepository)
+      : undefined;
 
   const authenticated = authenticate(authProvider);
   const withUser = requireUser(userRepository);

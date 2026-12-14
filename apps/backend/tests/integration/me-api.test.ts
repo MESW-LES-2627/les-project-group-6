@@ -6,6 +6,7 @@ import { createDb } from '../../src/database/pool.js';
 import type { MeDto } from '../../src/features/user/me-routes.js';
 import type { StreakSummaryDto } from '../../src/features/statistics/streak-service.js';
 import type { UserProfileView } from '../../src/features/user/user-service.js';
+import { DrizzleStreakRepository } from '../../src/features/statistics/streak-repository.js';
 import { DrizzleUserRepository } from '../../src/features/user/user-repository.js';
 import { UserId } from '../../src/features/user/user.js';
 import { isoDayInTimezone, previousIsoDay } from '../../src/utils/calendar.js';
@@ -20,7 +21,8 @@ describe('/me API', () => {
   const pool = createTestPool();
   const db = createDb(pool);
   const userRepository = new DrizzleUserRepository(db);
-  const app = createApp({ authProvider: new FakeAuthProvider(), userRepository });
+  const streakRepository = new DrizzleStreakRepository(db);
+  const app = createApp({ authProvider: new FakeAuthProvider(), userRepository, streakRepository });
 
   const send = (url: string, method: string, path: string, userId?: string, body?: object) =>
     fetch(`${url}${path}`, {
@@ -241,8 +243,11 @@ describe('/me API', () => {
       await send(url, 'POST', '/me', BOB, { username: 'bob_reads', displayName: 'Bob' });
       const ana = (await userRepository.findById(UserId.of(ANA)))!;
       const today = isoDayInTimezone(new Date(), ana.timezone);
-      ana.recordReadingDay(previousIsoDay(today));
-      ana.recordReadingDay(today);
+      const streak = await streakRepository.findByUser(ana.id);
+      streak.recordReadingDay(previousIsoDay(today));
+      streak.recordReadingDay(today);
+      await streakRepository.save(streak);
+      // Saving the profile afterwards must not touch the streak.
       ana.makeProfilePublic();
       await userRepository.save(ana);
 

@@ -349,7 +349,7 @@ A new metric is one new class registered in the map; `StandingsQuery` and the le
 
 **Possible refactoring.** Move the streak into its own module that listens to `SessionCompleted` and a progress event (Observer, as for badges), so Reading session and Reading status no longer know the rules.
 
-**Implementation status (if applicable).** Not done. Accepted as debt in iteration 2; to be revisited when "streak freeze" starts.
+**Implementation status (if applicable).** Partly done in iteration 4. The streak is now its own `ReadingStreak` aggregate in the Statistics context ([`reading-streak.ts`](../apps/backend/src/features/statistics/reading-streak.ts)), with its own [`IStreakRepository`](../apps/backend/src/features/statistics/streak-repository.ts), so `User` no longer holds streak state, and saving a profile can no longer overwrite the streak. The data stays in the streak columns of `users`, so no migration was needed. Still to do: Reading status and Reading session call `StreakService` directly, so replacing those calls with events (Observer) remains the last step. See the [iteration 4 log](iterations/4/log.md#2026-12-14-streak-moved-out-of-the-user-entity).
 
 ### 6.2. Duplicated code: challenge and round periods
 
