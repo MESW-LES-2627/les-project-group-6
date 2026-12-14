@@ -14,7 +14,7 @@ vi.mock('@/services/api', async (importOriginal) => ({
   removeFriend,
 }));
 
-import FriendsView from '../FriendsView.vue';
+import FriendsList from '../FriendsList.vue';
 
 const ANA: ApiFriend = {
   userId: 'u-ana',
@@ -28,12 +28,12 @@ const JOAO: ApiFriend = {
 };
 
 async function mountLoaded() {
-  const wrapper = mount(FriendsView, { global: { plugins: [router] } });
+  const wrapper = mount(FriendsList, { global: { plugins: [router] } });
   await flushPromises();
   return wrapper;
 }
 
-describe('FriendsView', () => {
+describe('FriendsList', () => {
   beforeEach(() => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
   });
@@ -47,7 +47,7 @@ describe('FriendsView', () => {
     getFriendList.mockResolvedValue([ANA, JOAO]);
     const wrapper = await mountLoaded();
 
-    expect(wrapper.get('h1').text()).toBe('Friends');
+    expect(wrapper.get('h2').text()).toBe('Friends');
     const rows = wrapper.findAll('.friend');
     expect(rows).toHaveLength(2);
     expect(rows[0]!.text()).toContain('Ana Silva');

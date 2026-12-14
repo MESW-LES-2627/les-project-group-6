@@ -12,7 +12,7 @@ A running record of project work and decisions for iteration 4, with the newest 
 | Friends' activity (#254, F-SOC-03) | Built: `GET /me/activity` (reviews and finished books of friends, cursor pages of 10) and the "From your circle" feed on Home with load more and an empty state. Badges are not built, so badge events are not in the feed yet |
 | Backend structure | Features grouped by bounded context (`reading/`, `library/`, `groups/`, `social/`, `statistics/`); the streak is its own `ReadingStreak` aggregate. The component diagram still shows the iteration 3 layout |
 | Image uploads (#217, F-GRP-01, F-BOOK-02, F-GRP-02) | Buckets (migration `0022`), signed-upload endpoints, the `ImageStorage` port, migration `0023` (`groups.cover_url`, `group_messages.image_path`) and the UI (chat pictures, group covers, manual book cover) are built. Not yet tried against a real Supabase project |
-| Friends list (#185, F-SOC-01) | `/friends` lists the reader's accepted friends with name and username, opens each profile and removes a friend; an empty state points to Explore. Deterministic Playwright checks cover all four scenarios |
+| Friends list (#185, F-SOC-01) | A section on `/profile` lists the reader's accepted friends with name and username, opens each profile and removes a friend; an empty state points to Explore. The Friends tab and `/friends` route are gone. Deterministic Playwright checks cover all four scenarios |
 
 ## Next steps
 
@@ -140,4 +140,10 @@ A running record of project work and decisions for iteration 4, with the newest 
 - **API:** no change in shape. `GET`/`PATCH /me`, `GET /me/streak` and `/users/:username` return the same fields; `ApiDependencies` has a new `streakRepository`.
 - **Still to do:** Reading status and Reading session still call `StreakService` directly; replacing those calls with events completes 6.1.
 - **Tests:** domain tests moved to `ReadingStreak`; `InMemoryStreakRepository` in the test helpers; new [`streak-repository.test.ts`](../../../apps/backend/tests/integration/streak-repository.test.ts) (empty streak, save and reload, a profile save leaves the streak alone). Backend typecheck, lint, Prettier and build pass; 716 tests pass on the local PostgreSQL.
+
+### 2026-12-14: Friends list moves onto the profile (#185, F-SOC-01)
+
+- **Decision:** friends belong on the reader's own profile rather than in a separate destination, so the **Friends** tab and the `/friends` route are gone. The list now lives in [`FriendsList.vue`](../../../apps/frontend/src/components/profile/FriendsList.vue), embedded in [`ProfileView.vue`](../../../apps/frontend/src/views/ProfileView.vue); it keeps the loading, empty and error states, the profile links and the remove confirmation, and `FriendsView.vue` was deleted. Rejected: keeping `/friends` as a redirect, because no page links to it any more and the profile is the only place friends live.
+- **Tests:** the view spec moved to [`FriendsList.spec.ts`](../../../apps/frontend/src/components/profile/__tests__/FriendsList.spec.ts); [`ProfileView.spec.ts`](../../../apps/frontend/src/views/__tests__/ProfileView.spec.ts) checks the section is embedded, and the header and router specs were updated. The deterministic friends e2e suite now opens `/profile`.
+- Updated the [frontend routes](../../architecture/api_routes.md#frontend-routes-vue-router), the frontend guide and the e2e guide.
 

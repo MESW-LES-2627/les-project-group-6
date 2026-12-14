@@ -120,6 +120,18 @@ Moved the subjects and genres storage, migration `0024`, the backfill script, th
 - **Author:** Nimot Imran
 - **Model:** DeepSeek V4.1 Flash Free
 - **Tool:** OpenCode
+- **Domain:** frontend, testing, docs
+
+#### Prompt
+
+```text
+As a reader, I want a place that lists my friends, so that I can see who I am connected to and open their profiles.
+```
+
+#### Explanation of Changes
+
+Added `/friends` and a **Friends** navigation item. The new `FriendsView` loads `GET /me/friends` through a new `getFriendList()` client helper, shows each friend's name and `@username`, links the name to `/users/:username`, and removes a friend through `DELETE /friends/:userId` with an inline status message; the empty state links to Explore. The backend already had both routes, so it was left unchanged. Added view, router, header and API-client tests. The e2e suite is deterministic (`playwright.friends.config.ts`): a synthetic Supabase session and mocked API cover all four acceptance scenarios on desktop and mobile without touching the shared database or another reader's friendship. Updated the API route table, the frontend and e2e guides, and the iteration 4 log. [Iteration log](log.md#2026-12-10-friends-list-185-f-soc-01)
+
 ### 2026-12-11: Public and private profile (#252)
 
 - **Date:** 2026-12-11
@@ -167,10 +179,6 @@ Added `ReadingStatus.logProgress`, which finishes the entry through the existing
 #### Prompt
 
 ```text
-
-As a reader, I want a place that lists my friends, so that I can see who I am connected to and open their profiles.
-
-
 Implement GitHub issue #250: show a book's themes and subjects in the book metadata component on the book page (F-BOOK-01); long lists collapse with an expand control; no empty section when a book has none. Build on f961f36 (feat/218-book-genres) and complete what the acceptance criteria still miss.
 ```
 
@@ -193,8 +201,6 @@ Implement GitHub issue #251 and open a PR. Story: reader can upload/remove a pro
 ```
 
 #### Explanation of Changes
-
-Added `/friends` and a **Friends** navigation item. The new `FriendsView` loads `GET /me/friends` through a new `getFriendList()` client helper, shows each friend's name and `@username`, links the name to `/users/:username`, and removes a friend through `DELETE /friends/:userId` with an inline status message; the empty state links to Explore. The backend already had both routes, so it was left unchanged. Added view, router, header and API-client tests. The e2e suite is deterministic (`playwright.friends.config.ts`): a synthetic Supabase session and mocked API cover all four acceptance scenarios on desktop and mobile without touching the shared database or another reader's friendship. Updated the API route table, the frontend and e2e guides, and the iteration 4 log.
 
 Added the `avatars` bucket migration (`0026`), the bio and photo rules on `User`, `ProfilePhotoService` with the `/me/photo` routes, `bio` on `PATCH /me` and `photoUrl` in the friends list and standings; on the frontend the `ProfileEditor`, pictures in `MemberAvatar`, the bookplate and the header, with tests and docs. [Iteration log](log.md#2026-12-11-profile-picture-and-bio-251)
 
@@ -273,3 +279,21 @@ can you already to the migration of streak out of user entity?
 
 Extracted the `ReadingStreak` aggregate and `IStreakRepository` (Drizzle and in-memory) into `features/statistics/`, removed the streak state and behaviour from `User` and `DrizzleUserRepository`, and updated `StreakService`, the `/me` routes, `UserService`, the router, `server.ts`, the seed and the tests. The data stays in the `users` columns (no migration). [Iteration log](log.md#2026-12-14-streak-moved-out-of-the-user-entity)
 
+
+### 2026-12-14: Move the friends list onto the profile (#185, F-SOC-01)
+
+- **Date:** 2026-12-14
+- **Author:** gbemme
+- **Model:** DeepSeek V4.1 Flash Free
+- **Tool:** OpenCode
+- **Domain:** frontend, testing, docs
+
+#### Prompt
+
+```text
+Remove the Friends tab from the app and move the friends list and its implementation into the profile section. Keep the work on feat-185-friends-list.
+```
+
+#### Explanation of Changes
+
+Extracted the friends list from `FriendsView.vue` into the new `FriendsList.vue` profile section and embedded it in `ProfileView.vue`; removed the **Friends** navigation item and the `/friends` route and deleted the old view. Moved its spec to the profile components, added a profile embedding test, and updated the header, router and deterministic e2e checks. Updated the frontend route table, the frontend and e2e guides, and the iteration log. [Iteration log](log.md#2026-12-14-friends-list-moves-onto-the-profile-185-f-soc-01)

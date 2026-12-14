@@ -45,6 +45,9 @@ async function setup(page: Page, initialFriends = [ANA, JOAO]) {
     route.fulfill({ json: account }),
   );
 
+  // Removing a friend asks for confirmation first (F-SOC-01); accept it.
+  page.on('dialog', (dialog) => dialog.accept());
+
   await page.route('**/api/**', async (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname.replace(/^\/api/, '');
@@ -112,9 +115,9 @@ async function setup(page: Page, initialFriends = [ANA, JOAO]) {
 
 test('I see my friends with their name and username', async ({ page }) => {
   await setup(page);
-  await page.goto('/friends');
+  await page.goto('/profile');
 
-  await expect(page.getByRole('heading', { level: 1, name: 'Friends' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Friends' })).toBeVisible();
   const ana = page.getByRole('listitem').filter({ hasText: 'Ana Silva' });
   const joao = page.getByRole('listitem').filter({ hasText: 'João Pereira' });
   await expect(ana).toContainText('Ana Silva');
@@ -125,7 +128,7 @@ test('I see my friends with their name and username', async ({ page }) => {
 
 test("I open a friend's profile", async ({ page }) => {
   await setup(page);
-  await page.goto('/friends');
+  await page.goto('/profile');
 
   await page.getByRole('link', { name: 'Ana Silva' }).click();
 
@@ -136,7 +139,7 @@ test("I open a friend's profile", async ({ page }) => {
 
 test('removing a friend takes her out of my list', async ({ page }) => {
   const { deleted } = await setup(page);
-  await page.goto('/friends');
+  await page.goto('/profile');
 
   await page.getByRole('button', { name: 'Remove Ana Silva from your friends' }).click();
 
@@ -151,7 +154,7 @@ test('removing a friend takes her out of my list', async ({ page }) => {
 
 test('with no friends yet, I am invited to find people in Explore', async ({ page }) => {
   await setup(page, []);
-  await page.goto('/friends');
+  await page.goto('/profile');
 
   await expect(page.getByRole('heading', { name: 'No friends yet' })).toBeVisible();
   const empty = page.locator('.empty-state');
