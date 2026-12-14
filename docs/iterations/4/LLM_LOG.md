@@ -280,3 +280,27 @@ Create an PR, each commit must be an smell refactoring, add a commit description
 
 Refactored five smells from the earlier review: the streak now observes `ProgressRecorded` and `SessionCompleted` instead of being called by the reading services; `DatePeriod` holds the period rules shared by `ChallengePeriod` and `RoundPeriod`; `MembershipList` holds the membership rules of the three group types; `Friendship.relationTo` moves the friendship status logic into the aggregate; and `Username.parse` replaces the repeated `@` cleaning. Added unit tests, updated the existing tests, and documented each smell in `design.md` §6 (6.5 and 6.6 are new). The long-parameter-list smell was left for later. The work was then split into one commit per smell, each with a description of the smell and the refactoring, and opened as a pull request. [Iteration log](log.md#2026-12-14-code-smells-fixed-streak-periods-membership-friendship-usernames)
 
+
+### 2026-12-14: Builder for the API router and Decorator for the catalogue cache
+
+- **Date:** 2026-12-14
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** backend, architecture, testing, docs
+
+#### Prompt
+
+```text
+ok, so, we made 3-6 code smells, now, I need to document 4-8 design patterns we are using in this repo, can you see where we are usind design patterns that are not already catalogued in desing.md'
+
+I was thinking in Design pattenrns only such as: sinlgeton, strategy, factory, builder, oberserver and etc. But I would keep the query object /cqrs read side
+
+can we do extra ones in the code? for instance, builder in router?
+
+apply the builder and decorator in this repo
+```
+
+#### Explanation of Changes
+
+Listed the GoF patterns already in the backend but missing from `design.md` §5 (Template Method, Factory, Null Object, plus Query Object/CQRS) and the ones that would only be decoration (Singleton, Command, Builder for test books). Then applied two new ones where the code already had the problem: a `CachedBookCatalog` Decorator that takes the cache out of the Open Library adapter, and an `ApiBuilder` that assembles the API router one bounded context at a time. Added unit tests for both and updated the docs that pointed at the old wiring. [Iteration log](log.md#2026-12-14-builder-for-the-api-router-and-decorator-for-the-catalogue-cache)
