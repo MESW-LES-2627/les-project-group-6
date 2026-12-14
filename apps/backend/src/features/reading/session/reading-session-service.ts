@@ -5,7 +5,6 @@ import type { IBookRepository } from '../../book/book-repository.js';
 import type { PageProgress } from '../status/reading-state.js';
 import type { ReadingStatusService } from '../status/reading-status-service.js';
 import { UserId } from '../../user/user.js';
-import type { StreakService } from '../../statistics/streak-service.js';
 import { ReadingSession, ReadingSessionId } from './reading-session.js';
 import type { IReadingSessionRepository, ReadingStats } from './reading-session-repository.js';
 
@@ -42,7 +41,7 @@ export interface SessionCompleted {
   countedMinutes: number;
 }
 
-// Observer: features that react to a finished session (badges, feed) subscribe here
+// Observer: features that react to a finished session (the streak, badges) subscribe here
 // instead of being called by this service.
 export interface SessionCompletedListener {
   sessionCompleted(event: SessionCompleted): Promise<void>;
@@ -55,7 +54,6 @@ export class ReadingSessionService {
     private readonly books: IBookRepository,
     private readonly now: Clock = () => new Date(),
     private readonly readingStatuses?: ReadingStatusService,
-    private readonly streakService?: StreakService,
     private readonly listeners: SessionCompletedListener[] = [],
   ) {}
 
@@ -110,16 +108,6 @@ export class ReadingSessionService {
     if (endPage) {
       await this.bestEffort('library page', () =>
         this.readingStatuses?.recordPageReached(session.userId, session.bookId, endPage),
-      );
-    }
-    // F-READ-04: the day counts once the reader's sessions that day add up to 5+ minutes.
-    if (session.countedMinutes > 0) {
-      await this.bestEffort('streak', () =>
-        this.streakService?.recordSession(
-          session.userId,
-          session.endedAt ?? this.now(),
-          session.countedMinutes,
-        ),
       );
     }
     // Published once, after the session is saved.

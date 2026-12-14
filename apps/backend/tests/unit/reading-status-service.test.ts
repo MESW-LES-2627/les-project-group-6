@@ -12,7 +12,7 @@ import {
   ReadingStatus,
 } from '../../src/features/reading/status/reading-status.js';
 import { UserId } from '../../src/features/user/user.js';
-import type { StreakService } from '../../src/features/statistics/streak-service.js';
+import { StreakService } from '../../src/features/statistics/streak-service.js';
 import { NotFoundError } from '../../src/utils/errors.js';
 import {
   InMemoryBookRepository,
@@ -259,12 +259,13 @@ describe('ReadingStatusService', () => {
 
     beforeEach(() => {
       recordedUsers = [];
-      const streakService = {
+      // The real listener method, with the write to the streak replaced.
+      const streakService = Object.assign(Object.create(StreakService.prototype), {
         recordReadToday: async (userId: UserId) => {
           recordedUsers.push(userId.value);
         },
-      } as unknown as StreakService;
-      serviceWithStreak = new ReadingStatusService(statuses, books, streakService);
+      }) as StreakService;
+      serviceWithStreak = new ReadingStatusService(statuses, books, [streakService]);
     });
 
     const startReading = async (currentPage: number) => {

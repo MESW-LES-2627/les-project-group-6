@@ -2,10 +2,13 @@ import { InvalidValueError, NotFoundError } from '../../../utils/errors.js';
 import { BookId } from '../../book/book.js';
 import type { IBookRepository } from '../../book/book-repository.js';
 import { UserId } from '../../user/user.js';
-import type { StreakService } from '../../statistics/streak-service.js';
-import { progressCountsForStreak, type ReadingSnapshot } from '../../statistics/streak-rules.js';
 import { ReadingState, type PageProgress } from './reading-state.js';
-import { ReadingStatus, ReadingStatusId } from './reading-status.js';
+import {
+  ReadingStatus,
+  ReadingStatusId,
+  type ProgressRecordedListener,
+  type ReadingSnapshot,
+} from './reading-status.js';
 import type { IReadingStatusRepository } from './reading-status-repository.js';
 
 export interface SetReadingStatusCommand {
@@ -28,17 +31,12 @@ export interface UpdateReadingStatusCommand {
   finishedOn?: string | null;
 }
 
-const snapshotOf = (status: ReadingStatus): ReadingSnapshot => ({
-  status: status.status,
-  page: status.progress.page,
-});
-
 // Application service: one method per use case on the reader's library.
 export class ReadingStatusService {
   constructor(
     private readonly readingStatuses: IReadingStatusRepository,
     private readonly books: IBookRepository,
-    private readonly streakService?: StreakService,
+    private readonly listeners: ProgressRecordedListener[] = [],
   ) {}
 
   /** Sets the reader's status for a book, adding the book to their library if needed. */
@@ -55,7 +53,7 @@ export class ReadingStatusService {
       (await this.readingStatuses.findByUserAndBook(userId, bookId)) ??
       ReadingStatus.create(userId, bookId);
 
-    const before = snapshotOf(status);
+    const before = status.snapshot();
 
     status.changeStatus(target, book.pageCount);
     // The whole entry is replaced: the page only applies while the status tracks progress.
@@ -67,7 +65,7 @@ export class ReadingStatusService {
     }
 
     await this.readingStatuses.save(status);
-    await this.recordStreak(before, status);
+    await this.publishProgress(before, status);
     return status;
   }
 
@@ -82,7 +80,7 @@ export class ReadingStatusService {
     const book = await this.books.findById(status.bookId);
     if (!book) throw new NotFoundError('Book');
 
-    const before = snapshotOf(status);
+    const before = status.snapshot();
 
     if (command.status !== undefined) {
       status.changeStatus(ReadingState.of(command.status).type, book.pageCount);
@@ -95,7 +93,7 @@ export class ReadingStatusService {
     }
 
     await this.readingStatuses.save(status);
-    await this.recordStreak(before, status);
+    await this.publishProgress(before, status);
     return status;
   }
 
@@ -162,17 +160,21 @@ export class ReadingStatusService {
     const status = await this.readingStatuses.findByUserAndBook(userId, bookId);
     if (!status?.tracksProgress || progress.page <= status.progress.page) return;
     const book = await this.books.findById(bookId);
-    const before = snapshotOf(status);
+    const before = status.snapshot();
     status.logProgress(progress, book?.pageCount ?? null);
     await this.readingStatuses.save(status);
-    await this.recordStreak(before, status);
+    await this.publishProgress(before, status);
   }
 
-  /** Reading away from the app still counts: see `progressCountsForStreak` (F-READ-04). */
-  private async recordStreak(before: ReadingSnapshot, status: ReadingStatus): Promise<void> {
-    if (progressCountsForStreak(before, snapshotOf(status))) {
-      await this.streakService?.recordReadToday(status.userId);
-    }
+  /** Published after every saved change; each listener decides whether it matters. */
+  private async publishProgress(before: ReadingSnapshot, status: ReadingStatus): Promise<void> {
+    const event = {
+      userId: status.userId,
+      bookId: status.bookId,
+      before,
+      after: status.snapshot(),
+    };
+    for (const listener of this.listeners) await listener.progressRecorded(event);
   }
 
   private findEntry(command: UpdateReadingStatusCommand): Promise<ReadingStatus | null> {

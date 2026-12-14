@@ -213,7 +213,11 @@ export function apiRouter(deps: ApiDependencies = {}): Router {
 
   const readingStatuses =
     bookRepository && readingStatusRepository
-      ? new ReadingStatusService(readingStatusRepository, bookRepository, streakService)
+      ? new ReadingStatusService(
+          readingStatusRepository,
+          bookRepository,
+          streakService ? [streakService] : [],
+        )
       : undefined;
 
   if (readingStatuses) {
@@ -250,7 +254,7 @@ export function apiRouter(deps: ApiDependencies = {}): Router {
           bookRepository,
           undefined,
           readingStatuses,
-          streakService,
+          streakService ? [streakService] : [],
         ),
       ),
     );

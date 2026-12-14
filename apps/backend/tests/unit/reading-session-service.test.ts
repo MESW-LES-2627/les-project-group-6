@@ -5,7 +5,7 @@ import { Book, type BookId } from '../../src/features/book/book.js';
 import { ReadingStatus } from '../../src/features/reading/status/reading-status.js';
 import { ReadingStatusService } from '../../src/features/reading/status/reading-status-service.js';
 import { UserId } from '../../src/features/user/user.js';
-import type { StreakService } from '../../src/features/statistics/streak-service.js';
+import { StreakService } from '../../src/features/statistics/streak-service.js';
 import {
   AnotherSessionActiveError,
   ReadingSessionService,
@@ -193,17 +193,18 @@ describe('ReadingSessionService', () => {
 
     beforeEach(() => {
       recorded = [];
-      const streakService = {
-        recordSession: async (userId: UserId, at: Date, minutes: number) => {
-          recorded.push({ userId: userId.value, at, minutes });
+      // The real listener method, with the write to the streak replaced.
+      const streakService = Object.assign(Object.create(StreakService.prototype), {
+        recordSession: async (userId: string, at: Date, minutes: number) => {
+          recorded.push({ userId, at, minutes });
         },
-      } as unknown as StreakService;
+      }) as StreakService;
       serviceWithStreak = new ReadingSessionService(
         new InMemoryReadingSessionRepository(),
         books,
         () => now,
         undefined,
-        streakService,
+        [streakService],
       );
     });
 
@@ -244,7 +245,6 @@ describe('ReadingSessionService', () => {
         new InMemoryReadingSessionRepository(),
         books,
         () => now,
-        undefined,
         undefined,
         [{ sessionCompleted: async (event) => void events.push(event) }],
       );
@@ -454,8 +454,12 @@ describe('ReadingSessionService: steps after a finished session is saved', () =>
         ensureInProgress: async () => undefined,
         recordPageReached: boom,
       } as unknown as ReadingStatusService,
-      { recordSession: boom } as unknown as StreakService,
-      [{ sessionCompleted: boom }],
+      [
+        Object.assign(Object.create(StreakService.prototype), {
+          recordSession: boom,
+        }) as StreakService,
+        { sessionCompleted: boom },
+      ],
     );
     const errors = mock.method(console, 'error', () => {});
     try {

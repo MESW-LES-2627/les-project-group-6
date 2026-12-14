@@ -393,8 +393,8 @@ describe('Streak triggers', () => {
     sessions = new InMemoryReadingSessionRepository();
     now = noon('2026-11-16');
     const streaks = new StreakService(users, stored, sessions, () => now);
-    statuses = new ReadingStatusService(new InMemoryReadingStatusRepository(), books, streaks);
-    readingSessions = new ReadingSessionService(sessions, books, () => now, statuses, streaks);
+    statuses = new ReadingStatusService(new InMemoryReadingStatusRepository(), books, [streaks]);
+    readingSessions = new ReadingSessionService(sessions, books, () => now, statuses, [streaks]);
     book = Book.create({ title: 'Dune', pageCount: 688 });
     await books.save(book);
     await seedReader(users, stored, {
