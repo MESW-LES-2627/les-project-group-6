@@ -1,11 +1,8 @@
-import { LRUCache } from 'lru-cache';
 import { Isbn13, PublishedYear } from './book.js';
 import type { BookCatalog, CatalogBook } from './book-catalog.js';
-import type { QueryCache } from './query-cache.js';
 
 const FIELDS =
   'title,author_name,isbn,number_of_pages_median,cover_i,first_sentence,first_publish_year,subject';
-const ONE_HOUR_MS = 60 * 60 * 1000;
 
 interface OpenLibraryDoc {
   title?: unknown;
@@ -21,33 +18,28 @@ interface OpenLibraryDoc {
 export interface OpenLibraryCatalogOptions {
   baseUrl?: string;
   timeoutMs?: number;
-  cache?: QueryCache<CatalogBook[]>;
   fetchFn?: typeof fetch;
   logger?: Pick<Console, 'warn'>;
 }
 
-/** Adapter: book search through https://openlibrary.org/dev/docs/api/search. */
+/**
+ * Adapter: book search through https://openlibrary.org/dev/docs/api/search. It does not
+ * cache; wrap it in `CachedBookCatalog` for that.
+ */
 export class OpenLibraryCatalog implements BookCatalog {
   private readonly baseUrl: string;
   private readonly timeoutMs: number;
-  private readonly cache: QueryCache<CatalogBook[]>;
   private readonly fetchFn: typeof fetch;
   private readonly logger: Pick<Console, 'warn'>;
 
   constructor(options: OpenLibraryCatalogOptions = {}) {
     this.baseUrl = (options.baseUrl ?? 'https://openlibrary.org').replace(/\/$/, '');
     this.timeoutMs = options.timeoutMs ?? 3000;
-    this.cache =
-      options.cache ?? new LRUCache<string, CatalogBook[]>({ max: 500, ttl: ONE_HOUR_MS });
     this.fetchFn = options.fetchFn ?? fetch;
     this.logger = options.logger ?? console;
   }
 
   async search(query: string, limit: number): Promise<CatalogBook[]> {
-    const key = `${limit}:${query.trim().toLowerCase()}`;
-    const cached = this.cache.get(key);
-    if (cached) return cached;
-
     try {
       const params = new URLSearchParams({ q: query.trim(), limit: String(limit), fields: FIELDS });
       const response = await this.fetchFn(`${this.baseUrl}/search.json?${params}`, {
@@ -55,11 +47,8 @@ export class OpenLibraryCatalog implements BookCatalog {
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const body = (await response.json()) as { docs?: OpenLibraryDoc[] };
-      const found = (body.docs ?? []).flatMap((doc) => toCatalogBook(doc) ?? []);
-      this.cache.set(key, found);
-      return found;
+      return (body.docs ?? []).flatMap((doc) => toCatalogBook(doc) ?? []);
     } catch (error) {
-      // Failures are not cached, so the next search tries again.
       this.logger.warn(`Open Library search failed (${query.length} chars): ${String(error)}`);
       return [];
     }

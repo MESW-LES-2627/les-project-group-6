@@ -5,6 +5,7 @@ import { DatabaseHealthCheck } from './database/health-check.js';
 import { createPool, createDb } from './database/pool.js';
 import { SupabaseAuthProvider } from './features/auth/supabase-auth-provider.js';
 import { DrizzleBookRepository } from './features/book/book-repository.js';
+import { CachedBookCatalog } from './features/book/cached-book-catalog.js';
 import { OpenLibraryCatalog } from './features/book/open-library-catalog.js';
 import { DrizzleSubjectRepository } from './features/book/subject-repository.js';
 import { DrizzleBookFeatureQuery } from './features/explore/recommendation/book-feature-query.js';
@@ -67,7 +68,7 @@ const server = createApp({
   authProvider,
   healthCheck: new DatabaseHealthCheck(pool),
   bookRepository: new DrizzleBookRepository(db),
-  bookCatalog: new OpenLibraryCatalog({ baseUrl: env.openLibraryUrl }),
+  bookCatalog: new CachedBookCatalog(new OpenLibraryCatalog({ baseUrl: env.openLibraryUrl })),
   subjectStore,
   readerTasteQuery: new DrizzleReaderTasteQuery(db),
   bookFeatureQuery: new DrizzleBookFeatureQuery(db),

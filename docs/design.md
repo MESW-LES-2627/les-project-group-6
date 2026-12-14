@@ -306,7 +306,7 @@ When a search finds few local books, the backend asks Open Library. Its JSON for
 | Pattern role | Concrete implementation | Explanation |
 | --- | --- | --- |
 | Target (port) | [`BookCatalog`](../apps/backend/src/features/book/book-catalog.ts) | `search(query, limit)` returns `CatalogBook[]` |
-| Adapter | [`OpenLibraryCatalog`](../apps/backend/src/features/book/open-library-catalog.ts) | Calls Open Library, maps its documents to `CatalogBook`, 3 s timeout and 1 h cache |
+| Adapter | [`OpenLibraryCatalog`](../apps/backend/src/features/book/open-library-catalog.ts) | Calls Open Library, maps its documents to `CatalogBook`, 3 s timeout; [`CachedBookCatalog`](../apps/backend/src/features/book/cached-book-catalog.ts) wraps it with a 1 h cache (Decorator) |
 | Adaptee | Open Library search API | External HTTP service |
 | Client | [`BookService`](../apps/backend/src/features/book/book-service.ts) | Uses the catalogue only when fewer than 5 local results are found; works without one in tests |
 
