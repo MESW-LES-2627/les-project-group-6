@@ -60,6 +60,7 @@ import { groupBookRoutes } from '../features/groups/book-requests/group-book-rou
 import { GroupBookService } from '../features/groups/book-requests/group-book-service.js';
 import type { IGroupRosterRepository } from '../features/groups/group/group-roster-repository.js';
 import type { MemberJoinedListener } from '../features/groups/group/group.js';
+import type { GroupEventListener } from '../features/groups/group/group-events.js';
 import type { IChatMessageRepository } from '../features/groups/chat/chat-message-repository.js';
 import type { ChatNotifier } from '../features/groups/chat/chat-notifier.js';
 import { NoopChatNotifier } from '../features/groups/chat/chat-notifier.js';
@@ -67,6 +68,7 @@ import { chatRoutes } from '../features/groups/chat/chat-routes.js';
 import { ChatService } from '../features/groups/chat/chat-service.js';
 import type { GroupMembership } from '../features/groups/chat/group-membership-query.js';
 import { JoinAnnouncer } from '../features/groups/chat/join-announcer.js';
+import { GroupAnnouncer } from '../features/groups/chat/group-announcer.js';
 import { DenyAllAuthProvider, type AuthProvider } from '../features/auth/auth-provider.js';
 import { meRoutes } from '../features/user/me-routes.js';
 import type { IStreakRepository } from '../features/statistics/streak-repository.js';
@@ -299,10 +301,22 @@ export class ApiBuilder {
       clubProgressQuery,
     } = this.deps;
 
+    // Who reacts when an admin creates a group, starts a round or opens a vote
+    // (Observer): the chat posts the system message.
+    const groupListeners: GroupEventListener[] = [];
+    if (userRepository && this.chat) {
+      groupListeners.push(new GroupAnnouncer(this.chat, userRepository));
+    }
+
     if (userRepository && challengeGroupRepository && standingsQuery) {
       this.protectedRoutes.use(
         challengeGroupRoutes(
-          new ChallengeGroupService(challengeGroupRepository, userRepository, undefined, this.chat),
+          new ChallengeGroupService(
+            challengeGroupRepository,
+            userRepository,
+            undefined,
+            groupListeners,
+          ),
           standingsQuery,
         ),
       );
@@ -330,7 +344,7 @@ export class ApiBuilder {
         readingStatusRepository,
         bookPollRepository,
         undefined,
-        this.chat,
+        groupListeners,
       );
       joinListeners.push(clubs);
       const polls = new BookPollService(
@@ -338,7 +352,7 @@ export class ApiBuilder {
         bookClubRepository,
         bookRepository,
         undefined,
-        this.chat,
+        groupListeners,
       );
       this.protectedRoutes.use(bookClubRoutes(clubs, polls, clubProgressQuery));
     }

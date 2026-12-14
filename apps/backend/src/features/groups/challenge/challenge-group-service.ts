@@ -11,7 +11,7 @@ import {
   type ChallengeStatus,
 } from './challenge-group.js';
 import type { IChallengeGroupRepository } from './challenge-group-repository.js';
-import type { SystemMessages } from '../chat/chat-service.js';
+import { publishGroupEvent, type GroupEventListener } from '../group/group-events.js';
 
 export interface CreateChallengeGroupCommand {
   userId: unknown;
@@ -35,8 +35,8 @@ export class ChallengeGroupService {
     private readonly groups: IChallengeGroupRepository,
     private readonly users: IUserRepository,
     private readonly now: Clock = () => new Date(),
-    /** Posts the group's system messages in its chat (F-GRP-02 rule 5), when wired. */
-    private readonly chat?: SystemMessages,
+    /** Who reacts once a group is created (the chat announces it). */
+    private readonly listeners: readonly GroupEventListener[] = [],
   ) {}
 
   /** The reader creates a challenge group and becomes its admin and first member. */
@@ -59,7 +59,12 @@ export class ChallengeGroupService {
     );
 
     await this.groups.add(group);
-    await this.chat?.postSystem(group.id, `${admin.displayName} created the challenge`);
+    await publishGroupEvent(this.listeners, {
+      kind: 'challenge-created',
+      groupId: group.id,
+      by: adminId,
+      at: group.createdAt,
+    });
     return this.view(group);
   }
 

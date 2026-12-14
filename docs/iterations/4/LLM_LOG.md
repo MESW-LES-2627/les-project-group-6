@@ -322,3 +322,23 @@ Create for me an claude skill to look at the repo code and see if we can use som
 #### Explanation of Changes
 
 Created the `decoupling-patterns` skill in `.claude/skills/`. It has coupling-measurement commands tested on this repository, a table that maps each kind of coupling to one of the 22 refactoring.guru patterns, rules that limit patterns to cases where they pay for themselves, and a report format. Listed it in the root README and the [iteration log](log.md#2026-12-14-skill-to-find-coupling-that-design-patterns-could-reduce).
+
+### 2026-12-14: Decoupling with design patterns
+
+- **Date:** 2026-12-14
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** backend, frontend, architecture, testing
+
+#### Prompt
+
+```text
+/decoupling-patterns
+i liked the change 1, 5 because they apply patterns, more usage of design pattenrs explicitly?
+add the 3, 6 too, implement them in this branch
+```
+
+#### Explanation of Changes
+
+Ran the `decoupling-patterns` review on both apps and applied four of its findings, one commit each. Observer: the group services publish `GroupEvent`s and a `GroupAnnouncer` writes the chat text. See the [iteration log](log.md#2026-12-14-decoupling-with-design-patterns).

@@ -269,7 +269,7 @@ A new status is one new class; invalid transitions are rejected in one place. Th
 
 #### Problem in context
 
-When a member joins a group, the chat announces them and a book club adds its round book to their library. When a session finishes, badges will be checked. The invite and the session should not know who reacts.
+When a member joins a group, the chat announces them and a book club adds its round book to their library. When an admin creates a group, starts a round or opens a vote, the chat posts a system message, and in-app notifications (F-NOT-01) and the group activity feed (F-SOC-03) are planned to react to the same moments. When a session finishes, badges will be checked. The invite, the group use cases and the session should not know who reacts.
 
 #### The pattern: selection and implementation
 
@@ -279,17 +279,17 @@ When a member joins a group, the chat announces them and a book club adds its ro
 
 | Pattern role | Concrete implementation | Explanation |
 | --- | --- | --- |
-| Subject | [`GroupInviteService`](../apps/backend/src/features/groups/invite/group-invite-service.ts), [`ReadingSessionService`](../apps/backend/src/features/reading/session/reading-session-service.ts), [`ReadingStatusService`](../apps/backend/src/features/reading/status/reading-status-service.ts) | Notify every listener after an invite is accepted, a session finishes or a library entry is saved |
-| Event | `MemberJoined` in [`group.ts`](../apps/backend/src/features/groups/group/group.ts), `SessionCompleted` in [`reading-session-service.ts`](../apps/backend/src/features/reading/session/reading-session-service.ts), `ProgressRecorded` in [`reading-status.ts`](../apps/backend/src/features/reading/status/reading-status.ts) | Plain values: ids, dates and the entry before and after |
-| Observer | `MemberJoinedListener`, `SessionCompletedListener`, `ProgressRecordedListener` | One method each: `memberJoined(event)`, `sessionCompleted(event)`, `progressRecorded(event)` |
-| Concrete observers | [`JoinAnnouncer`](../apps/backend/src/features/groups/chat/join-announcer.ts), [`BookClubService`](../apps/backend/src/features/groups/book-club/book-club-service.ts), [`StreakService`](../apps/backend/src/features/statistics/streak-service.ts) | Post "X joined the group"; add the round book to the new member's library; count the day for the streak (iteration 4, [6.1](#61-shotgun-surgery-the-streak-rules)) |
+| Subject | [`GroupInviteService`](../apps/backend/src/features/groups/invite/group-invite-service.ts), [`ChallengeGroupService`](../apps/backend/src/features/groups/challenge/challenge-group-service.ts), [`BookClubService`](../apps/backend/src/features/groups/book-club/book-club-service.ts), [`BookPollService`](../apps/backend/src/features/groups/book-club/book-poll-service.ts), [`ReadingSessionService`](../apps/backend/src/features/reading/session/reading-session-service.ts), [`ReadingStatusService`](../apps/backend/src/features/reading/status/reading-status-service.ts) | Notify every listener after an invite is accepted, a group is created, a round starts, a vote opens, a session finishes or a library entry is saved |
+| Event | `MemberJoined` in [`group.ts`](../apps/backend/src/features/groups/group/group.ts), `GroupEvent` (`challenge-created`, `club-started`, `round-started`, `voting-opened`) in [`group-events.ts`](../apps/backend/src/features/groups/group/group-events.ts), `SessionCompleted` in [`reading-session-service.ts`](../apps/backend/src/features/reading/session/reading-session-service.ts), `ProgressRecorded` in [`reading-status.ts`](../apps/backend/src/features/reading/status/reading-status.ts) | Plain values: ids, dates and the entry before and after |
+| Observer | `MemberJoinedListener`, `GroupEventListener`, `SessionCompletedListener`, `ProgressRecordedListener` | One method each: `memberJoined(event)`, `groupChanged(event)`, `sessionCompleted(event)`, `progressRecorded(event)` |
+| Concrete observers | [`JoinAnnouncer`](../apps/backend/src/features/groups/chat/join-announcer.ts), [`GroupAnnouncer`](../apps/backend/src/features/groups/chat/group-announcer.ts), [`BookClubService`](../apps/backend/src/features/groups/book-club/book-club-service.ts), [`StreakService`](../apps/backend/src/features/statistics/streak-service.ts) | Post "X joined the group"; post the system message of each group event (iteration 4, the wording moved out of the group services); add the round book to the new member's library; count the day for the streak (iteration 4, [6.1](#61-shotgun-surgery-the-streak-rules)) |
 | Wiring | [`ApiBuilder`](../apps/backend/src/api/api-builder.ts) | Builds the listener lists when the app starts |
 
 **Illustration:** the dotted event arrows in the [iteration 2 class diagram](#223-iteration-2).
 
 #### Consequences and alternatives
 
-Subjects do not depend on their observers, which is what makes the badges decision ([4.2](#42-scenario-2--adding-reader-badges-iteration-2)) cheap. Listeners run in the same request, so a failing listener must be guarded, and the wiring is manual. Direct calls were the alternative; the streak used them until iteration 4 ([6.1](#61-shotgun-surgery-the-streak-rules)).
+Subjects do not depend on their observers, which is what makes the badges decision ([4.2](#42-scenario-2--adding-reader-badges-iteration-2)) cheap. Listeners run in the same request, so a failing listener must be guarded, and the wiring is manual. Direct calls were the alternative; the streak used them until iteration 4 ([6.1](#61-shotgun-surgery-the-streak-rules)), and the group services called the chat's `postSystem` with their own sentences until iteration 4 too. With `GroupEvent`, a notification listener for F-NOT-01 is one new class registered in `ApiBuilder.withGroups()`; the group services do not change. The events are a single union with a `kind` so one listener interface covers them; the announcer's `switch` on `kind` is the price, kept in the presentation side.
 
 ### 5.3. Finding books outside our database — Adapter (port)
 

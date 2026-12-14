@@ -47,6 +47,10 @@ import type {
 } from '../../src/features/groups/chat/chat-message-repository.js';
 import type { GroupMembership } from '../../src/features/groups/chat/group-membership-query.js';
 import type { SystemMessages } from '../../src/features/groups/chat/chat-service.js';
+import type {
+  GroupEvent,
+  GroupEventListener,
+} from '../../src/features/groups/group/group-events.js';
 import type { IChallengeGroupRepository } from '../../src/features/groups/challenge/challenge-group-repository.js';
 import type { IUserRepository } from '../../src/features/user/user-repository.js';
 import type { Review } from '../../src/features/review/review.js';
@@ -658,6 +662,19 @@ export class RecordingSystemMessages implements SystemMessages {
 
   get texts(): string[] {
     return this.posts.map((p) => p.text);
+  }
+}
+
+/** Records the group events a use case publishes, instead of reacting to them. */
+export class RecordingGroupEvents implements GroupEventListener {
+  readonly events: GroupEvent[] = [];
+
+  async groupChanged(event: GroupEvent): Promise<void> {
+    this.events.push(event);
+  }
+
+  get kinds(): GroupEvent['kind'][] {
+    return this.events.map((e) => e.kind);
   }
 }
 
