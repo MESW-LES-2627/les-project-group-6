@@ -2,13 +2,17 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { BookId } from '../../src/features/book/book.js';
-import { BookClub } from '../../src/features/book-club/book-club.js';
-import { BookPoll, PollRuleError, ProposalId } from '../../src/features/book-club/book-poll.js';
+import { BookClub } from '../../src/features/groups/book-club/book-club.js';
+import {
+  BookPoll,
+  PollRuleError,
+  ProposalId,
+} from '../../src/features/groups/book-club/book-poll.js';
 import {
   GroupName,
   NotGroupAdminError,
   NotGroupMemberError,
-} from '../../src/features/group/group.js';
+} from '../../src/features/groups/group/group.js';
 import { UserId } from '../../src/features/user/user.js';
 import { InvalidValueError, NotFoundError } from '../../src/utils/errors.js';
 

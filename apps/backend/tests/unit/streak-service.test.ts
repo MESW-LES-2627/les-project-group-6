@@ -2,30 +2,34 @@
 import { test, describe, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { Book } from '../../src/features/book/book.js';
-import { ReadingSessionService } from '../../src/features/reading-session/reading-session-service.js';
-import { ReadingStatusService } from '../../src/features/reading-status/reading-status-service.js';
+import { ReadingSessionService } from '../../src/features/reading/session/reading-session-service.js';
+import { ReadingStatusService } from '../../src/features/reading/status/reading-status-service.js';
 import { Email, User, UserId, Username } from '../../src/features/user/user.js';
-import { StreakService } from '../../src/features/user/streak-service.js';
+import { ReadingStreak } from '../../src/features/statistics/reading-streak.js';
+import { StreakService } from '../../src/features/statistics/streak-service.js';
 import {
   dayMinutesCountForStreak,
   progressCountsForStreak,
-} from '../../src/features/user/streak-rules.js';
+} from '../../src/features/statistics/streak-rules.js';
 import { InvalidValueError, NotFoundError } from '../../src/utils/errors.js';
 import {
   InMemoryBookRepository,
   InMemoryReadingSessionRepository,
   InMemoryReadingStatusRepository,
+  InMemoryStreakRepository,
   InMemoryUserRepository,
 } from '../helpers/in-memory-repositories.js';
 
 const USER_ID = 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11';
 
-const makeUser = (overrides?: {
+interface StreakOverrides {
   currentStreak?: number;
   longestStreak?: number;
   lastReadDate?: string | null;
   timezone?: string;
-}) =>
+}
+
+const makeUser = (overrides?: StreakOverrides) =>
   User.reconstitute({
     id: UserId.of(USER_ID),
     email: Email.of('reader@example.com'),
@@ -35,84 +39,101 @@ const makeUser = (overrides?: {
     bio: null,
     timezone: overrides?.timezone ?? 'Europe/Lisbon',
     profileVisibility: 'private',
+    createdAt: new Date('2026-01-01T00:00:00Z'),
+  });
+
+const makeStreak = (overrides?: StreakOverrides) =>
+  ReadingStreak.reconstitute({
+    userId: UserId.of(USER_ID),
     streakType: 'daily',
     currentStreak: overrides?.currentStreak ?? 0,
     longestStreak: overrides?.longestStreak ?? 0,
     lastReadDate: overrides?.lastReadDate ?? null,
-    createdAt: new Date('2026-01-01T00:00:00Z'),
   });
+
+/** Stores the reader and their streak, as two separate aggregates. */
+const seedReader = async (
+  users: InMemoryUserRepository,
+  streaks: InMemoryStreakRepository,
+  overrides?: StreakOverrides,
+) => {
+  const user = makeUser(overrides);
+  await users.save(user);
+  await streaks.save(makeStreak(overrides));
+  return user;
+};
 
 /** Noon in Lisbon (UTC+0 in November), so the day is the same in UTC and in the reader's zone. */
 const noon = (day: string) => new Date(`${day}T12:00:00Z`);
 
-describe('User streak aggregate', () => {
+describe('ReadingStreak aggregate', () => {
   test('first reading day starts the streak at 1', () => {
-    const user = makeUser();
-    assert.strictEqual(user.recordReadingDay('2026-11-16'), true);
-    assert.strictEqual(user.currentStreak, 1);
-    assert.strictEqual(user.longestStreak, 1);
-    assert.strictEqual(user.lastReadDate, '2026-11-16');
+    const streak = makeStreak();
+    assert.strictEqual(streak.recordReadingDay('2026-11-16'), true);
+    assert.strictEqual(streak.currentStreak, 1);
+    assert.strictEqual(streak.longestStreak, 1);
+    assert.strictEqual(streak.lastReadDate, '2026-11-16');
   });
 
   test('reading again on the same day changes nothing', () => {
-    const user = makeUser({ currentStreak: 5, longestStreak: 10, lastReadDate: '2026-11-16' });
-    assert.strictEqual(user.recordReadingDay('2026-11-16'), false);
-    assert.strictEqual(user.currentStreak, 5);
-    assert.strictEqual(user.longestStreak, 10);
+    const streak = makeStreak({ currentStreak: 5, longestStreak: 10, lastReadDate: '2026-11-16' });
+    assert.strictEqual(streak.recordReadingDay('2026-11-16'), false);
+    assert.strictEqual(streak.currentStreak, 5);
+    assert.strictEqual(streak.longestStreak, 10);
   });
 
   test('reading the day after the last reading day grows the streak', () => {
-    const user = makeUser({ currentStreak: 3, longestStreak: 5, lastReadDate: '2026-11-15' });
-    assert.strictEqual(user.recordReadingDay('2026-11-16'), true);
-    assert.strictEqual(user.currentStreak, 4);
-    assert.strictEqual(user.longestStreak, 5);
+    const streak = makeStreak({ currentStreak: 3, longestStreak: 5, lastReadDate: '2026-11-15' });
+    assert.strictEqual(streak.recordReadingDay('2026-11-16'), true);
+    assert.strictEqual(streak.currentStreak, 4);
+    assert.strictEqual(streak.longestStreak, 5);
   });
 
   test('the longest streak follows the current one when it is beaten', () => {
-    const user = makeUser({ currentStreak: 5, longestStreak: 5, lastReadDate: '2026-11-15' });
-    user.recordReadingDay('2026-11-16');
-    assert.strictEqual(user.currentStreak, 6);
-    assert.strictEqual(user.longestStreak, 6);
+    const streak = makeStreak({ currentStreak: 5, longestStreak: 5, lastReadDate: '2026-11-15' });
+    streak.recordReadingDay('2026-11-16');
+    assert.strictEqual(streak.currentStreak, 6);
+    assert.strictEqual(streak.longestStreak, 6);
   });
 
   test('a missed day restarts the streak at 1 and keeps the longest', () => {
-    const user = makeUser({ currentStreak: 9, longestStreak: 14, lastReadDate: '2026-11-13' });
-    user.recordReadingDay('2026-11-16');
-    assert.strictEqual(user.currentStreak, 1);
-    assert.strictEqual(user.longestStreak, 14);
+    const streak = makeStreak({ currentStreak: 9, longestStreak: 14, lastReadDate: '2026-11-13' });
+    streak.recordReadingDay('2026-11-16');
+    assert.strictEqual(streak.currentStreak, 1);
+    assert.strictEqual(streak.longestStreak, 14);
   });
 
   test('the streak grows across month boundaries', () => {
-    const user = makeUser({ currentStreak: 2, longestStreak: 2, lastReadDate: '2026-10-31' });
-    user.recordReadingDay('2026-11-01');
-    assert.strictEqual(user.currentStreak, 3);
+    const streak = makeStreak({ currentStreak: 2, longestStreak: 2, lastReadDate: '2026-10-31' });
+    streak.recordReadingDay('2026-11-01');
+    assert.strictEqual(streak.currentStreak, 3);
   });
 
   test('rejects a day that is not YYYY-MM-DD', () => {
-    assert.throws(() => makeUser().recordReadingDay('16/11/2026'), InvalidValueError);
+    assert.throws(() => makeStreak().recordReadingDay('16/11/2026'), InvalidValueError);
   });
 
-  test('streakOn keeps the streak alive until the end of the day after the last read', () => {
-    const user = makeUser({ currentStreak: 3, longestStreak: 7, lastReadDate: '2026-11-15' });
-    assert.deepStrictEqual(user.streakOn('2026-11-15'), {
+  test('on keeps the streak alive until the end of the day after the last read', () => {
+    const streak = makeStreak({ currentStreak: 3, longestStreak: 7, lastReadDate: '2026-11-15' });
+    assert.deepStrictEqual(streak.on('2026-11-15'), {
       currentStreak: 3,
       longestStreak: 7,
       readToday: true,
     });
-    assert.deepStrictEqual(user.streakOn('2026-11-16'), {
+    assert.deepStrictEqual(streak.on('2026-11-16'), {
       currentStreak: 3,
       longestStreak: 7,
       readToday: false,
     });
-    assert.deepStrictEqual(user.streakOn('2026-11-17'), {
+    assert.deepStrictEqual(streak.on('2026-11-17'), {
       currentStreak: 0,
       longestStreak: 7,
       readToday: false,
     });
   });
 
-  test('a new user has no streak', () => {
-    assert.deepStrictEqual(makeUser().streakOn('2026-11-16'), {
+  test('a new reader has no streak', () => {
+    assert.deepStrictEqual(makeStreak().on('2026-11-16'), {
       currentStreak: 0,
       longestStreak: 0,
       readToday: false,
@@ -169,42 +190,44 @@ describe('Streak rules', () => {
 
 describe('StreakService', () => {
   let users: InMemoryUserRepository;
+  let stored: InMemoryStreakRepository;
   let now: Date;
   let streaks: StreakService;
+  const seed = (overrides?: StreakOverrides) => seedReader(users, stored, overrides);
+  const storedStreak = () => stored.findByUser(UserId.of(USER_ID));
 
   beforeEach(() => {
     users = new InMemoryUserRepository();
+    stored = new InMemoryStreakRepository();
     now = noon('2026-11-16');
-    streaks = new StreakService(users, undefined, () => now);
+    streaks = new StreakService(users, stored, undefined, () => now);
   });
 
   test('recordReadToday saves the new streak', async () => {
-    await users.save(makeUser({ currentStreak: 7, longestStreak: 7, lastReadDate: '2026-11-15' }));
+    await seed({ currentStreak: 7, longestStreak: 7, lastReadDate: '2026-11-15' });
 
     const result = await streaks.recordReadToday(USER_ID);
 
     assert.strictEqual(result.updated, true);
-    const saved = await users.findById(UserId.of(USER_ID));
-    assert.strictEqual(saved?.currentStreak, 8);
-    assert.strictEqual(saved?.longestStreak, 8);
-    assert.strictEqual(saved?.lastReadDate, '2026-11-16');
+    const saved = await storedStreak();
+    assert.strictEqual(saved.currentStreak, 8);
+    assert.strictEqual(saved.longestStreak, 8);
+    assert.strictEqual(saved.lastReadDate, '2026-11-16');
   });
 
   test('recordReadToday uses the day in the reader timezone', async () => {
-    await users.save(
-      makeUser({
-        currentStreak: 1,
-        longestStreak: 1,
-        lastReadDate: '2026-11-16',
-        timezone: 'Asia/Tokyo',
-      }),
-    );
+    await seed({
+      currentStreak: 1,
+      longestStreak: 1,
+      lastReadDate: '2026-11-16',
+      timezone: 'Asia/Tokyo',
+    });
 
     // 16:00 UTC on the 16th is already the 17th in Tokyo.
     const result = await streaks.recordReadToday(USER_ID, new Date('2026-11-16T16:00:00Z'));
 
-    assert.strictEqual(result.user.lastReadDate, '2026-11-17');
-    assert.strictEqual(result.user.currentStreak, 2);
+    assert.strictEqual(result.streak.lastReadDate, '2026-11-17');
+    assert.strictEqual(result.streak.currentStreak, 2);
   });
 
   test('recordReadToday for an unknown user throws NotFoundError', async () => {
@@ -214,7 +237,7 @@ describe('StreakService', () => {
   // Regression for PR #160: the streak got stuck at 1 because the "already hit today"
   // flag was never reset, and the "skipped days" case never recovered.
   test('reading on consecutive days grows the streak and a gap restarts it', async () => {
-    await users.save(makeUser());
+    await seed();
     const readOn = async (day: string) => {
       now = noon(day);
       await streaks.recordReadToday(USER_ID);
@@ -242,7 +265,7 @@ describe('StreakService', () => {
   });
 
   test('calculateStreakStatus reports the live streak', async () => {
-    await users.save(makeUser({ currentStreak: 3, longestStreak: 5, lastReadDate: '2026-11-15' }));
+    await seed({ currentStreak: 3, longestStreak: 5, lastReadDate: '2026-11-15' });
 
     assert.deepStrictEqual(await streaks.calculateStreakStatus(USER_ID), {
       currentStreak: 3,
@@ -255,7 +278,7 @@ describe('StreakService', () => {
 
   test('the calendar marks days with 5+ minutes in total and the current run', async () => {
     // Current run: 14, 15, 16 (the 14th came from page progress, so it has no session).
-    await users.save(makeUser({ currentStreak: 3, longestStreak: 5, lastReadDate: '2026-11-16' }));
+    await seed({ currentStreak: 3, longestStreak: 5, lastReadDate: '2026-11-16' });
     const sessions = {
       async findCompletedSessions() {
         return [
@@ -268,7 +291,9 @@ describe('StreakService', () => {
         ];
       },
     };
-    const calendar = await new StreakService(users, sessions, () => now).getStreakCalendar(USER_ID);
+    const calendar = await new StreakService(users, stored, sessions, () => now).getStreakCalendar(
+      USER_ID,
+    );
 
     assert.strictEqual(calendar.length, 28);
     assert.deepStrictEqual(calendar.at(-1), { date: '2026-11-16', read: true });
@@ -283,7 +308,7 @@ describe('StreakService', () => {
   });
 
   test('summaryFor gives the live streak and the 28-day calendar in one shape', async () => {
-    const user = makeUser({ currentStreak: 2, longestStreak: 9, lastReadDate: '2026-11-15' });
+    const user = await seed({ currentStreak: 2, longestStreak: 9, lastReadDate: '2026-11-15' });
 
     const summary = await streaks.summaryFor(user);
 
@@ -306,10 +331,11 @@ describe('StreakService', () => {
   });
 
   test('recordSession counts the day once its sessions add up to 5 minutes', async () => {
-    await users.save(makeUser({ currentStreak: 1, longestStreak: 1, lastReadDate: '2026-11-15' }));
+    await seed({ currentStreak: 1, longestStreak: 1, lastReadDate: '2026-11-15' });
     const ended: { endedAt: Date; countedMinutes: number }[] = [];
     const withSessions = new StreakService(
       users,
+      stored,
       { findCompletedSessions: async () => [...ended] },
       () => now,
     );
@@ -324,19 +350,19 @@ describe('StreakService', () => {
     const second = await finish('2026-11-16T18:00:00Z', 2);
 
     assert.strictEqual(second.updated, true);
-    assert.strictEqual(second.user.currentStreak, 2);
-    assert.strictEqual(second.user.lastReadDate, '2026-11-16');
+    assert.strictEqual(second.streak.currentStreak, 2);
+    assert.strictEqual(second.streak.lastReadDate, '2026-11-16');
   });
 
   test('recordSession without a session reader uses the minutes of that session', async () => {
-    await users.save(makeUser());
+    await seed();
 
     assert.strictEqual((await streaks.recordSession(USER_ID, now, 4)).updated, false);
-    assert.strictEqual((await streaks.recordSession(USER_ID, now, 5)).user.currentStreak, 1);
+    assert.strictEqual((await streaks.recordSession(USER_ID, now, 5)).streak.currentStreak, 1);
   });
 
   test('the calendar does not mark today before the reader reads', async () => {
-    await users.save(makeUser({ currentStreak: 2, longestStreak: 2, lastReadDate: '2026-11-15' }));
+    await seed({ currentStreak: 2, longestStreak: 2, lastReadDate: '2026-11-15' });
     const calendar = await streaks.getStreakCalendar(USER_ID);
     assert.deepStrictEqual(calendar.at(-1), { date: '2026-11-16', read: false });
     assert.deepStrictEqual(calendar.at(-2), { date: '2026-11-15', read: true });
@@ -357,19 +383,25 @@ describe('Streak triggers', () => {
   const advanceMinutes = (minutes: number) => {
     now = new Date(now.getTime() + minutes * 60_000);
   };
-  const streak = async () => (await users.findById(UserId.of(USER_ID)))!;
+  let stored: InMemoryStreakRepository;
+  const streak = () => stored.findByUser(UserId.of(USER_ID));
 
   beforeEach(async () => {
     users = new InMemoryUserRepository();
+    stored = new InMemoryStreakRepository();
     books = new InMemoryBookRepository();
     sessions = new InMemoryReadingSessionRepository();
     now = noon('2026-11-16');
-    const streaks = new StreakService(users, sessions, () => now);
+    const streaks = new StreakService(users, stored, sessions, () => now);
     statuses = new ReadingStatusService(new InMemoryReadingStatusRepository(), books, streaks);
     readingSessions = new ReadingSessionService(sessions, books, () => now, statuses, streaks);
     book = Book.create({ title: 'Dune', pageCount: 688 });
     await books.save(book);
-    await users.save(makeUser({ currentStreak: 2, longestStreak: 2, lastReadDate: '2026-11-15' }));
+    await seedReader(users, stored, {
+      currentStreak: 2,
+      longestStreak: 2,
+      lastReadDate: '2026-11-15',
+    });
   });
 
   test('finishing a session of 5+ minutes counts today, even though it was saved first', async () => {

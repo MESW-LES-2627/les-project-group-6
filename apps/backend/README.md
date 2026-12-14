@@ -156,24 +156,33 @@ Read from `apps/backend/.env` when it exists. See [`.env.example`](.env.example)
 ```
 apps/backend/
 ├── src/
-│   ├── features/          # One folder per feature, with everything about it
+│   ├── features/          # One folder per bounded context (or per feature when it stands alone)
 │   │   ├── book/          # book.ts (Book + value objects, with its authors), book-repository.ts (interface + Drizzle + mapper),
 │   │   │                  # book-authors-query.ts (author names of many books in one query, shared by the read side),
 │   │   │                  # book-service.ts (get/register/search/remove), book-dto.ts (JSON shape + mapper),
-│   │   │                  # book-routes.ts (routes)
-│   │   ├── reading-status/ # ReadingStatus aggregate, ReadingState (State pattern) + PageProgress, repository, service, DTO, routes
-│   │   ├── challenge-group/ # ChallengeGroup aggregate (groups + member + challenges), repository, standings query, service, DTO, routes
-│   │   ├── group/         # Shared kernel of every group: GroupId, GroupName, memberships, GroupRoster, MemberJoined event
-│   │   ├── group-invite/  # GroupInvite aggregate, repository, service, DTO, routes (any group)
-│   │   ├── book-club/     # BookClub aggregate (rounds), BookPoll aggregate (voting), progress query, services, DTO, routes
-│   │   ├── friend/        # Friend requests (request, accept, decline, remove) and the friends list
-│   │   ├── reading-session/ # ReadingSession aggregate (server-timed), repository + stats, service, DTO, routes
-│   │   ├── group-chat/    # ChatMessage entity, repository, membership query, ChatService, routes, Socket.IO notifier, JoinAnnouncer
+│   │   │                  # book-routes.ts (routes), BookCatalog port + OpenLibraryCatalog adapter
+│   │   ├── reading/       # Reading context
+│   │   │   ├── status/    # ReadingStatus aggregate, ReadingState (State pattern) + PageProgress, repository, service, DTO, routes
+│   │   │   └── session/   # ReadingSession aggregate (server-timed), repository + stats, activity query, service, DTO, routes
+│   │   ├── library/       # Library context: read-side query (CQRS) and the library route
+│   │   │   ├── folders/   # F-LIB-03: Folder aggregate + FolderName, repository (lists/list_books), LibraryMembership port, service, routes
+│   │   │   └── tags/      # F-LIB-04: Tag aggregate + TagName, repository (user_tags/book_tags), service, routes
+│   │   ├── groups/        # Groups context
+│   │   │   ├── group/     # Shared kernel of every group: GroupId, GroupName, memberships, GroupRoster, MemberJoined event, leave, cover
+│   │   │   ├── challenge/ # ChallengeGroup aggregate (groups + member + challenges), repository, standings query, service, DTO, routes
+│   │   │   ├── book-club/ # BookClub aggregate (rounds), BookPoll aggregate (voting), progress query, services, DTO, routes
+│   │   │   ├── invite/    # GroupInvite aggregate, repository, service, DTO, routes (any group)
+│   │   │   ├── chat/      # ChatMessage entity, repository, membership query, ChatService, routes, Socket.IO notifier, JoinAnnouncer
+│   │   │   └── book-requests/ # #178: requests for reader-added books to count in a group
+│   │   ├── social/        # Social context
+│   │   │   ├── friend/    # Friend requests (request, accept, decline, remove), friends list, friends reading now
+│   │   │   └── activity/  # F-SOC-03: friends' activity feed (query, service, routes)
+│   │   ├── statistics/    # ReadingStreak aggregate, its repository (streak columns of users), StreakService, streak rules
+│   │   ├── review/        # Review aggregate, repository, review query, service, DTO, routes
+│   │   ├── explore/       # Trending and most-read books; recommendation/ holds the For you recommender
+│   │   ├── user/          # User entity + value objects (UserId, Email, Username), CanViewProfile, repository, UserService, /me routes
 │   │   ├── auth/          # AuthProvider port + SupabaseAuthProvider (JWT verification with JWKS)
-│   │   ├── user/          # User entity + value objects (UserId, Email, Username), repository, UserService, /me routes
-│   │   ├── library/       # Read-side query (CQRS) and the library route
-│   │   └── library-folder/ # F-LIB-03: Folder aggregate + FolderName, repository (lists/list_books), LibraryMembership port, service, DTO, routes
-│   │   └── library-tag/ # F-LIB-04: Tag aggregate + TagName, repository (user_tags/book_tags), service, routes
+│   │   └── image-upload/  # ImageStorage port + Supabase adapter, ImageUploads (signed uploads)
 │   ├── api/               # router.ts wires each feature's service and mounts its routes; health route
 │   ├── config/            # env.ts: every setting read from the environment
 │   ├── middleware/        # CORS, auth (authenticate, requireUser) and the domain-error to HTTP status mapping
@@ -197,4 +206,4 @@ apps/backend/
 └── tsconfig.build.json  # used by the build (excludes tests)
 ```
 
-`createApp()` is separate from `server.ts` so tests can call the app without opening a port. Each feature keeps the DDD layers as files rather than folders: the entity file (`book.ts`) and the service (`book-service.ts`) are plain TypeScript, and only `*-repository.ts`, `*-query.ts` and `*-routes.ts` may import Drizzle, `pg` or Express. ESLint enforces this with `no-restricted-imports` (see [`eslint.config.js`](eslint.config.js)). A service has one method per use case and receives the repository interfaces, so unit tests use in-memory repositories. Drizzle is used only as a typed query builder; the relational API (`relations()`, `db.query`, `with:`) is not used. Domain errors map to HTTP status codes in [`src/middleware/error-handler.ts`](src/middleware/error-handler.ts): invalid values give 400, a missing or invalid session 401, forbidden actions 403, missing aggregates 404 and forbidden state changes 409; errors with a `code` (e.g. `PROFILE_REQUIRED`) include it in the body.
+`createApp()` is separate from `server.ts` so tests can call the app without opening a port. Folders group features by bounded context (`reading/`, `library/`, `groups/`, `social/`); inside each feature the file names keep their full prefix (`group-invite-service.ts`) so they stay unique. Each feature keeps the DDD layers as files rather than folders: the entity file (`book.ts`) and the service (`book-service.ts`) are plain TypeScript, and only `*-repository.ts`, `*-query.ts` and `*-routes.ts` may import Drizzle, `pg` or Express. ESLint enforces this with `no-restricted-imports` (see [`eslint.config.js`](eslint.config.js)). A service has one method per use case and receives the repository interfaces, so unit tests use in-memory repositories. Drizzle is used only as a typed query builder; the relational API (`relations()`, `db.query`, `with:`) is not used. Domain errors map to HTTP status codes in [`src/middleware/error-handler.ts`](src/middleware/error-handler.ts): invalid values give 400, a missing or invalid session 401, forbidden actions 403, missing aggregates 404 and forbidden state changes 409; errors with a `code` (e.g. `PROFILE_REQUIRED`) include it in the body.

@@ -48,7 +48,7 @@ See the [product vision](docs/iterations/0/Vision.md) and the [requirements](doc
 ```
 
 - **Frontend** (`apps/frontend`): Vue 3 single-page app. The reader logs in with Supabase Auth, and every API call sends the Supabase access token. Group chat uses Socket.IO.
-- **Backend** (`apps/backend`): Express API organised by feature (`src/features/<feature>/` with routes, service, repository and domain model). It checks the Supabase JWT on every route except `/health`, holds the business rules and is the only part that talks to the database and to Open Library.
+- **Backend** (`apps/backend`): Express API organised by bounded context and feature (`src/features/<context>/<feature>/` with routes, service, repository and domain model). It checks the Supabase JWT on every route except `/health`, holds the business rules and is the only part that talks to the database and to Open Library.
 - **Book catalogue**: books come from the public [Open Library API](https://openlibrary.org/developers/api). The backend searches it, saves the books readers use in its own `books` table and caches queries, so the frontend never calls Open Library directly.
 - **Database**: PostgreSQL. Supabase hosts it in staging and production; `docker-compose.yml` runs it locally. The schema lives in Drizzle (`apps/backend/src/database/`) with SQL migrations.
 - **Deploy**: GitHub Actions run CI on every pull request and deploy both apps to Render (production on every push to `main`, staging on demand).
@@ -65,7 +65,7 @@ See [docs/architecture/](docs/architecture/) for the infrastructure, API routes 
 │   │   │   ├── api/               # router and health route
 │   │   │   ├── config/            # environment variables
 │   │   │   ├── database/          # Drizzle schema, migrations, seed, backfill scripts, pool
-│   │   │   ├── features/          # one folder per feature: routes, service, repository, domain
+│   │   │   ├── features/          # bounded contexts (reading, library, groups, social, ...): routes, service, repository, domain
 │   │   │   ├── middleware/        # auth (Supabase JWT), CORS, error handling
 │   │   │   ├── utils/
 │   │   │   ├── app.ts             # Express app

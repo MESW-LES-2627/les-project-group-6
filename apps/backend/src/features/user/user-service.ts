@@ -4,12 +4,12 @@ import {
   NotFoundError,
 } from '../../utils/errors.js';
 import type { AuthIdentity } from '../auth/auth-provider.js';
-import type { IFriendRepository } from '../friend/friend-repository.js';
+import type { IFriendRepository } from '../social/friend/friend-repository.js';
 import type { LibraryItemView, LibraryQuery } from '../library/library-query.js';
-import type { IReadingSessionRepository } from '../reading-session/reading-session-repository.js';
+import type { IReadingSessionRepository } from '../reading/session/reading-session-repository.js';
 import type { Clock } from '../../utils/clock.js';
 import { CanViewProfile } from './profile-visibility.js';
-import { StreakService, type StreakSummaryDto } from './streak-service.js';
+import { StreakService, type StreakSummaryDto } from '../statistics/streak-service.js';
 import type { IUserRepository } from './user-repository.js';
 import { User, UserId, Username, UsernameTakenError } from './user.js';
 
@@ -190,7 +190,7 @@ export class UserService {
       const at = this.now();
       streak = this.streaks
         ? await this.streaks.summaryFor(target, at)
-        : StreakService.summaryOf(target, at, []);
+        : StreakService.emptySummary(target, at);
       books = this.library ? shownBooks(await this.library.forUser(target.id), isSelf) : [];
     }
 

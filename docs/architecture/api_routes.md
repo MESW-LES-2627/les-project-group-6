@@ -46,7 +46,7 @@ Every `BookDto` also carries `genres` (F-EXP-06): the genres of the book's Open 
 
 There is no `DELETE /book/:id`: other readers' statuses, reviews and sessions depend on a book, and no reader owns the shared catalog. A reader-added book is deleted when its last reader removes it from their library (#178).
 
-### Reading status (`features/reading-status/reading-status-routes.ts`)
+### Reading status (`features/reading/status/reading-status-routes.ts`)
 
 | Method | Path | Description |
 |---|---|---|
@@ -67,7 +67,7 @@ A current page equal to the book's page count (100%) moves the entry to `finishe
 |---|---|---|
 | GET | `/me/library?status=&q=` | Lists the reader's books with their reading status, `folderIds` and `tagIds`, optionally filtered by status. `q` (title, author or ISBN, trimmed and cut to 100 characters) keeps only the books that match with the same rules as `GET /book?q=` (typos, accents, ISBN prefix), best match first; blank returns the whole library (#201). |
 
-### Library folders (`features/library-folder/library-folder-routes.ts`, F-LIB-03)
+### Library folders (`features/library/folders/library-folder-routes.ts`, F-LIB-03)
 
 Every route is scoped to the signed-in reader: a folder that belongs to someone else answers `404`.
 
@@ -80,7 +80,7 @@ Every route is scoped to the signed-in reader: a folder that belongs to someone 
 | PUT | `/me/library/folders/:folderId/books/:bookId` | Puts a book that is already in the reader's library into the folder (`204`). A book can be in several folders; adding it twice is a no-op. |
 | DELETE | `/me/library/folders/:folderId/books/:bookId` | Removes the book from that folder only (`204`); its reading status is untouched. |
 
-### Library tags (`features/library-tag/library-tag-routes.ts`, F-LIB-04)
+### Library tags (`features/library/tags/library-tag-routes.ts`, F-LIB-04)
 
 Tags are private to the reader. They are created on first use, stored in lower case (`Audiobook` and `audiobook` are the same tag) and deleted once no book carries them. Another reader's tag answers `404`.
 
@@ -97,7 +97,7 @@ Tags are private to the reader. They are created on first use, stored in lower c
 | GET | `/explore` | The Explore lists (F-EXP-04): `mostReadThisWeek` (top 12 books by counted minutes of sessions that ended in the last 7 days, `{ book, minutes }`) and `trending` (top 12 books by readers who added them to their library in the last 30 days, `{ book, readers }`; equal counts go to the newest `publishedYear`, books with no year after, then title). Empty lists when there is no activity. `suggestions` holds up to 12 random catalogue books (`BookDto`) while `trending` is empty, so the Trending tab has something to show; it is `[]` once a book trends. |
 | GET | `/explore/for-you` | The reader's For you row (F-EXP-06): `{ source, items }`. With `source: "personal"`, up to 12 catalogue books not in the reader's library, ranked by TF-IDF cosine similarity between the book's genres, themes and authors and those of the books the reader liked (`{ book, score, reasons }`, `score` in (0, 1], up to 2 `reasons` `{ kind: "genre" \| "theme" \| "author", label }`). With fewer than 3 liked books, or no match, `source: "fallback"` and the trending books the reader does not have (random books while nothing trends), with `score: 0` and no reasons. |
 
-### Reading sessions (`features/reading-session/reading-session-routes.ts`, ADR-0005)
+### Reading sessions (`features/reading/session/reading-session-routes.ts`, ADR-0005)
 
 | Method | Path | Description |
 |---|---|---|
@@ -117,7 +117,7 @@ The reader's own picture, in the public `avatars` bucket (migration `0025`), fol
 | PUT | `/me/photo` | Sets the uploaded image (`path`, must be in `users/<own id>/`) as the picture: `200 { photoUrl }`. |
 | DELETE | `/me/photo` | Removes the picture, back to the initials (`204`). |
 
-### Friends (`features/friend/friend-routes.ts`)
+### Friends (`features/social/friend/friend-routes.ts`)
 
 | Method | Path | Description |
 |---|---|---|
@@ -129,7 +129,7 @@ The reader's own picture, in the public `avatars` bucket (migration `0025`), fol
 | POST | `/friend-requests/:id/decline` | The addressee declines a pending request (`204`). |
 | DELETE | `/friends/:userId` | Removes the friendship between the reader and that user (`204`). |
 
-### Friends' activity (`features/activity/activity-routes.ts`, #254, F-SOC-03)
+### Friends' activity (`features/social/activity/activity-routes.ts`, #254, F-SOC-03)
 
 The home page's "From your circle" feed. Only the reader's accepted friends are included (enforced in the backend); a friend always passes `CanViewProfile`, so a private profile does not hide a friend's events, and strangers' events never show even when their profile is public. Events of reader-added books (#178) are left out. There are no badges yet, so the kinds are `review-added` (when the review was written, with `rating`) and `book-finished` (when the finished status was last saved).
 
@@ -137,7 +137,7 @@ The home page's "From your circle" feed. Only the reader's accepted friends are 
 |---|---|---|
 | GET | `/me/activity` | Friends' events, newest first: `200 { events: [{ id, kind, occurredAt, actor: { id, username, displayName, photoUrl }, book: { id, title, coverUrl }, rating }], nextCursor }`. Optional `limit` (1 to 50, default 10) and `cursor` (the previous page's `nextCursor`, keyset pagination); `nextCursor` is `null` on the last page. A malformed cursor or limit is `400`. |
 
-### Challenge groups (`features/challenge-group/challenge-group-routes.ts`)
+### Challenge groups (`features/groups/challenge/challenge-group-routes.ts`)
 
 | Method | Path | Description |
 |---|---|---|
@@ -145,7 +145,7 @@ The home page's "From your circle" feed. Only the reader's accepted friends are 
 | GET | `/groups/challenges/:id` | Returns a challenge with its status and current standings. Members only. Other readers get `404`. Each visible book includes `bookId`, `title`, `minutes` in the challenge metric, and nullable `coverUrl`. Catalogue books return their stored cover. An approved reader-added book returns `null` for its cover and counts only for the requesting member's reading after approval. Pending and rejected books are omitted from the standings. |
 | GET | `/me/groups` | Lists the challenges the reader is a member of. |
 
-### Book requests in challenges (`features/group-book/group-book-routes.ts`, #178)
+### Book requests in challenges (`features/groups/book-requests/group-book-routes.ts`, #178)
 
 A member asks the admin to let one of their reader-added books count for them in a challenge. Book clubs only use catalogue books: picking the reader's own added book answers `409`, another reader's `404`.
 
@@ -160,7 +160,7 @@ A member asks the admin to let one of their reader-added books count for them in
 
 A member's requests are deleted when they leave the group, so they can ask again after being invited back.
 
-### Book clubs and polls (`features/book-club/book-club-routes.ts`)
+### Book clubs and polls (`features/groups/book-club/book-club-routes.ts`)
 
 | Method | Path | Description |
 |---|---|---|
@@ -172,7 +172,7 @@ A member's requests are deleted when they leave the group, so they can ask again
 | POST | `/groups/book-clubs/:id/poll/proposals` | Proposes a book (`bookId`) in the open poll. |
 | PUT | `/groups/book-clubs/:id/poll/vote` | Casts or changes the reader's vote for a proposal (`proposalId`). |
 
-### Group invites (`features/group-invite/group-invite-routes.ts`)
+### Group invites (`features/groups/invite/group-invite-routes.ts`)
 
 | Method | Path | Description |
 |---|---|---|
@@ -182,13 +182,13 @@ A member's requests are deleted when they leave the group, so they can ask again
 | POST | `/group-invites/:id/accept` | Accepts an invite: joins the group, posts "X joined the group" in the chat, and a book club adds its round book to the library. |
 | POST | `/group-invites/:id/decline` | Declines an invite. |
 
-### Group membership (`features/group/group-membership-routes.ts`)
+### Group membership (`features/groups/group/group-membership-routes.ts`)
 
 | Method | Path | Description |
 |---|---|---|
 | DELETE | `/groups/:id/members/me` | Leaves the group (`204`). Non-members get `404`. The admin gets `409` while other members remain and can leave once they are the last one. The reader can be invited again later. |
 
-### Group cover (`features/group/group-cover-routes.ts`, #217)
+### Group cover (`features/groups/group/group-cover-routes.ts`, #217)
 
 Only the group admin may use these (`403` for other members, `404` for non-members). The challenge and book club responses carry `coverUrl`, `null` for the default cover.
 
@@ -202,7 +202,7 @@ Only the group admin may use these (`403` for other members, `404` for non-membe
 
 The browser uploads each image straight to Supabase Storage, so the file never passes through the backend: (1) ask the feature's `…/uploads` route for a ticket, (2) `supabase.storage.from(bucket).uploadToSignedUrl(path, token, file)`, (3) send the `path` to the feature's save route. The backend builds every path, checks it is in the reader's folder and that the file exists before saving it. Images are JPG, PNG or WebP up to 5 MB (checked again by the bucket). Without `SUPABASE_SERVICE_ROLE_KEY` the upload routes answer `400`.
 
-### Group chat, REST part (`features/group-chat/chat-routes.ts`, ADR-0006)
+### Group chat, REST part (`features/groups/chat/chat-routes.ts`, ADR-0006)
 
 REST is the source of truth for the chat: messages are sent, read, edited and deleted here. Only group members may use these routes (`403` otherwise).
 
@@ -222,7 +222,7 @@ Message shape (REST responses and socket events):
 
 ## Group chat WebSocket (Socket.IO)
 
-The chat uses **Socket.IO** on the same host and port as the HTTP API. The socket is **listen-only**: clients never send messages through it. They send with `POST /groups/:groupId/messages`, and the server pushes the stored result to everyone listening in that group. Server: [`chat-socket.ts`](../../apps/backend/src/features/group-chat/chat-socket.ts). Client: [`apps/frontend/src/services/chat-socket.ts`](../../apps/frontend/src/services/chat-socket.ts).
+The chat uses **Socket.IO** on the same host and port as the HTTP API. The socket is **listen-only**: clients never send messages through it. They send with `POST /groups/:groupId/messages`, and the server pushes the stored result to everyone listening in that group. Server: [`chat-socket.ts`](../../apps/backend/src/features/groups/chat/chat-socket.ts). Client: [`apps/frontend/src/services/chat-socket.ts`](../../apps/frontend/src/services/chat-socket.ts).
 
 ### Connection
 

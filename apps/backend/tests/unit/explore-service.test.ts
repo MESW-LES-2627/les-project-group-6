@@ -7,11 +7,11 @@ import type {
   BookMinutes,
   RankingWindow,
   ReadingActivityQuery,
-} from '../../src/features/reading-session/reading-activity-query.js';
+} from '../../src/features/reading/session/reading-activity-query.js';
 import type {
   BookReaders,
   ReadingProgressQuery,
-} from '../../src/features/reading-status/reading-progress-query.js';
+} from '../../src/features/reading/status/reading-progress-query.js';
 import { InMemoryBookRepository } from '../helpers/in-memory-repositories.js';
 
 const NOW = new Date('2026-11-11T12:00:00Z');

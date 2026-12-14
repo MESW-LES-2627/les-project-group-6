@@ -233,3 +233,43 @@ implement this on the "feat-185-friends-list" branch "A confirmation dialog befo
 #### Explanation of Changes
 
 Added a `window.confirm` check before removing a friend in both `FriendsView.vue` (friends list) and `UserView.vue` (friend's profile), naming the friend in the question. Cancelling leaves the list and sends no request. Updated both specs to cover confirming and cancelling, and logged the change in the iteration log. [Iteration log](log.md#2026-12-12-confirm-before-removing-a-friend-f-soc-01)
+Added the `activity` backend feature (`GET /me/activity`, a `union all` query over `reviews` and finished `reading_status` rows with a keyset cursor, friends only) and the `FriendActivity` Home component with load more and an empty state, replacing the mock. Badges do not exist yet, so they are left for later. Tests and docs updated. [Iteration log](log.md#2026-12-11-friends-activity-on-the-home-page-254)
+
+### 2026-12-14: Backend features grouped by bounded context
+
+- **Date:** 2026-12-14
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** architecture, backend, docs
+
+#### Prompt
+
+```text
+I need you to look at my repo structure of folders an the code and see if the structure is good or if we can improve. I am looking here on document Document 4–8 existing design patterns for my OOP classes and to solve 3-6 existing code smells that already exists and possible refactorations. Also amybe simplify or improve the folder structure with the best practices
+
+ok, so, first of all lets reestructure the features by bounded contexts like you said. Thes belong together is in sync with component diagram? do you think we need to rename the features name of the folder?
+```
+
+#### Explanation of Changes
+
+Reviewed the backend for patterns, code smells and folder structure, then compared the proposed bounded contexts with the iteration 3 component diagram. The author chose to put reading status with reading sessions, to shorten subfolder names but keep file names, and to move the streak to `statistics/` now. A script moved the folders with `git mv` and updated every relative import in `src/` and `tests/`; Stryker and the doc links were updated as well. No behaviour changed. [Iteration log](log.md#2026-12-14-backend-features-grouped-by-bounded-context)
+
+### 2026-12-14: Streak moved out of the User entity
+
+- **Date:** 2026-12-14
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** backend, architecture, testing, docs
+
+#### Prompt
+
+```text
+can you already to the migration of streak out of user entity?
+```
+
+#### Explanation of Changes
+
+Extracted the `ReadingStreak` aggregate and `IStreakRepository` (Drizzle and in-memory) into `features/statistics/`, removed the streak state and behaviour from `User` and `DrizzleUserRepository`, and updated `StreakService`, the `/me` routes, `UserService`, the router, `server.ts`, the seed and the tests. The data stays in the `users` columns (no migration). [Iteration log](log.md#2026-12-14-streak-moved-out-of-the-user-entity)
+

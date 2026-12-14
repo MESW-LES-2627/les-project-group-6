@@ -6,18 +6,18 @@ import { Server as SocketServer } from 'socket.io';
 import { io as connect, type Socket } from 'socket.io-client';
 import { createApp } from '../../src/app.js';
 import { createDb } from '../../src/database/pool.js';
-import { DrizzleChallengeGroupRepository } from '../../src/features/challenge-group/challenge-group-repository.js';
-import { StandingsQuery } from '../../src/features/challenge-group/standings-query.js';
-import { DrizzleChatMessageRepository } from '../../src/features/group-chat/chat-message-repository.js';
-import type { ChatMessageDto } from '../../src/features/group-chat/chat-dto.js';
+import { DrizzleChallengeGroupRepository } from '../../src/features/groups/challenge/challenge-group-repository.js';
+import { StandingsQuery } from '../../src/features/groups/challenge/standings-query.js';
+import { DrizzleChatMessageRepository } from '../../src/features/groups/chat/chat-message-repository.js';
+import type { ChatMessageDto } from '../../src/features/groups/chat/chat-dto.js';
 import {
   registerChatSocket,
   SocketIoChatNotifier,
-} from '../../src/features/group-chat/chat-socket.js';
-import { DrizzleGroupMembership } from '../../src/features/group-chat/group-membership-query.js';
+} from '../../src/features/groups/chat/chat-socket.js';
+import { DrizzleGroupMembership } from '../../src/features/groups/chat/group-membership-query.js';
 import { DrizzleUserRepository } from '../../src/features/user/user-repository.js';
 import { Email, User, UserId, Username } from '../../src/features/user/user.js';
-import { DrizzleGroupRosterRepository } from '../../src/features/group/group-roster-repository.js';
+import { DrizzleGroupRosterRepository } from '../../src/features/groups/group/group-roster-repository.js';
 import { authHeader, FakeAuthProvider, tokenFor } from '../helpers/auth.js';
 import { InMemoryImageStorage } from '../helpers/in-memory-repositories.js';
 import { createTestPool, truncateTables } from '../helpers/test-db.js';

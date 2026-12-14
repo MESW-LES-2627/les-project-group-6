@@ -2,9 +2,12 @@
 import { beforeEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../../src/app.js';
-import type { ActivityQuery, ActivityRow } from '../../src/features/activity/activity-query.js';
-import { ActivityService } from '../../src/features/activity/activity-service.js';
-import { FeedCursor, feedPageSize } from '../../src/features/activity/activity.js';
+import type {
+  ActivityQuery,
+  ActivityRow,
+} from '../../src/features/social/activity/activity-query.js';
+import { ActivityService } from '../../src/features/social/activity/activity-service.js';
+import { FeedCursor, feedPageSize } from '../../src/features/social/activity/activity.js';
 import { Email, User, UserId, Username } from '../../src/features/user/user.js';
 import { InvalidValueError } from '../../src/utils/errors.js';
 import { authHeader, FakeAuthProvider } from '../helpers/auth.js';

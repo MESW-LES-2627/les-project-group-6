@@ -1,11 +1,11 @@
 // @req F-LIB-01 F-READ-04
 import { test, describe, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { ReadingStatusService } from '../../src/features/reading-status/reading-status-service.js';
+import { ReadingStatusService } from '../../src/features/reading/status/reading-status-service.js';
 import { Book } from '../../src/features/book/book.js';
-import { ReadingStatus } from '../../src/features/reading-status/reading-status.js';
+import { ReadingStatus } from '../../src/features/reading/status/reading-status.js';
 import { UserId } from '../../src/features/user/user.js';
-import type { StreakService } from '../../src/features/user/streak-service.js';
+import type { StreakService } from '../../src/features/statistics/streak-service.js';
 import { isoDay } from '../../src/utils/calendar.js';
 import {
   InMemoryBookRepository,

@@ -8,10 +8,10 @@ import {
   ChallengeGroup,
   ChallengePeriod,
   WinMetric,
-} from '../../src/features/challenge-group/challenge-group.js';
-import { CountedMinutesScore } from '../../src/features/challenge-group/standings-query.js';
-import { GroupName } from '../../src/features/group/group.js';
-import { DrizzleReadingActivityQuery } from '../../src/features/reading-session/reading-activity-query.js';
+} from '../../src/features/groups/challenge/challenge-group.js';
+import { CountedMinutesScore } from '../../src/features/groups/challenge/standings-query.js';
+import { GroupName } from '../../src/features/groups/group/group.js';
+import { DrizzleReadingActivityQuery } from '../../src/features/reading/session/reading-activity-query.js';
 import { DrizzleUserRepository } from '../../src/features/user/user-repository.js';
 import { Email, User, UserId, Username } from '../../src/features/user/user.js';
 import { createTestPool, truncateTables } from '../helpers/test-db.js';

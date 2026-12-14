@@ -14,10 +14,10 @@ Deliverables for the end of iteration 3 (2026-12-04). The full analysis is in th
 
 | Pattern | Where it lives | What it solves |
 |---|---|---|
-| **State** | `ReadingState` and its four subclasses in `features/reading-status/` | Each reading status decides which transitions it allows |
+| **State** | `ReadingState` and its four subclasses in `features/reading/status/` | Each reading status decides which transitions it allows |
 | **Observer** | `MemberJoined` and `SessionCompleted` listeners, wired in `api/router.ts` | The invite and the reading session do not know who reacts |
 | **Adapter** | `BookCatalog` port and `OpenLibraryCatalog` adapter | Open Library's JSON and HTTP details stay outside the book use cases |
-| **Strategy** | `ScoreStrategy` and `CountedMinutesScore` in `features/challenge-group/standings-query.ts` | The challenge win metric is an interchangeable scoring algorithm |
+| **Strategy** | `ScoreStrategy` and `CountedMinutesScore` in `features/groups/challenge/standings-query.ts` | The challenge win metric is an interchangeable scoring algorithm |
 
 ## How the four smells map to the refactorings
 

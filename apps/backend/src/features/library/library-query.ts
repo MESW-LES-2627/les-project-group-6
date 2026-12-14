@@ -10,7 +10,7 @@ import {
 } from '../../database/schema.js';
 import { bookMatch, withWordSimilarityThreshold } from '../../database/text-search.js';
 import { authorNamesByBook } from '../book/book-authors-query.js';
-import type { ReadingStatusType } from '../reading-status/reading-state.js';
+import type { ReadingStatusType } from '../reading/status/reading-state.js';
 import type { UserId } from '../user/user.js';
 
 // Read side (CQRS): the library screen joins reading statuses with books, which
