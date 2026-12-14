@@ -1,6 +1,6 @@
 import { BusinessRuleViolationError, InvalidValueError } from '../../../utils/errors.js';
 import type { BookId } from '../../book/book.js';
-import { NotGroupAdminError, type GroupId, type GroupRoster } from '../group/group.js';
+import { type GroupId, type GroupRoster } from '../group/group.js';
 import type { UserId } from '../../user/user.js';
 
 export const BOOK_REQUEST_STATUSES = ['requested', 'approved', 'rejected'] as const;
@@ -77,7 +77,7 @@ export class GroupBookRequest {
 
   /** The admin approves or rejects the request; a request is answered once. */
   answer(group: GroupRoster, by: UserId, approve: boolean, now: Date): void {
-    if (!group.isAdmin(by)) throw new NotGroupAdminError('answer book requests');
+    group.requireAdmin(by, 'answer book requests');
     if (this._status !== 'requested') {
       throw new BookRequestRuleError('This request was already answered');
     }

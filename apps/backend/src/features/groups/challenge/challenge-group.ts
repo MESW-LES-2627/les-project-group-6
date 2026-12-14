@@ -1,7 +1,7 @@
 import { DatePeriod, type DatePeriodRules } from '../../../utils/date-period.js';
 import { InvalidValueError } from '../../../utils/errors.js';
 import type { UserId } from '../../user/user.js';
-import { GroupId, type GroupName, type Membership } from '../group/group.js';
+import { GroupId, MembershipList, type GroupName, type Membership } from '../group/group.js';
 
 // #191: no streak; a challenge streak would need a per-day reading history.
 export const WIN_METRICS = ['minutes', 'pages', 'books'] as const;
@@ -100,7 +100,7 @@ export interface ChallengeGroupState {
   name: GroupName;
   description: string;
   adminId: UserId;
-  members: Membership[];
+  members: readonly Membership[];
   challenge: Challenge;
   /** Public URL of the cover image (#217); null shows the default cover. */
   coverUrl?: string | null;
@@ -113,18 +113,16 @@ export class ChallengeGroup {
   readonly id: GroupId;
   readonly name: GroupName;
   readonly description: string;
-  readonly adminId: UserId;
+  readonly membership: MembershipList;
   readonly challenge: Challenge;
   readonly coverUrl: string | null;
   readonly createdAt: Date;
-  private readonly _members: Membership[];
 
   private constructor(state: ChallengeGroupState) {
     this.id = state.id;
     this.name = state.name;
     this.description = state.description;
-    this.adminId = state.adminId;
-    this._members = [...state.members];
+    this.membership = new MembershipList(state.adminId, state.members);
     this.challenge = state.challenge;
     this.coverUrl = state.coverUrl ?? null;
     this.createdAt = state.createdAt;
@@ -136,7 +134,7 @@ export class ChallengeGroup {
       name: props.name,
       description: props.description?.trim() ?? '',
       adminId: props.adminId,
-      members: [{ userId: props.adminId, role: 'admin', joinedAt: now }],
+      members: MembershipList.foundedBy(props.adminId, now).members,
       challenge: {
         period: props.period,
         winMetric: props.winMetric,
@@ -151,12 +149,16 @@ export class ChallengeGroup {
     return new ChallengeGroup(state);
   }
 
+  get adminId(): UserId {
+    return this.membership.adminId;
+  }
+
   get members(): readonly Membership[] {
-    return this._members;
+    return this.membership.members;
   }
 
   isMember(userId: UserId): boolean {
-    return this._members.some((m) => m.userId.equals(userId));
+    return this.membership.isMember(userId);
   }
 
   statusAt(now: Date): ChallengeStatus {

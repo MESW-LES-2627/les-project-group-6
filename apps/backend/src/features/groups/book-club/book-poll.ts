@@ -6,7 +6,7 @@ import {
 } from '../../../utils/errors.js';
 import { Uuid } from '../../../utils/uuid.js';
 import type { BookId } from '../../book/book.js';
-import { NotGroupAdminError, NotGroupMemberError, type GroupId } from '../group/group.js';
+import { type GroupId } from '../group/group.js';
 import type { UserId } from '../../user/user.js';
 import type { BookClub } from './book-club.js';
 
@@ -105,7 +105,7 @@ export class BookPoll {
     anonymous: unknown,
     now: Date,
   ): BookPoll {
-    if (!club.isAdmin(by)) throw new NotGroupAdminError('open a vote');
+    club.requireAdmin(by, 'open a vote');
     const closes = parseInstant(closesAt);
     if (closes <= now) throw new InvalidValueError('The vote must close in the future');
     return new BookPoll({
@@ -180,7 +180,7 @@ export class BookPoll {
   }
 
   private requireOpen(club: BookClub, by: UserId, action: string, now: Date): void {
-    if (!club.isMember(by)) throw new NotGroupMemberError(action);
+    club.requireMember(by, action);
     if (this.statusAt(now) !== 'open') throw new PollRuleError('Voting is closed');
   }
 }

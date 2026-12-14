@@ -87,23 +87,43 @@ export class AdminCannotLeaveError extends BusinessRuleViolationError {
   }
 }
 
-// Who belongs to a group, whatever its category. Used by the features that work
-// on any group (invites, chat) without loading the category's aggregate.
-export class GroupRoster {
+// Value object: who belongs to a group and who runs it. The membership rules live here
+// once; ChallengeGroup, BookClub and GroupRoster compose it instead of repeating them.
+export class MembershipList {
+  private readonly _members: readonly Membership[];
+
   constructor(
-    readonly groupId: GroupId,
-    readonly name: string,
-    readonly kind: GroupKind,
     readonly adminId: UserId,
-    readonly members: readonly Membership[],
-  ) {}
+    members: readonly Membership[],
+  ) {
+    this._members = [...members];
+  }
+
+  /** A new group: its creator is the admin and the only member. */
+  static foundedBy(adminId: UserId, now: Date): MembershipList {
+    return new MembershipList(adminId, [{ userId: adminId, role: 'admin', joinedAt: now }]);
+  }
+
+  get members(): readonly Membership[] {
+    return this._members;
+  }
 
   isMember(userId: UserId): boolean {
-    return this.members.some((m) => m.userId.equals(userId));
+    return this._members.some((m) => m.userId.equals(userId));
   }
 
   isAdmin(userId: UserId): boolean {
     return this.adminId.equals(userId);
+  }
+
+  /** Throws unless the reader is a member, so they can `action`. */
+  requireMember(userId: UserId, action: string): void {
+    if (!this.isMember(userId)) throw new NotGroupMemberError(action);
+  }
+
+  /** Throws unless the reader is the admin, so they can `action`. */
+  requireAdmin(userId: UserId, action: string): void {
+    if (!this.isAdmin(userId)) throw new NotGroupAdminError(action);
   }
 
   /**
@@ -111,14 +131,53 @@ export class GroupRoster {
    * still in the group, so it never ends up without an admin.
    */
   requireCanLeave(userId: UserId): void {
-    if (this.isAdmin(userId) && this.members.some((m) => !m.userId.equals(userId))) {
+    if (this.isAdmin(userId) && this._members.some((m) => !m.userId.equals(userId))) {
       throw new AdminCannotLeaveError();
     }
   }
+}
 
-  /** Throws unless the reader is a member, so they can `action`. */
+// Who belongs to a group, whatever its category. Used by the features that work
+// on any group (invites, chat) without loading the category's aggregate.
+export class GroupRoster {
+  readonly membership: MembershipList;
+
+  constructor(
+    readonly groupId: GroupId,
+    readonly name: string,
+    readonly kind: GroupKind,
+    adminId: UserId,
+    members: readonly Membership[],
+  ) {
+    this.membership = new MembershipList(adminId, members);
+  }
+
+  get adminId(): UserId {
+    return this.membership.adminId;
+  }
+
+  get members(): readonly Membership[] {
+    return this.membership.members;
+  }
+
+  isMember(userId: UserId): boolean {
+    return this.membership.isMember(userId);
+  }
+
+  isAdmin(userId: UserId): boolean {
+    return this.membership.isAdmin(userId);
+  }
+
   requireMember(userId: UserId, action: string): void {
-    if (!this.isMember(userId)) throw new NotGroupMemberError(action);
+    this.membership.requireMember(userId, action);
+  }
+
+  requireAdmin(userId: UserId, action: string): void {
+    this.membership.requireAdmin(userId, action);
+  }
+
+  requireCanLeave(userId: UserId): void {
+    this.membership.requireCanLeave(userId);
   }
 }
 

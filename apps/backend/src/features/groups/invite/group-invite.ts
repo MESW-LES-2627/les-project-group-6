@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { BusinessRuleViolationError, InvalidValueError } from '../../../utils/errors.js';
 import { Uuid } from '../../../utils/uuid.js';
-import { NotGroupAdminError, type GroupId, type GroupRoster } from '../group/group.js';
+import { type GroupId, type GroupRoster } from '../group/group.js';
 import type { UserId } from '../../user/user.js';
 
 export class InviteId extends Uuid {
@@ -63,7 +63,7 @@ export class GroupInvite {
    * duplicate invites need the database, so the service checks them.
    */
   static send(group: GroupRoster, inviterId: UserId, inviteeId: UserId, now: Date): GroupInvite {
-    if (!group.isAdmin(inviterId)) throw new NotGroupAdminError('invite readers');
+    group.requireAdmin(inviterId, 'invite readers');
     if (inviterId.equals(inviteeId)) throw new InviteRuleError('You cannot invite yourself');
     if (group.isMember(inviteeId)) throw new InviteRuleError('This reader is already a member');
     return new GroupInvite({

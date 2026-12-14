@@ -4,7 +4,7 @@ import { DatePeriod, type DatePeriodRules } from '../../../utils/date-period.js'
 import { BusinessRuleViolationError, InvalidValueError } from '../../../utils/errors.js';
 import { Uuid } from '../../../utils/uuid.js';
 import type { BookId } from '../../book/book.js';
-import { GroupId, NotGroupAdminError, type GroupName, type Membership } from '../group/group.js';
+import { GroupId, MembershipList, type GroupName, type Membership } from '../group/group.js';
 import type { UserId } from '../../user/user.js';
 
 export class RoundId extends Uuid {
@@ -129,7 +129,7 @@ export interface BookClubState {
   name: GroupName;
   description: string;
   adminId: UserId;
-  members: Membership[];
+  members: readonly Membership[];
   /** At least one round, in order. */
   rounds: Round[];
   /** Public URL of the cover image (#217); null shows the default cover. */
@@ -143,10 +143,9 @@ export class BookClub {
   readonly id: GroupId;
   readonly name: GroupName;
   readonly description: string;
-  readonly adminId: UserId;
+  readonly membership: MembershipList;
   readonly coverUrl: string | null;
   readonly createdAt: Date;
-  private readonly _members: Membership[];
   private readonly _rounds: Round[];
 
   private constructor(state: BookClubState) {
@@ -155,10 +154,9 @@ export class BookClub {
     this.id = state.id;
     this.name = state.name;
     this.description = state.description;
-    this.adminId = state.adminId;
+    this.membership = new MembershipList(state.adminId, state.members);
     this.coverUrl = state.coverUrl ?? null;
     this.createdAt = state.createdAt;
-    this._members = [...state.members];
     this._rounds = [...state.rounds].sort((a, b) => a.number - b.number);
   }
 
@@ -169,7 +167,7 @@ export class BookClub {
       name: props.name,
       description: props.description?.trim() ?? '',
       adminId: props.adminId,
-      members: [{ userId: props.adminId, role: 'admin', joinedAt: now }],
+      members: MembershipList.foundedBy(props.adminId, now).members,
       rounds: [Round.start(1, props.bookId, RoundPeriod.startingOn(now, props.deadline), now)],
       createdAt: now,
     });
@@ -179,8 +177,12 @@ export class BookClub {
     return new BookClub(state);
   }
 
+  get adminId(): UserId {
+    return this.membership.adminId;
+  }
+
   get members(): readonly Membership[] {
-    return this._members;
+    return this.membership.members;
   }
 
   get rounds(): readonly Round[] {
@@ -192,11 +194,19 @@ export class BookClub {
   }
 
   isMember(userId: UserId): boolean {
-    return this._members.some((m) => m.userId.equals(userId));
+    return this.membership.isMember(userId);
   }
 
   isAdmin(userId: UserId): boolean {
-    return this.adminId.equals(userId);
+    return this.membership.isAdmin(userId);
+  }
+
+  requireMember(userId: UserId, action: string): void {
+    this.membership.requireMember(userId, action);
+  }
+
+  requireAdmin(userId: UserId, action: string): void {
+    this.membership.requireAdmin(userId, action);
   }
 
   /**
@@ -210,7 +220,7 @@ export class BookClub {
     currentOutcome: RoundOutcome,
     now: Date,
   ): Round {
-    if (!this.isAdmin(by)) throw new NotGroupAdminError('start a new round');
+    this.requireAdmin(by, 'start a new round');
     if (currentOutcome === 'active') throw new RoundStillActiveError();
     const round = Round.start(
       this.currentRound.number + 1,

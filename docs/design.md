@@ -363,13 +363,13 @@ A new metric is one new class registered in the map; `StandingsQuery` and the le
 
 ### 6.3. Duplicated code: group membership
 
-**Location and evidence.** [`ChallengeGroup`](../apps/backend/src/features/groups/challenge/challenge-group.ts) and [`BookClub`](../apps/backend/src/features/groups/book-club/book-club.ts) each keep a private `_members` array, an `adminId`, a `members` getter and an `isMember` method, and each creates the admin's first `Membership` in its `create` factory. [`GroupRoster`](../apps/backend/src/features/groups/group/group.ts) repeats `isMember`, `isAdmin`, `requireCanLeave` and `requireMember` for the read side. The [iteration 3 class diagram](#224-iteration-3) still shows the target `Group` abstraction, but the code does not implement it.
+**Location and evidence (before).** [`ChallengeGroup`](../apps/backend/src/features/groups/challenge/challenge-group.ts) and [`BookClub`](../apps/backend/src/features/groups/book-club/book-club.ts) each keep a private `_members` array, an `adminId`, a `members` getter and an `isMember` method, and each creates the admin's first `Membership` in its `create` factory. [`GroupRoster`](../apps/backend/src/features/groups/group/group.ts) repeats `isMember`, `isAdmin`, `requireCanLeave` and `requireMember` for the read side. The [iteration 3 class diagram](#224-iteration-3) still shows the target `Group` abstraction, but the code does not implement it.
 
 **Design consequences.** A membership rule (for example "the admin cannot leave while others remain") has to be kept in three places. The two aggregates are separate roots, which is correct, but the membership value is the same concept in both.
 
 **Possible refactoring.** Prefer composition over a new base class: extract a `MembershipList` value object that holds the members, the admin check, `isMember`, `requireCanLeave` and `requireMember`; `ChallengeGroup`, `BookClub` and `GroupRoster` compose it. The aggregates keep their own identity and lifecycle, and the shared rule lives once. This is the refactoring to do before a third kind of group is added.
 
-**Implementation status (if applicable).** Not done in iteration 3. It is the next refactoring to schedule, because a third group kind would otherwise copy the rules again.
+**Implementation status (if applicable).** Done in iteration 4. [`MembershipList`](../apps/backend/src/features/groups/group/group.ts) is a value object with `foundedBy`, `isMember`, `isAdmin`, `requireMember`, `requireAdmin` and `requireCanLeave`. `ChallengeGroup`, `BookClub` and `GroupRoster` compose it (`membership`) and delegate to it, so their persisted state and constructors did not change. The refactoring also removed a second copy of the admin rule: eight places wrote `if (!group.isAdmin(by)) throw new NotGroupAdminError(...)` (invites, book requests, covers, polls, rounds) and now call `requireAdmin(by, action)`. A third kind of group composes the same list instead of copying the rules.
 
 ### 6.4. Duplicated code: profile visibility (fixed)
 

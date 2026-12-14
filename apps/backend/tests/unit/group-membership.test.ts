@@ -6,6 +6,9 @@ import {
   AdminCannotLeaveError,
   GroupId,
   GroupRoster,
+  MembershipList,
+  NotGroupAdminError,
+  NotGroupMemberError,
 } from '../../src/features/groups/group/group.js';
 import { UserId } from '../../src/features/user/user.js';
 import { NotFoundError } from '../../src/utils/errors.js';
@@ -53,5 +56,28 @@ describe('Leaving a group', () => {
   test('someone outside the group, or an unknown group, gets not found', async () => {
     await assert.rejects(memberships.leave(GROUP.value, STRANGER.value), NotFoundError);
     await assert.rejects(memberships.leave(GroupId.generate().value, MAYA.value), NotFoundError);
+  });
+});
+
+describe('MembershipList', () => {
+  test('a new group has its founder as admin and only member', () => {
+    const list = MembershipList.foundedBy(ADMIN, NOW);
+    assert.deepEqual(list.members, [{ userId: ADMIN, role: 'admin', joinedAt: NOW }]);
+    assert.ok(list.isAdmin(ADMIN));
+    assert.ok(list.isMember(ADMIN));
+    assert.equal(list.isMember(MAYA), false);
+  });
+
+  test('only members and the admin pass their checks', () => {
+    const list = new MembershipList(ADMIN, [
+      { userId: ADMIN, role: 'admin', joinedAt: NOW },
+      { userId: MAYA, role: 'member', joinedAt: NOW },
+    ]);
+    list.requireMember(MAYA, 'chat');
+    list.requireAdmin(ADMIN, 'invite readers');
+    assert.throws(() => list.requireMember(STRANGER, 'chat'), NotGroupMemberError);
+    assert.throws(() => list.requireAdmin(MAYA, 'invite readers'), NotGroupAdminError);
+    assert.throws(() => list.requireCanLeave(ADMIN), AdminCannotLeaveError);
+    list.requireCanLeave(MAYA);
   });
 });
