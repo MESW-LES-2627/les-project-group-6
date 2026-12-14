@@ -25,6 +25,7 @@ How Bookmarked is designed, and how that design changed from one iteration to th
    - [5.2. Reacting to domain events — Observer](#52-reacting-to-domain-events--observer)
    - [5.3. Finding books outside our database — Adapter (port)](#53-finding-books-outside-our-database--adapter-port)
    - [5.4. Scoring the challenge leaderboard (Strategy)](#54-scoring-the-challenge-leaderboard-strategy)
+   - [5.5. Creating the scoring strategies — Factory Method](#55-creating-the-scoring-strategies--factory-method)
 6. [Existing code smells and possible refactorings](#6-existing-code-smells-and-possible-refactorings)
    - [6.1. Shotgun surgery: the streak rules](#61-shotgun-surgery-the-streak-rules)
    - [6.2. Duplicated code: challenge and round periods](#62-duplicated-code-challenge-and-round-periods)
@@ -320,7 +321,7 @@ Another catalogue (for example Google Books) is one new adapter; the service and
 
 #### Problem in context
 
-A challenge can be won on minutes, pages, books or a streak (`WIN_METRICS` in [`challenge-group.ts`](../apps/backend/src/features/groups/challenge/challenge-group.ts)). Only minutes is scored today, but the other metrics are planned. A single `scoreFor(metric)` method with a `switch` would put every metric's query in one class and force edits there whenever a metric is added.
+A challenge can be won on minutes, pages or books (`WIN_METRICS` in [`challenge-group.ts`](../apps/backend/src/features/groups/challenge/challenge-group.ts)). Minutes came first (iteration 3); pages and books followed in iteration 4, and a streak metric was cut to the extras. A single `scoreFor(metric)` method with a `switch` would put every metric's query in one class and force edits there whenever a metric is added.
 
 #### The pattern: selection and implementation
 
@@ -331,15 +332,38 @@ A challenge can be won on minutes, pages, books or a streak (`WIN_METRICS` in [`
 | Pattern role | Concrete implementation | Explanation |
 | --- | --- | --- |
 | Strategy | [`ScoreStrategy`](../apps/backend/src/features/groups/challenge/standings-query.ts) | One method, `byBook(group, memberIds)`, returning each member's per-book score |
-| Concrete strategy | [`CountedMinutesScore`](../apps/backend/src/features/groups/challenge/standings-query.ts) | Counts the minutes that count inside the challenge period, through `ReadingActivityQuery` |
-| Context | [`StandingsQuery`](../apps/backend/src/features/groups/challenge/standings-query.ts) | Looks up `strategies[winMetric]` and returns `null` for a metric that is not scored yet |
-| Variant key | [`WinMetric`](../apps/backend/src/features/groups/challenge/challenge-group.ts) | `minutes`, `pages`, `books`, `streak`; validates the metric coming from the API |
+| Concrete strategy | [`CountedMinutesScore`, `PagesReadScore`, `BooksFinishedScore`](../apps/backend/src/features/groups/challenge/standings-query.ts) | Counted minutes and pages of sessions through `ReadingActivityQuery`, finished books through `ReadingProgressQuery`; the shared per-member, per-book skeleton is the Template Method `PerBookScore` |
+| Context | [`StandingsQuery`](../apps/backend/src/features/groups/challenge/standings-query.ts) | Receives the strategies (built by the factory of [5.5](#55-creating-the-scoring-strategies--factory-method)) and looks up `strategies[winMetric]` |
+| Variant key | [`WinMetric`](../apps/backend/src/features/groups/challenge/challenge-group.ts) | `minutes`, `pages`, `books`; validates the metric coming from the API |
 
 **Illustration:** `ScoreStrategy` and `CountedMinutesScore` in the [iteration 3 class diagram](#224-iteration-3).
 
 #### Consequences and alternatives
 
-A new metric is one new class registered in the map; `StandingsQuery` and the leaderboard view do not change. The cost is one interface and a map for a single implementation today. The alternative, a `switch` on the metric inside `StandingsQuery`, is shorter now but becomes the place every metric edits, which is exactly the open/closed problem the State pattern avoids for reading statuses.
+A new metric is one new class registered in the factory; `StandingsQuery` and the leaderboard view do not change. The cost is one interface and a map, which paid off when pages and books were added. The alternative, a `switch` on the metric inside `StandingsQuery`, is shorter now but becomes the place every metric edits, which is exactly the open/closed problem the State pattern avoids for reading statuses.
+
+### 5.5. Creating the scoring strategies — Factory Method
+
+#### Problem in context
+
+Each scoring strategy of [5.4](#54-scoring-the-challenge-leaderboard-strategy) reads through a Reading port (`ReadingActivityQuery` or `ReadingProgressQuery`). Until iteration 4, `StandingsQuery` built its own strategies and each strategy defaulted to `new DrizzleReadingActivityQuery(db)` (and [`ClubProgressQuery`](../apps/backend/src/features/groups/book-club/club-progress-query.ts) did the same). The Groups context chose Reading's database implementation, `server.ts` built a second copy of the same queries for the Reading routes, and a test could not give a strategy a fake port.
+
+#### The pattern: selection and implementation
+
+**Pattern and rationale.** Factory Method, in its static form ([refactoring.guru](https://refactoring.guru/design-patterns/factory-method)): one creation function owns the knowledge of which strategy serves which metric and what each one needs. The composition root passes in the Reading ports it chose; the Groups classes only see the interfaces.
+
+**Mapping to the implementation.**
+
+| Pattern role | Concrete implementation | Explanation |
+| --- | --- | --- |
+| Creator | [`createScoreStrategies(db, sources)`](../apps/backend/src/features/groups/challenge/standings-query.ts) | Returns a `Record<WinMetricType, ScoreStrategy>`; the `Record` type makes the compiler ask for a strategy for every metric |
+| Product | `ScoreStrategy` | The interface `StandingsQuery` uses |
+| Concrete products | `CountedMinutesScore`, `PagesReadScore`, `BooksFinishedScore` | Take their port in the constructor; no defaults |
+| Inputs | `ReadingSources` (`activity`, `progress`) | The Reading ports, built once in [`server.ts`](../apps/backend/src/server.ts) and shared with the Reading routes and `ClubProgressQuery` |
+
+#### Consequences and alternatives
+
+The Groups context no longer imports any `Drizzle*` class from Reading, only its ports, and an integration test builds the leaderboard with a fake `ReadingActivityQuery` ([`standings-query.test.ts`](../apps/backend/tests/integration/standings-query.test.ts)). Callers must now pass the strategies: tests use the helpers in [`reading-queries.ts`](../apps/backend/tests/helpers/reading-queries.ts). Rejected: an Abstract Factory for the whole Drizzle/in-memory family (the `ApiBuilder` dependencies already let tests swap one piece at a time) and keeping the default parameters (they hid which implementation was used).
 
 ## 6. Existing code smells and possible refactorings
 

@@ -8,7 +8,6 @@ import { BookClub } from '../../src/features/groups/book-club/book-club.js';
 import { DrizzleBookClubRepository } from '../../src/features/groups/book-club/book-club-repository.js';
 import { BookPoll } from '../../src/features/groups/book-club/book-poll.js';
 import { DrizzleBookPollRepository } from '../../src/features/groups/book-club/book-poll-repository.js';
-import { ClubProgressQuery } from '../../src/features/groups/book-club/club-progress-query.js';
 import { DrizzleFriendRepository } from '../../src/features/social/friend/friend-repository.js';
 import { GroupInvite } from '../../src/features/groups/invite/group-invite.js';
 import { DrizzleGroupInviteRepository } from '../../src/features/groups/invite/group-invite-repository.js';
@@ -17,6 +16,7 @@ import { GroupName } from '../../src/features/groups/group/group.js';
 import { DrizzleUserRepository } from '../../src/features/user/user-repository.js';
 import { Email, User, UserId, Username } from '../../src/features/user/user.js';
 import { createTestPool, truncateTables } from '../helpers/test-db.js';
+import { drizzleClubProgressQuery } from '../helpers/reading-queries.js';
 
 const ADMIN = UserId.of('e0eebc99-9c0b-4ef8-bb6d-6bb9bd380a71');
 const MAYA = UserId.of('e0eebc99-9c0b-4ef8-bb6d-6bb9bd380a72');
@@ -107,7 +107,7 @@ describe('Book club repositories Integration', () => {
     );
 
     const loaded = (await clubs.findById(club.id))!;
-    const standings = await new ClubProgressQuery(db).standings(loaded, loaded.currentRound);
+    const standings = await drizzleClubProgressQuery(db).standings(loaded, loaded.currentRound);
 
     assert.deepStrictEqual(
       standings.map((s) => [s.username, s.minutes, s.percent, s.finished]),
@@ -135,7 +135,7 @@ describe('Book club repositories Integration', () => {
     await insert(new Date(now.getTime() + 3 * hour), 25);
 
     const loaded = (await clubs.findById(club.id))!;
-    const standings = await new ClubProgressQuery(db).standings(loaded, loaded.currentRound);
+    const standings = await drizzleClubProgressQuery(db).standings(loaded, loaded.currentRound);
 
     assert.strictEqual(standings.find((s) => s.username === 'maya_reader')?.minutes, 25);
   });
