@@ -12,7 +12,6 @@ A running record of project work and decisions for iteration 4, with the newest 
 | Friends' activity (#254, F-SOC-03) | Built: `GET /me/activity` (reviews and finished books of friends, cursor pages of 10) and the "From your circle" feed on Home with load more and an empty state. Badges are not built, so badge events are not in the feed yet |
 | Backend structure | Features grouped by bounded context (`reading/`, `library/`, `groups/`, `social/`, `statistics/`); the streak is its own `ReadingStreak` aggregate. The component diagram still shows the iteration 3 layout |
 | Image uploads (#217, F-GRP-01, F-BOOK-02, F-GRP-02) | Buckets (migration `0022`), signed-upload endpoints, the `ImageStorage` port, migration `0023` (`groups.cover_url`, `group_messages.image_path`) and the UI (chat pictures, group covers, manual book cover) are built. Not yet tried against a real Supabase project |
-| Group privacy (F-GRP-01) | Built: the creator chooses Public or Invite only (default), migration `0027` stores it with `invite-only` for existing groups, public groups open to any signed-in reader and accept a join; the group page shows who can join and offers "Join this group" |
 | Friends list (#185, F-SOC-01) | A section on `/profile` lists the reader's accepted friends with name and username, opens each profile and removes a friend; an empty state points to Explore. The Friends tab and `/friends` route are gone. Deterministic Playwright checks cover all four scenarios |
 | Group privacy (F-GRP-01) | Built: the creator chooses Public or Invite only (default), migration `0027` stores it with `invite-only` for existing groups, public groups open to any signed-in reader and accept a join; the group page shows who can join and offers "Join this group" |
 
@@ -25,7 +24,6 @@ A running record of project work and decisions for iteration 4, with the newest 
 - #251: apply migration `0025` to staging and production, then try a picture upload end to end.
 - Group privacy: apply migration `0027` to staging and production, and decide whether public groups need a discovery list (the current change only opens a group the reader already has the link to).
 - Apply migration `0022` to staging: [`backend-cd-stg.yml`](../../../.github/workflows/backend-cd-stg.yml) does not run migrations, only production CD does.
-- Group privacy: apply migration `0027` to staging and production, and decide whether public groups need a discovery list (the current change only opens a group the reader already has the link to).
 - Update the component diagram for iteration 4 so its components match the bounded-context folders (Reading, Library, Groups, Social, Statistics).
 - #254: add `badge-earned` events to the friends' feed once badges exist (a third `union all` branch in `DrizzleActivityQuery` and a new `kind`).
 
@@ -65,6 +63,12 @@ A running record of project work and decisions for iteration 4, with the newest 
 ### 2026-12-09: E2E workflow migrates its database
 
 - The E2E run on main (`70375d3`) failed in the groups, group page and chat specs: the shared database it uses never received migration `0023`, so every query on `groups.cover_url` failed and the app showed "could not load your groups". [`e2e.yml`](../../../.github/workflows/e2e.yml) now runs `db:migrate` before starting the backend.
+
+### 2026-12-10: Friends list (#185, F-SOC-01)
+
+- The backend already served the two routes this story needs (`GET /me/friends`, `DELETE /friends/:userId`), so no backend change was made. The new page is [`FriendsView.vue`](../../../apps/frontend/src/views/FriendsView.vue) at `/friends`, also in the main navigation: it lists each accepted friend with their name and `@username`, the name opens the existing `/users/:username` profile, and **Remove** deletes the friendship and takes the row out at once. With no friends, the page says **No friends yet** and links to Explore. The API client gained `getFriendList()` (the raw `ApiFriend[]`), while `getFriends()` keeps returning group members for the invite lists.
+- **Decision: test the page deterministically.** A live-stack spec would need a second reader with an accepted friendship in the shared database, and removing it would edit another reader's row. [`friends.spec.ts`](../../../apps/frontend/e2e/friends.spec.ts) instead restores a synthetic Supabase session and mocks the friends and delete routes, covering the four acceptance scenarios on desktop and mobile. It runs with [`playwright.friends.config.ts`](../../../apps/frontend/playwright.friends.config.ts); the ordinary e2e config excludes it.
+- **Tests.** Six view tests in [`FriendsView.spec.ts`](../../../apps/frontend/src/views/__tests__/FriendsView.spec.ts), plus router, header and API-client cases. Frontend unit/component, typecheck and lint pass; the deterministic suite passes on desktop and mobile.
 
 ### 2026-12-09: Explore lists hold 12 books (#218)
 
@@ -128,6 +132,10 @@ A running record of project work and decisions for iteration 4, with the newest 
 - **Not included:** there is no public-group discovery list, so a reader reaches a public group through its link. The status and next steps record it.
 
 ### 2026-12-12: Confirm before removing a friend (F-SOC-01)
+
+- **Fix:** removing a friend now asks for confirmation first, so a stray tap does not break the connection, especially on mobile. The prompt names the reader: `Remove <name> from your friends?`. A cancel leaves the list untouched and sends no request.
+- Applies to both places that remove a friend: the friends list ([`FriendsView.vue`](../../../apps/frontend/src/views/FriendsView.vue)) and the friend's profile ([`UserView.vue`](../../../apps/frontend/src/views/UserView.vue)). Reuses the native `window.confirm` dialog already used by the other destructive actions (leave group, remove a library book, delete a review), so no new component or backend change.
+- **Tests:** [`FriendsView.spec.ts`](../../../apps/frontend/src/views/__tests__/FriendsView.spec.ts) and [`UserView.spec.ts`](../../../apps/frontend/src/views/__tests__/UserView.spec.ts) check the prompt text, the removal after confirming, and that cancelling keeps the friend. Tagged `F-SOC-01`.
 
 ### 2026-12-14: Backend features grouped by bounded context
 
