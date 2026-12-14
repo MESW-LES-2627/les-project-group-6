@@ -304,3 +304,21 @@ apply the builder and decorator in this repo
 #### Explanation of Changes
 
 Listed the GoF patterns already in the backend but missing from `design.md` §5 (Template Method, Factory, Null Object, plus Query Object/CQRS) and the ones that would only be decoration (Singleton, Command, Builder for test books). Then applied two new ones where the code already had the problem: a `CachedBookCatalog` Decorator that takes the cache out of the Open Library adapter, and an `ApiBuilder` that assembles the API router one bounded context at a time. Added unit tests for both and updated the docs that pointed at the old wiring. [Iteration log](log.md#2026-12-14-builder-for-the-api-router-and-decorator-for-the-catalogue-cache)
+
+### 2026-12-14: Skill to find coupling that design patterns could reduce
+
+- **Date:** 2026-12-14
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** docs, architecture
+
+#### Prompt
+
+```text
+Create for me an claude skill to look at the repo code and see if we can use some of these design patterns: https://refactoring.guru/design-patterns/catalog to reduce the coupling
+```
+
+#### Explanation of Changes
+
+Created the `decoupling-patterns` skill in `.claude/skills/`. It has coupling-measurement commands tested on this repository, a table that maps each kind of coupling to one of the 22 refactoring.guru patterns, rules that limit patterns to cases where they pay for themselves, and a report format. Listed it in the root README and the [iteration log](log.md#2026-12-14-skill-to-find-coupling-that-design-patterns-could-reduce).
