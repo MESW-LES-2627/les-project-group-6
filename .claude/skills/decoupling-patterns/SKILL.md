@@ -12,8 +12,8 @@ This skill is about **coupling**. For domain-model rules (anemic entities, value
 ## Project context
 
 - Backend: `apps/backend/src/` (Express 5 + TypeScript, `pg` + Drizzle as a query builder). Features are grouped by bounded context: `reading/`, `library/`, `groups/`, `social/`, `statistics/`, `explore/`, plus `book/`, `review/`, `user/`, `auth/`, `image-upload/`. Each feature has `<name>.ts` (domain), `<name>-service.ts`, `<name>-repository.ts`, `<name>-dto.ts`, `<name>-routes.ts`. Wiring happens in `api/api-builder.ts` (Builder), `api/router.ts` (director) and `server.ts` (composition root).
-- Frontend: `apps/frontend/src/` (Vue 3). `services/api.ts` is the single HTTP client for every feature; `services/` also has `auth.ts`, `chat-socket.ts`, `image-upload.ts`, `session.ts`; `stores/` the session store; `views/` one component per page.
-- Patterns already in place, documented in `docs/design.md` §5 and the iteration logs: **State** (reading status), **Observer** (domain events, the streak listeners), **Adapter** (`BookCatalog` port, Open Library), **Strategy** (challenge scoring), **Decorator** (`CachedBookCatalog`), **Builder** (`ApiBuilder`), plus Template Method, Factory methods (`create`/`reconstitute`) and Null Object. Read `docs/design.md` §5 and §6 before recommending, so you do not propose what already exists or a smell already fixed. Do recommend **extending** an existing pattern when that is the cheaper fix (e.g. one more listener instead of a direct call).
+- Frontend: `apps/frontend/src/` (Vue 3). `services/api.ts` is a Facade over the per-feature modules in `services/api/` (HTTP core in `services/api/http.ts`); `services/` also has `auth.ts`, `chat-socket.ts`, `image-upload.ts`, `session.ts`; `stores/` the session store; `views/` one component per page.
+- Patterns already in place, documented in `docs/design.md` §5 and the iteration logs: **State** (reading status), **Observer** (domain events, the streak listeners), **Adapter** (`BookCatalog` port, Open Library), **Strategy** (challenge scoring), **Decorator** (`CachedBookCatalog`), **Builder** (`ApiBuilder`), **Factory Method** (`createScoreStrategies`), **Facade** (frontend `services/api.ts`), plus Template Method, Factory methods (`create`/`reconstitute`) and Null Object. Read `docs/design.md` §5 and §6 before recommending, so you do not propose what already exists or a smell already fixed. Do recommend **extending** an existing pattern when that is the cheaper fix (e.g. one more listener instead of a direct call).
 
 ## How to run the analysis
 
@@ -57,7 +57,7 @@ grep -rnE "switch \(|\.kind ===|\.type ===|\.status ===|instanceof " apps/backen
 grep -rnE "fetch\(|axios|/api/" apps/frontend/src/views apps/frontend/src/components | grep -v __tests__
 
 # Frontend: size of the API client (a god module every view depends on)
-wc -l apps/frontend/src/services/*.ts; grep -c "^export " apps/frontend/src/services/api.ts
+wc -l apps/frontend/src/services/*.ts apps/frontend/src/services/api/*.ts; cat apps/frontend/src/services/api/*.ts | grep -c "^export "
 grep -rlE "services/api'" apps/frontend/src | wc -l
 ```
 

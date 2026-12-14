@@ -26,6 +26,7 @@ How Bookmarked is designed, and how that design changed from one iteration to th
    - [5.3. Finding books outside our database — Adapter (port)](#53-finding-books-outside-our-database--adapter-port)
    - [5.4. Scoring the challenge leaderboard (Strategy)](#54-scoring-the-challenge-leaderboard-strategy)
    - [5.5. Creating the scoring strategies — Factory Method](#55-creating-the-scoring-strategies--factory-method)
+   - [5.6. One entry point for the backend API in the frontend — Facade](#56-one-entry-point-for-the-backend-api-in-the-frontend--facade)
 6. [Existing code smells and possible refactorings](#6-existing-code-smells-and-possible-refactorings)
    - [6.1. Shotgun surgery: the streak rules](#61-shotgun-surgery-the-streak-rules)
    - [6.2. Duplicated code: challenge and round periods](#62-duplicated-code-challenge-and-round-periods)
@@ -364,6 +365,29 @@ Each scoring strategy of [5.4](#54-scoring-the-challenge-leaderboard-strategy) r
 #### Consequences and alternatives
 
 The Groups context no longer imports any `Drizzle*` class from Reading, only its ports, and an integration test builds the leaderboard with a fake `ReadingActivityQuery` ([`standings-query.test.ts`](../apps/backend/tests/integration/standings-query.test.ts)). Callers must now pass the strategies: tests use the helpers in [`reading-queries.ts`](../apps/backend/tests/helpers/reading-queries.ts). Rejected: an Abstract Factory for the whole Drizzle/in-memory family (the `ApiBuilder` dependencies already let tests swap one piece at a time) and keeping the default parameters (they hid which implementation was used).
+
+### 5.6. One entry point for the backend API in the frontend — Facade
+
+#### Problem in context
+
+Until iteration 4, `apps/frontend/src/services/api.ts` was a single 1,725-line module with 138 exports: the HTTP core (token, timeout, `401` handling, `ApiError`), the endpoints of every feature and the mapping of API answers to screen types. It is imported by 73 files and mocked by 31 test files. A change to how a challenge card reads touched the same file as the authentication headers, and anyone editing it saw every feature at once.
+
+#### The pattern: selection and implementation
+
+**Pattern and rationale.** Facade ([refactoring.guru](https://refactoring.guru/design-patterns/facade)): the subsystem is split by feature, and one simple entry point stays in front of it. Callers keep importing `@/services/api` and do not know how the client is organised.
+
+**Mapping to the implementation.**
+
+| Pattern role | Concrete implementation | Explanation |
+| --- | --- | --- |
+| Facade | [`services/api.ts`](../apps/frontend/src/services/api.ts) | Only re-exports; keeps the export list it had before the split |
+| Subsystem classes | [`services/api/`](../apps/frontend/src/services/api/) `account`, `library`, `reading-sessions`, `groups`, `book-clubs`, `chat`, `uploads`, `books`, `reviews`, `social`, `health` | One module per feature: its endpoints, API types and mappers |
+| Shared core | [`services/api/http.ts`](../apps/frontend/src/services/api/http.ts) | `apiFetch`, `ensureOk`, `getJson`, `sendJson`; not re-exported by the facade, so views cannot bypass the feature functions |
+| Clients | Views, components, the session store | Unchanged imports from `@/services/api` |
+
+#### Consequences and alternatives
+
+A feature's endpoints change in one small file, and the HTTP core changes in one place that the views cannot reach. No caller and no test mock changed, which is the evidence that the facade hides the split. The cost is twelve files instead of one, and a re-export list to keep in step when a feature module is added. Rejected: making views import the feature modules directly (73 imports and 31 mocks to change for no behaviour gain) and one class per feature (the module functions already group them; classes would add `new` calls without state).
 
 ## 6. Existing code smells and possible refactorings
 

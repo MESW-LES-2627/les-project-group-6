@@ -341,4 +341,4 @@ add the 3, 6 too, implement them in this branch
 
 #### Explanation of Changes
 
-Ran the `decoupling-patterns` review on both apps and applied four of its findings, one commit each. Observer: the group services publish `GroupEvent`s and a `GroupAnnouncer` writes the chat text. Factory Method: `createScoreStrategies` builds the leaderboard strategies from injected Reading ports. Observer: the reading status listens to `SessionCompleted` to move to the session's end page. See the [iteration log](log.md#2026-12-14-decoupling-with-design-patterns).
+Ran the `decoupling-patterns` review on both apps and applied four of its findings, one commit each. Observer: the group services publish `GroupEvent`s and a `GroupAnnouncer` writes the chat text. Factory Method: `createScoreStrategies` builds the leaderboard strategies from injected Reading ports. Observer: the reading status listens to `SessionCompleted` to move to the session's end page. Facade: the frontend `services/api.ts` became a re-export of one module per feature. See the [iteration log](log.md#2026-12-14-decoupling-with-design-patterns).
