@@ -9,7 +9,7 @@ Every route the app has today: the backend REST API, the chat WebSocket, and the
 - Without a valid token the API answers `401 UNAUTHENTICATED`. With a token but no `users` row yet (profile not created) it answers `403 PROFILE_REQUIRED`. `POST /me` is the only protected route that works before the profile exists.
 - CORS and Socket.IO accept only the origins in the backend's `CORS_ORIGINS` (any origin when it is empty, for local development).
 
-Wiring: [`apps/backend/src/api/router.ts`](../../apps/backend/src/api/router.ts). Each feature's routes are in `apps/backend/src/features/<feature>/*-routes.ts`.
+Wiring: [`apps/backend/src/api/api-builder.ts`](../../apps/backend/src/api/api-builder.ts), one step per bounded context, called in order by [`router.ts`](../../apps/backend/src/api/router.ts). Each feature's routes are in `apps/backend/src/features/<feature>/*-routes.ts`.
 
 ## Backend REST API
 

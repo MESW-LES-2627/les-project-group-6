@@ -283,7 +283,7 @@ When a member joins a group, the chat announces them and a book club adds its ro
 | Event | `MemberJoined` in [`group.ts`](../apps/backend/src/features/groups/group/group.ts), `SessionCompleted` in [`reading-session-service.ts`](../apps/backend/src/features/reading/session/reading-session-service.ts), `ProgressRecorded` in [`reading-status.ts`](../apps/backend/src/features/reading/status/reading-status.ts) | Plain values: ids, dates and the entry before and after |
 | Observer | `MemberJoinedListener`, `SessionCompletedListener`, `ProgressRecordedListener` | One method each: `memberJoined(event)`, `sessionCompleted(event)`, `progressRecorded(event)` |
 | Concrete observers | [`JoinAnnouncer`](../apps/backend/src/features/groups/chat/join-announcer.ts), [`BookClubService`](../apps/backend/src/features/groups/book-club/book-club-service.ts), [`StreakService`](../apps/backend/src/features/statistics/streak-service.ts) | Post "X joined the group"; add the round book to the new member's library; count the day for the streak (iteration 4, [6.1](#61-shotgun-surgery-the-streak-rules)) |
-| Wiring | [`router.ts`](../apps/backend/src/api/router.ts) | Builds the listener lists when the app starts |
+| Wiring | [`ApiBuilder`](../apps/backend/src/api/api-builder.ts) | Builds the listener lists when the app starts |
 
 **Illustration:** the dotted event arrows in the [iteration 2 class diagram](#223-iteration-2).
 

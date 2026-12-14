@@ -183,7 +183,7 @@ apps/backend/
 │   │   ├── user/          # User entity + value objects (UserId, Email, Username), CanViewProfile, repository, UserService, /me routes
 │   │   ├── auth/          # AuthProvider port + SupabaseAuthProvider (JWT verification with JWKS)
 │   │   └── image-upload/  # ImageStorage port + Supabase adapter, ImageUploads (signed uploads)
-│   ├── api/               # router.ts wires each feature's service and mounts its routes; health route
+│   ├── api/               # api-builder.ts wires each feature's service and mounts its routes (Builder); router.ts calls its steps; health route
 │   ├── config/            # env.ts: every setting read from the environment
 │   ├── middleware/        # CORS, auth (authenticate, requireUser) and the domain-error to HTTP status mapping
 │   ├── utils/             # DomainError families, the typed Uuid base, the DatePeriod value object and the Clock type
