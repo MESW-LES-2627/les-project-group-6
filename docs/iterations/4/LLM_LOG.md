@@ -260,3 +260,23 @@ can you already to the migration of streak out of user entity?
 
 Extracted the `ReadingStreak` aggregate and `IStreakRepository` (Drizzle and in-memory) into `features/statistics/`, removed the streak state and behaviour from `User` and `DrizzleUserRepository`, and updated `StreakService`, the `/me` routes, `UserService`, the router, `server.ts`, the seed and the tests. The data stays in the `users` columns (no migration). [Iteration log](log.md#2026-12-14-streak-moved-out-of-the-user-entity)
 
+### 2026-12-14: Code smells fixed: streak, periods, membership, friendship, usernames
+
+- **Date:** 2026-12-14
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** backend, architecture, testing, docs
+
+#### Prompt
+
+```text
+I already merged the pr that reestructure the folder structure by bounded contexts. Now, Can we focus on fix 3-6 codings smells and refactorings?
+
+Create an PR, each commit must be an smell refactoring, add a commit description and also explain each one in the PR description
+```
+
+#### Explanation of Changes
+
+Refactored five smells from the earlier review: the streak now observes `ProgressRecorded` and `SessionCompleted` instead of being called by the reading services; `DatePeriod` holds the period rules shared by `ChallengePeriod` and `RoundPeriod`; `MembershipList` holds the membership rules of the three group types; `Friendship.relationTo` moves the friendship status logic into the aggregate; and `Username.parse` replaces the repeated `@` cleaning. Added unit tests, updated the existing tests, and documented each smell in `design.md` §6 (6.5 and 6.6 are new). The long-parameter-list smell was left for later. The work was then split into one commit per smell, each with a description of the smell and the refactoring, and opened as a pull request. [Iteration log](log.md#2026-12-14-code-smells-fixed-streak-periods-membership-friendship-usernames)
+
