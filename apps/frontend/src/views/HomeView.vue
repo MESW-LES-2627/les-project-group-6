@@ -8,24 +8,8 @@ import PageSkeleton from '@/components/layout/PageSkeleton.vue';
 import BookCoverImage from '@/components/library/BookCoverImage.vue';
 import SessionCard from '@/components/session/SessionCard.vue';
 import { mockHome } from '@/mocks/home';
-import {
-  acceptFriendRequest,
-  answerInvite,
-  declineFriendRequest,
-  getActiveReadingSession,
-  getBook,
-  getChallengeGroup,
-  getExplore,
-  getFriendRequests,
-  getPendingInvites,
-  getStreak,
-  getUserBookClubs,
-  getUserGroups,
-  getUserLibrary,
-  type ApiLibraryItem,
-  type ApiStreak,
-  type ApiReadingSession,
-} from '@/services/api';
+import type { ApiReadingSession, ApiStreak } from '@/services/api';
+import { home } from '@/services/home';
 import { session } from '@/stores/session';
 import type {
   BedsideBook,
@@ -36,19 +20,9 @@ import type {
   HomeSession,
   TrendingBook,
 } from '@/types/home';
-import {
-  firstNameOf,
-  greetingFor,
-  pickBedside,
-  toChallengeSummary,
-  toClubSummary,
-  toFriendRequest,
-  toHomeSession,
-  toInvitation,
-  toTrending,
-} from '@/utils/home';
+import { firstNameOf, greetingFor } from '@/utils/home';
 
-// Every section loads from the API on its own, so one failing request does not blank
+// Every section loads through the home facade (services/home.ts) on its own, so one failing request does not blank
 // the page. Friends' activity (F-SOC-03) and "reading now" (F-SOC-04) load in their own
 // components. The goals are not built yet and still come from src/mocks/home.ts.
 const { goals } = mockHome;
@@ -89,39 +63,22 @@ const trendingState = ref<Load>('loading');
 
 async function loadBedside() {
   try {
-    const [library, active, myClubs] = await Promise.all([
-      getUserLibrary(),
-      getActiveReadingSession(),
-      getUserBookClubs().catch(() => []),
-    ]);
-    activeSession.value = active;
-    bedside.value = pickBedside(library, active, myClubs);
-    libraryEmpty.value = library.length === 0;
+    const result = await home.bedside();
+    activeSession.value = result.activeSession;
+    bedside.value = result.book;
+    libraryEmpty.value = result.libraryEmpty;
     bedsideState.value = 'ready';
-    if (active) void loadSessionCard(active, library);
+    void result.sessionCard?.then((card) => (sessionCard.value = card));
   } catch {
     bedsideState.value = 'error';
   }
 }
 
-// A session can run on a book that is no longer on the shelf: fetch it then, and still
-// show the card without details if that fails.
-async function loadSessionCard(active: ApiReadingSession, library: ApiLibraryItem[]) {
-  const shelved = library.find((item) => item.book.id === active.bookId)?.book;
-  const book = shelved ?? (await getBook(active.bookId).catch(() => null));
-  sessionCard.value = toHomeSession(active, book);
-}
-
 async function loadGroups() {
   try {
-    const meId = session.state.me?.id ?? '';
-    const [groups, myClubs] = await Promise.all([getUserGroups(), getUserBookClubs()]);
-    const active = groups.filter((group) => group.status === 'active');
-    const details = await Promise.all(active.map((group) => getChallengeGroup(group.id)));
-    challenges.value = details.map((detail) => toChallengeSummary(detail, meId, now));
-    clubs.value = myClubs
-      .filter((club) => club.round.outcome === 'active')
-      .map((club) => toClubSummary(club));
+    const result = await home.groups(session.state.me?.id ?? '', now);
+    challenges.value = result.challenges;
+    clubs.value = result.clubs;
     groupsState.value = 'ready';
   } catch {
     groupsState.value = 'error';
@@ -129,18 +86,14 @@ async function loadGroups() {
 }
 
 async function loadRequests() {
-  // Invites are optional on Home: a failure just shows nothing to answer.
-  const [requests, invites] = await Promise.all([
-    getFriendRequests().catch(() => []),
-    getPendingInvites().catch(() => []),
-  ]);
-  friendRequests.value = requests.map(toFriendRequest);
-  invitations.value = invites.map(toInvitation);
+  const result = await home.requests();
+  friendRequests.value = result.friendRequests;
+  invitations.value = result.invitations;
 }
 
 async function loadStreak() {
   try {
-    streak.value = await getStreak();
+    streak.value = await home.streak();
     streakState.value = 'ready';
   } catch {
     streakState.value = 'error';
@@ -149,7 +102,7 @@ async function loadStreak() {
 
 async function loadTrending() {
   try {
-    trending.value = toTrending(await getExplore());
+    trending.value = await home.trending();
     trendingState.value = 'ready';
   } catch {
     trendingState.value = 'error';
@@ -211,8 +164,7 @@ const hasGroups = computed(() => challenges.value.length > 0 || clubs.value.leng
 
 async function respondToFriend(request: HomeFriendRequest, accept: boolean) {
   try {
-    if (accept) await acceptFriendRequest(request.id);
-    else await declineFriendRequest(request.id);
+    await home.answerFriendRequest(request.id, accept);
     friendRequests.value = friendRequests.value.filter((r) => r.id !== request.id);
     message.value = accept
       ? `You and ${request.name} are now friends.`
@@ -224,7 +176,7 @@ async function respondToFriend(request: HomeFriendRequest, accept: boolean) {
 
 async function respondToInvite(invite: HomeInvitation, accept: boolean) {
   try {
-    await answerInvite(invite.id, accept ? 'accept' : 'decline');
+    await home.answerGroupInvite(invite.id, accept);
     invitations.value = invitations.value.filter((i) => i.id !== invite.id);
     message.value = accept ? `You joined ${invite.title}.` : `You declined ${invite.title}.`;
     if (accept) void loadGroups();
