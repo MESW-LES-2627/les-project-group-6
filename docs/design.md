@@ -227,7 +227,7 @@ The architecture at the end of iteration 3. It keeps the iteration 2 components 
 
 ![Component diagram, iteration 4](oop_assets/component_diagram_iteration_4.png)
 
-The architecture at the end of iteration 4 ([Mermaid source](oop_assets/component_diagram_iteration_4.md)). Each coloured box is a bounded context, the same as the folders of the backend. Green components are new or changed, and thick arrows are domain events. Every service stores its data in the database; those arrows are left out to keep the diagram readable.
+The architecture at the end of iteration 4 ([Mermaid source](oop_assets/component_diagram_iteration_4.md)). Each coloured box is a bounded context, the same as the folders of the backend. Every request passes through the auth middleware, so all contexts sit inside it. All links are UML dependencies (dashed arrows); the ones labelled «event» are domain events. Green components are new or changed. Every service stores its data in the database; those arrows are left out to keep the diagram readable.
 
 #### What changed from iteration 3
 
