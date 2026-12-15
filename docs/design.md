@@ -397,146 +397,168 @@ A new metric is one new class registered in the factory; `StandingsQuery` and th
 
 ### 5.2. Iteration 4
 
-The patterns added in iteration 4. The split of the frontend API client, first written up as a Facade, is a refactoring and is in [6.2.3](#623-large-module-the-frontend-api-client); the Facade is now the home page one of [5.2.6](#526-one-call-per-section-of-the-home-page--facade).
+The design patterns we added in iteration 4. Each section explains the problem we had, which class plays which part of the pattern, and what we gained (and what it costs). The split of the frontend API client is not here: it is a refactoring, not a pattern, so it is in [6.2.3](#623-large-module-the-frontend-api-client).
 
 #### 5.2.1. Creating the scoring strategies — Factory Method
 
 ##### Problem in context
 
-Each scoring strategy of [5.1.4](#514-scoring-the-challenge-leaderboard--strategy) reads through a Reading port (`ReadingActivityQuery` or `ReadingProgressQuery`). Until iteration 4, `StandingsQuery` built its own strategies and each strategy defaulted to `new DrizzleReadingActivityQuery(db)` (and [`ClubProgressQuery`](../apps/backend/src/features/groups/book-club/club-progress-query.ts) did the same). The Groups context chose Reading's database implementation, `server.ts` built a second copy of the same queries for the Reading routes, and a test could not give a strategy a fake port.
+A challenge ranks its members with a scoring strategy ([5.1.4](#514-scoring-the-challenge-leaderboard--strategy)). To calculate a score, each strategy reads data from the Reading part of the app, through `ReadingActivityQuery` or `ReadingProgressQuery`. Before iteration 4, every strategy created this object itself, with `new DrizzleReadingActivityQuery(db)`, and [`ClubProgressQuery`](../apps/backend/src/features/groups/book-club/club-progress-query.ts) did the same. This caused three problems:
+
+- The Groups code decided which database class of Reading to use, so Groups depended on the inside of Reading.
+- [`server.ts`](../apps/backend/src/server.ts) created a second copy of the same objects for the Reading routes.
+- A test could not give a strategy fake data, because the strategy always created the real database object.
 
 ##### The pattern: selection and implementation
 
-**Pattern and rationale.** Factory Method, in its static form ([refactoring.guru](https://refactoring.guru/design-patterns/factory-method)): one creation function owns the knowledge of which strategy serves which metric and what each one needs. The composition root passes in the Reading ports it chose; the Groups classes only see the interfaces.
+**Pattern and rationale.** Factory Method, in its simple static form ([refactoring.guru](https://refactoring.guru/design-patterns/factory-method)). One function, `createScoreStrategies`, is now the only place that knows which strategy belongs to which metric and what each strategy needs. `server.ts` creates the Reading objects once and gives them to this function. The Groups classes only see interfaces, never the database classes.
 
 **Mapping to the implementation.**
 
 | Pattern role | Concrete implementation | Explanation |
 | --- | --- | --- |
-| Creator | [`createScoreStrategies(db, sources)`](../apps/backend/src/features/groups/challenge/standings-query.ts) | Returns a `Record<WinMetricType, ScoreStrategy>`; the `Record` type makes the compiler ask for a strategy for every metric |
-| Product | `ScoreStrategy` | The interface `StandingsQuery` uses |
-| Concrete products | `CountedMinutesScore`, `PagesReadScore`, `BooksFinishedScore` | Take their port in the constructor; no defaults |
-| Inputs | `ReadingSources` (`activity`, `progress`) | The Reading ports, built once in [`server.ts`](../apps/backend/src/server.ts) and shared with the Reading routes and `ClubProgressQuery` |
+| Creator | [`createScoreStrategies(db, sources)`](../apps/backend/src/features/groups/challenge/standings-query.ts) | Returns one strategy for each metric. Its return type (`Record<WinMetricType, ScoreStrategy>`) makes the compiler complain if a metric has no strategy |
+| Product | `ScoreStrategy` | The interface that `StandingsQuery` uses |
+| Concrete products | `CountedMinutesScore`, `PagesReadScore`, `BooksFinishedScore` | Receive the Reading object in the constructor; they no longer create it themselves |
+| Inputs | `ReadingSources` (`activity`, `progress`) | The Reading objects, created once in [`server.ts`](../apps/backend/src/server.ts) and shared with the Reading routes and `ClubProgressQuery` |
 
 ##### Consequences and alternatives
 
-The Groups context no longer imports any `Drizzle*` class from Reading, only its ports, and an integration test builds the leaderboard with a fake `ReadingActivityQuery` ([`standings-query.test.ts`](../apps/backend/tests/integration/standings-query.test.ts)). Callers must now pass the strategies: tests use the helpers in [`reading-queries.ts`](../apps/backend/tests/helpers/reading-queries.ts). Rejected: an Abstract Factory for the whole Drizzle/in-memory family (the `ApiBuilder` dependencies already let tests swap one piece at a time) and keeping the default parameters (they hid which implementation was used).
+**Why it helps.** Groups no longer imports any database class from Reading, only its interfaces, so the two parts of the app are less tied together. Tests can now build a leaderboard with fake reading data ([`standings-query.test.ts`](../apps/backend/tests/integration/standings-query.test.ts)). If someone adds a new metric and forgets its strategy, the code does not compile.
+
+**What it costs.** Every caller must now pass the strategies in. Tests use small helpers in [`reading-queries.ts`](../apps/backend/tests/helpers/reading-queries.ts) to do this.
+
+**What we rejected.** An Abstract Factory that creates a whole family of classes (all database or all in-memory): too much for us, because `ApiBuilder` already lets a test replace one piece at a time. Keeping the default values in the constructors: they hid which implementation was really used.
 
 #### 5.2.2. Caching the book catalogue — Decorator
 
 ##### Problem in context
 
-Open Library is slow and sometimes down, so repeated searches and ISBN lookups are cached for one hour. Until iteration 4 the cache lived inside `OpenLibraryCatalog`, which mixed two jobs (talking HTTP and caching), and another catalogue would have needed its own copy of the cache.
+Open Library is slow and is sometimes down, so we keep its answers to searches and ISBN lookups in a cache for one hour. Before iteration 4, this cache was inside `OpenLibraryCatalog`. That class had two jobs (talking to Open Library and caching), and if we added another catalogue, it would need its own copy of the cache.
 
 ##### The pattern: selection and implementation
 
-**Pattern and rationale.** Decorator ([refactoring.guru](https://refactoring.guru/design-patterns/decorator)): a class with the same interface wraps the real catalogue and adds the cache around it. The book service does not know whether it talks to a cached catalogue or not.
+**Pattern and rationale.** Decorator ([refactoring.guru](https://refactoring.guru/design-patterns/decorator)): a class with the same interface "wraps" the real catalogue and adds the cache around it. The book service uses it exactly like the real catalogue and does not know that a cache is there.
 
 **Mapping to the implementation.**
 
 | Pattern role | Concrete implementation | Explanation |
 | --- | --- | --- |
-| Component | [`BookCatalog`](../apps/backend/src/features/book/book-catalog.ts) | The port of [5.1.3](#513-finding-books-outside-our-database--adapter-port): `search` and `lookupIsbn` |
+| Component | [`BookCatalog`](../apps/backend/src/features/book/book-catalog.ts) | The interface from [5.1.3](#513-finding-books-outside-our-database--adapter-port): `search` and `lookupIsbn` |
 | Concrete component | [`OpenLibraryCatalog`](../apps/backend/src/features/book/open-library-catalog.ts) | Only talks to Open Library |
-| Decorator | [`CachedBookCatalog`](../apps/backend/src/features/book/cached-book-catalog.ts) | Implements `BookCatalog`, wraps any other catalogue and answers repeated calls from a 1 h cache |
+| Decorator | [`CachedBookCatalog`](../apps/backend/src/features/book/cached-book-catalog.ts) | Implements `BookCatalog`, wraps any other catalogue, and answers a repeated question from the cache (one hour) |
 | Wiring | [`server.ts`](../apps/backend/src/server.ts) | `new CachedBookCatalog(new OpenLibraryCatalog(...))` |
 
 ##### Consequences and alternatives
 
-The adapter only talks to Open Library, and a new catalogue gets the cache for free. Empty answers and `unavailable` lookups are not cached, so a catalogue that was down is asked again. Rejected: keeping the cache inside the adapter (two reasons to change one class) and a shared cache in front of every HTTP call (too broad for one external API).
+**Why it helps.** Each class now has one job: the adapter talks to Open Library and the decorator caches. A new catalogue (for example Google Books) gets the cache for free, without copying code. Empty answers and failed lookups are not cached, so when Open Library was down, we ask it again next time.
+
+**What we rejected.** Keeping the cache inside the adapter (one class with two reasons to change) and one cache in front of every HTTP call of the app (too broad for one external service).
 
 #### 5.2.3. Assembling the API one context at a time — Builder
 
 ##### Problem in context
 
-`apiRouter()` was one 250-line function. It read 33 optional dependencies and mounted each feature behind an `if` over the repositories it needed. Shared parts (the streak service, the chat, image uploads) were built early and used much later, so moving a block could break another feature or make a route public by mistake.
+`apiRouter()` was one function of 250 lines. It received 33 optional dependencies and added each feature's routes inside an `if` that checked whether its dependencies were given. Some shared objects (the streak service, the chat, image uploads) were created at the top and used much further down. Because of this, moving one block of code could break another feature or, by mistake, make a private route public.
 
 ##### The pattern: selection and implementation
 
-**Pattern and rationale.** Builder ([refactoring.guru](https://refactoring.guru/design-patterns/builder)): the router is built step by step, one step per bounded context, and `build()` returns the finished product.
+**Pattern and rationale.** Builder ([refactoring.guru](https://refactoring.guru/design-patterns/builder)): the router is built step by step, with one step for each bounded context, and `build()` returns the finished router.
 
 **Mapping to the implementation.**
 
 | Pattern role | Concrete implementation | Explanation |
 | --- | --- | --- |
-| Builder | [`ApiBuilder`](../apps/backend/src/api/api-builder.ts) | Builds the shared parts once in its constructor; `withHealth`, `withAccount`, `withBooks`, `withReading`, `withChat`, `withGroups`, `withSocial`, `withLibrary`, `withExplore` each mount one context, only if its dependencies were given |
-| Product | Express `Router` from `build()` | Public routes first, then the authentication guard in front of every other route |
-| Director | [`apiRouter(deps)`](../apps/backend/src/api/router.ts) | Calls every step in order for the full API; tests call only the steps they need |
+| Builder | [`ApiBuilder`](../apps/backend/src/api/api-builder.ts) | Creates the shared objects once in its constructor. Each step (`withHealth`, `withAccount`, `withBooks`, `withReading`, `withChat`, `withGroups`, `withSocial`, `withLibrary`, `withExplore`) adds the routes of one context, only if its dependencies were given |
+| Product | The Express `Router` returned by `build()` | Public routes first, then the login check in front of every other route |
+| Director | [`apiRouter(deps)`](../apps/backend/src/api/router.ts) | Calls every step in order to build the full API; tests call only the steps they need |
 
 ##### Consequences and alternatives
 
-A new context is one new `with...()` step, and the order of the steps no longer decides what is public. Tests build a small API with only the contexts they check ([`api-builder.test.ts`](../apps/backend/tests/unit/api-builder.test.ts)). The cost is one more class to read before the routes. Rejected: a DI container (a new library for wiring that fits in one class) and keeping the single function (every new feature made it longer).
+**Why it helps.** A new context is one new `with...()` step, and the other steps do not change. The order of the steps no longer decides which routes are public: `build()` always puts the login check in front of the private routes, so a mistake cannot open a route by accident. Tests can build a small API with only the contexts they check ([`api-builder.test.ts`](../apps/backend/tests/unit/api-builder.test.ts)).
+
+**What it costs.** One more class to read before you reach the routes.
+
+**What we rejected.** A dependency injection library (a new library for wiring that fits in one class) and keeping the single long function (it grew with every new feature).
 
 #### 5.2.4. Checking books added by hand — Chain of Responsibility
 
 ##### Problem in context
 
-A reader can add a book that no catalogue knows (F-BOOK-02). Before other readers can see it, a platform admin approves it (#180, #181). Automatic checks help the admin: is it a duplicate of a book we already have, and does its ISBN belong to a different book? The checks must run in a fixed order, cheap ones first, and adding a check should not change the others. See [ADR-0007](architecture/adr/0007-moderation-of-manually-added-books.md).
+A reader can add a book that no catalogue knows (F-BOOK-02). Before other readers can see it, a platform admin must approve it (#180, #181). To help the admin, the app runs automatic checks first: is this book a copy of one we already have, and does its ISBN belong to a different book? The checks must run in a fixed order (cheap ones first), and adding a new check should not change the existing ones. See [ADR-0007](architecture/adr/0007-moderation-of-manually-added-books.md).
 
 ##### The pattern: selection and implementation
 
-**Pattern and rationale.** Chain of Responsibility ([refactoring.guru](https://refactoring.guru/design-patterns/chain-of-responsibility)): each check is a handler; the chain passes the book along until a check does not pass.
+**Pattern and rationale.** Chain of Responsibility ([refactoring.guru](https://refactoring.guru/design-patterns/chain-of-responsibility)): each check is a separate class (a "handler"). The chain gives the book to each check in turn and stops at the first check that finds a problem.
 
 **Mapping to the implementation.**
 
 | Pattern role | Concrete implementation | Explanation |
 | --- | --- | --- |
-| Handler | [`ModerationCheck`](../apps/backend/src/features/book/moderation/moderation-chain.ts) | `check(book)` returns `pass`, `flag` with a reason, or `unknown` when a service is down |
-| Concrete handlers | [`DuplicateTitleCheck`](../apps/backend/src/features/book/moderation/duplicate-title-check.ts), [`IsbnCatalogCheck`](../apps/backend/src/features/book/moderation/isbn-catalog-check.ts) | A similar title by the same author already exists; the ISBN belongs to a clearly different book in Open Library |
-| Chain | [`ModerationChain`](../apps/backend/src/features/book/moderation/moderation-chain.ts) | Runs the list in order and stops at the first result that is not `pass`; a check that throws counts as `unknown` |
-| Client | [`PreModerationListener`](../apps/backend/src/features/book/moderation/pre-moderation-listener.ts) | Runs the chain after `BookAddedManually` (Observer) and moves the book's `ModerationState` to flagged or checks passed |
+| Handler | [`ModerationCheck`](../apps/backend/src/features/book/moderation/moderation-chain.ts) | `check(book)` answers `pass`, `flag` (with a reason) or `unknown` (when an outside service is down) |
+| Concrete handlers | [`DuplicateTitleCheck`](../apps/backend/src/features/book/moderation/duplicate-title-check.ts), [`IsbnCatalogCheck`](../apps/backend/src/features/book/moderation/isbn-catalog-check.ts) | The first looks for a similar title by the same author; the second asks Open Library whether the ISBN belongs to a clearly different book |
+| Chain | [`ModerationChain`](../apps/backend/src/features/book/moderation/moderation-chain.ts) | Runs the checks in order and stops at the first answer that is not `pass`. A check that crashes counts as `unknown` |
+| Client | [`PreModerationListener`](../apps/backend/src/features/book/moderation/pre-moderation-listener.ts) | Runs the chain when it hears `BookAddedManually` (Observer) and moves the book to flagged or checks passed |
 
 ##### Consequences and alternatives
 
-A new check is one class added to the list in `ApiBuilder.withBooks()`; the other checks do not change. The checks only flag: the final decision stays with an admin, so a wrong flag costs a review, not a lost book. The chain is a list instead of handlers linked to each other, which is simpler to reorder. Rejected: one method with every check in a row (grows with each check), using the chain for the whole "checks then admin" flow (the admin acts later from a queue, not in the same call), and an AI check (no paid AI service in a university project; see the ADR amendment).
+**Why it helps.** A new check is one new class added to the list in `ApiBuilder.withBooks()`; the other checks do not change. The checks only flag a book, they never reject it: the final decision stays with a person, so a wrong flag only costs the admin a quick look, and no good book is lost. We used a simple list instead of handlers linked to each other, so changing the order is easy.
+
+**What we rejected.** One long method with every check in a row (it grows with each check). Using the chain for the whole flow, checks and admin together (the admin decides later from a queue, not during the same request). An AI check (we have no paid AI service in a university project; see the ADR amendment).
 
 #### 5.2.5. Moderating books added by hand — State
 
 ##### Problem in context
 
-A book a reader adds by hand goes through review before other readers can see it: pending review, then flagged or checks passed by the automatic checks of [5.2.4](#524-checking-books-added-by-hand--chain-of-responsibility), then approved or rejected by a platform admin. Each status allows different changes and decides whether the book is public. Checking a status string in every method would repeat these rules.
+A book added by hand goes through review before other readers can see it. It starts as pending review. The automatic checks of [5.2.4](#524-checking-books-added-by-hand--chain-of-responsibility) then move it to flagged or checks passed. Finally a platform admin approves or rejects it. Each status allows different changes and decides whether the book is public. If every method checked a status text with `if`, these rules would be repeated everywhere.
 
 ##### The pattern: selection and implementation
 
-**Pattern and rationale.** State, the same pattern as the reading statuses of [5.1.1](#511-reading-status-transitions--state): each moderation status is a class that knows which changes it allows.
+**Pattern and rationale.** State, the same pattern we use for reading statuses ([5.1.1](#511-reading-status-transitions--state)): each moderation status is a class that knows which changes it allows.
 
 **Mapping to the implementation.**
 
 | Pattern role | Concrete implementation | Explanation |
 | --- | --- | --- |
-| Context | [`Book`](../apps/backend/src/features/book/book.ts) | Holds its `moderation` state (none for catalogue books) and moves to the state each change returns |
-| State | [`ModerationState`](../apps/backend/src/features/book/moderation/moderation-state.ts) (abstract) | Declares `flag`, `passChecks`, `approve`, `reject` and `isPublic`; by default every change is rejected with `InvalidModerationTransitionError` |
-| Concrete states | `PendingReview`, `Flagged`, `ChecksPassed`, `Approved`, `Rejected` | Each allows only its own changes: only a pending book can be flagged or passed by the checks, and only a book waiting for an admin can be approved or rejected |
+| Context | [`Book`](../apps/backend/src/features/book/book.ts) | Keeps its `moderation` state (empty for books from a catalogue) and moves to the state each change returns |
+| State | [`ModerationState`](../apps/backend/src/features/book/moderation/moderation-state.ts) (abstract) | Declares `flag`, `passChecks`, `approve`, `reject` and `isPublic`. By default every change is refused with `InvalidModerationTransitionError` |
+| Concrete states | `PendingReview`, `Flagged`, `ChecksPassed`, `Approved`, `Rejected` | Each allows only its own changes: only a pending book can be flagged or pass the checks, and only a book waiting for an admin can be approved or rejected |
 
 **Illustration:** `ModerationState` in the [iteration 4 class diagram](#225-iteration-4).
 
 ##### Consequences and alternatives
 
-A new status is one new class, and an invalid change is rejected in one place. Because the base class rejects everything, a new state is safe by default. Rejected: a status column with `if` checks in the moderation service (the rules would spread over the service and the queue).
+**Why it helps.** All the rules about moderation are in one place, so a wrong change (for example approving a book twice) is refused in one place too. A new status is one new class. Because the base class refuses every change by default, a new status is safe even if we forget something: it can only do what we allowed explicitly.
+
+**What we rejected.** A status column with `if` checks in the moderation service (the rules would be spread over the service and the admin queue).
 
 #### 5.2.6. One call per section of the home page — Facade
 
 ##### Problem in context
 
-The home page (F-HOME-01) shows the book being read, the running session, the reader's challenges and book clubs, friend requests and group invites, the streak and trending books. To fill it, [`HomeView.vue`](../apps/frontend/src/views/HomeView.vue) called 12 API functions from six features and decided by itself in what order to call them and which failures to ignore: fetch the session's book only when it is not in the library, load each running challenge one by one to get its standings, and show nothing (instead of an error) when requests or invites fail. The view was 948 lines and these rules could only be tested by mounting the whole page.
+The home page (F-HOME-01) shows the book being read, the running session, the reader's challenges and book clubs, friend requests and group invites, the streak and trending books. To fill it, [`HomeView.vue`](../apps/frontend/src/views/HomeView.vue) called 12 API functions from six features. The page itself also decided the order of the calls and which errors to ignore. For example: fetch the session's book only when it is not in the library, load each running challenge one by one to get its ranking, and show nothing (not an error) when requests or invites fail. The file had 948 lines, and the only way to test these rules was to load the whole page.
 
 ##### The pattern: selection and implementation
 
-**Pattern and rationale.** Facade ([refactoring.guru](https://refactoring.guru/design-patterns/facade)): one object gives the page a simple interface to a complex subsystem. Each method does the work of one section of the page, calls the endpoints it needs and returns data ready to show, so the view only renders.
+**Pattern and rationale.** Facade ([refactoring.guru](https://refactoring.guru/design-patterns/facade)): one object gives the page a simple interface to many complex parts behind it. Each method loads one section of the page: it calls the endpoints it needs and returns data ready to show. The page only displays it.
 
 **Mapping to the implementation.**
 
 | Pattern role | Concrete implementation | Explanation |
 | --- | --- | --- |
 | Facade | [`home`](../apps/frontend/src/services/home.ts) in `services/home.ts` | `bedside()`, `groups(meId)`, `requests()`, `streak()`, `trending()`, `answerFriendRequest(id, accept)`, `answerGroupInvite(id, accept)` |
-| Subsystem | The feature modules of [`services/api/`](../apps/frontend/src/services/api/) (`library`, `reading-sessions`, `books`, `groups`, `book-clubs`, `social`, `account` for the streak) and the mappers in [`utils/home.ts`](../apps/frontend/src/utils/home.ts) | The facade combines them; they do not know about it |
+| Subsystem | The feature modules in [`services/api/`](../apps/frontend/src/services/api/) (`library`, `reading-sessions`, `books`, `groups`, `book-clubs`, `social`, `account` for the streak) and the helpers in [`utils/home.ts`](../apps/frontend/src/utils/home.ts) | The facade combines them; they do not know the facade exists |
 | Client | [`HomeView.vue`](../apps/frontend/src/views/HomeView.vue) | Calls one facade method per section and keeps only the loading state and the template |
 
-For example, `bedside()` hides four calls: it loads the library, the running session and the book clubs together, picks the book to show and, only when a session runs on a book that is no longer in the library, fetches that book for the session card.
+For example, `bedside()` hides four calls. It loads the library, the running session and the book clubs at the same time and picks the book to show. Only when a session is running on a book that is no longer in the library does it fetch that book for the session card.
 
 ##### Consequences and alternatives
 
-The view no longer imports any API function, and the rules of the home page are tested without mounting it ([`home.spec.ts`](../apps/frontend/src/services/__tests__/home.spec.ts)). The facade calls `@/services/api`, so the existing page test ([`HomeView.spec.ts`](../apps/frontend/src/views/__tests__/HomeView.spec.ts)) did not change, which shows the page behaves the same. The cost is one more module that must change when the page gets a new section. Rejected: a backend `GET /home` that does the same work on the server (one request instead of about ten, but a new route and one backend class that depends on six contexts; kept as a possible next step) and a facade for the whole frontend (it would grow into the 1,725-line module of [6.2.3](#623-large-module-the-frontend-api-client) again). This is different from `services/api.ts`, which only re-exports the feature modules and so is not a Facade.
+**Why it helps.** The page no longer imports any API function; it only shows data. The home page rules are now tested on their own, without loading the page ([`home.spec.ts`](../apps/frontend/src/services/__tests__/home.spec.ts)). The old page test ([`HomeView.spec.ts`](../apps/frontend/src/views/__tests__/HomeView.spec.ts)) passed without any change, which shows that the page still works the same way.
+
+**What it costs.** One more module, which must change when the home page gets a new section.
+
+**What we rejected.** A backend route `GET /home` doing the same work on the server (one request instead of about ten, but a new route and a backend class that depends on six contexts; we keep it as a possible next step). One facade for the whole frontend (it would grow into the 1,725-line module of [6.2.3](#623-large-module-the-frontend-api-client) again). Note that `services/api.ts` is not a Facade: it only re-exports the feature modules and adds no simpler interface.
 
 ## 6. Existing code smells and possible refactorings
 
@@ -586,34 +608,45 @@ The smells found in iteration 3. Profile visibility was fixed in iteration 3; th
 
 ### 6.2. Iteration 4
 
-The smells found and fixed in iteration 4.
+The code smells we found in iteration 4. We fixed all three in the same iteration.
 
 #### 6.2.1. Feature envy and long method: the profile's friendship status
 
-**Location and evidence (before).** [`UserService.getProfileByUsername`](../apps/backend/src/features/user/user-service.ts) was about 75 lines. It read `friendship.status` and `friendship.requesterId` to work out `friends`, `pending_sent` or `pending_received` itself, then loaded the session stats, the streak and the books in the same method. [`FriendService`](../apps/backend/src/features/social/friend/friend-service.ts) checked the same statuses again (`existing.status === 'pending' || existing.status === 'accepted'`, `existing.status !== 'accepted'`).
+**Location and evidence (before).** [`UserService.getProfileByUsername`](../apps/backend/src/features/user/user-service.ts) was about 75 lines long. It read the fields `friendship.status` and `friendship.requesterId` and worked out by itself whether the two readers were `friends`, or whether a request was `pending_sent` or `pending_received`. In the same method it also loaded the session stats, the streak and the books. [`FriendService`](../apps/backend/src/features/social/friend/friend-service.ts) checked the same statuses again in its own way (`existing.status === 'pending' || existing.status === 'accepted'`, `existing.status !== 'accepted'`).
 
-**Design consequences.** The service envied the data of `Friendship`: the meaning of each status was decided outside the aggregate that owns it, in two services. A new status (for example a blocked reader) would have to be added to every one of these checks.
+**Design consequences.** This is feature envy: the services were more interested in the data of `Friendship` than in their own. The meaning of each friendship status was decided outside the class that owns it, in two different services. If we added a new status (for example a blocked reader), we would have to find and update every one of these checks.
 
-**Refactoring applied in iteration 4.** Move Method (tell, don't ask): [`Friendship`](../apps/backend/src/features/social/friend/friend.ts) now answers `relationTo(viewer)`, `isOpen` and `isAccepted`, and both services ask it. Extract Method: `getProfileByUsername` is now a short sequence (`findByUsername`, `relationBetween`, `CanViewProfile`, `visibleContent`), and a hidden profile uses one `HIDDEN_CONTENT` constant instead of four variables set to empty values. The API response did not change.
+**Refactoring applied in iteration 4.** Two small refactorings:
+
+- *Move Method* ("tell, don't ask"): [`Friendship`](../apps/backend/src/features/social/friend/friend.ts) now answers the questions itself with `relationTo(viewer)`, `isOpen` and `isAccepted`, and both services ask it instead of reading its fields.
+- *Extract Method*: `getProfileByUsername` is now a short list of steps (`findByUsername`, `relationBetween`, `CanViewProfile`, `visibleContent`). A hidden profile uses one `HIDDEN_CONTENT` constant instead of four variables set to empty values.
+
+**Why it helps.** The friendship rules are in one place, inside `Friendship`, so a new status is one change in one class. The profile method is short and easy to read. The API answer did not change, so the frontend did not need any change.
 
 **Implementation status (if applicable).** Done in iteration 4, with unit tests for `relationTo` in [`friendship.test.ts`](../apps/backend/tests/unit/friendship.test.ts).
 
 #### 6.2.2. Primitive obsession: typed usernames
 
-**Location and evidence (before).** `Username` validated the format, but every caller first cleaned what the reader typed with `.trim().replace(/^@/, '')`: three times in [`UserService`](../apps/backend/src/features/user/user-service.ts) (sign-up, availability check, profile link), once for the user search and once more in [`DrizzleUserRepository.search`](../apps/backend/src/features/user/user-repository.ts).
+**Location and evidence (before).** A reader can type a username with or without `@` (`@ana` or `ana`). `Username` checked the format, but before using it, every caller cleaned the text itself with `.trim().replace(/^@/, '')`. This line was copied five times: three times in [`UserService`](../apps/backend/src/features/user/user-service.ts) (sign-up, the "is this name free?" check, the profile link), once for the user search, and once in [`DrizzleUserRepository.search`](../apps/backend/src/features/user/user-repository.ts).
 
-**Design consequences.** The rule "a username can be typed with an `@`" lived in five places, two of them in different layers. Forgetting it in a new caller would make `@ana` fail validation in one screen and pass in another.
+**Design consequences.** This is primitive obsession: the username was handled as a plain string in many places, instead of letting the `Username` class own its rules. The rule "a username can be typed with an `@`" lived in five places and in two layers (service and database). If a new caller forgot it, `@ana` would fail on one screen and work on another.
 
-**Refactoring applied in iteration 4.** `Username.parse(raw)` (in [`user.ts`](../apps/backend/src/features/user/user.ts)) reads a username as a reader types it and then validates it with `Username.of`; `withoutHandle` is the same cleaning for search text, which is not a full username. The five copies are gone.
+**Refactoring applied in iteration 4.** `Username.parse(raw)` (in [`user.ts`](../apps/backend/src/features/user/user.ts)) reads a username the way a reader types it (it removes spaces and the `@`) and then validates it with `Username.of`. `withoutHandle` does the same cleaning for search text, which is often only part of a username. The five copies are gone.
+
+**Why it helps.** The rule is written once, in the class that owns it, so every screen behaves the same way, and a new caller cannot forget it.
 
 **Implementation status (if applicable).** Done in iteration 4, with a unit test in [`value-objects.test.ts`](../apps/backend/tests/unit/value-objects.test.ts).
 
 #### 6.2.3. Large module: the frontend API client
 
-**Location and evidence (before).** [`services/api.ts`](../apps/frontend/src/services/api.ts) was a single 1,725-line module with 138 exports: the HTTP core (token, timeout, `401` handling, `ApiError`), the endpoints of every feature and the mapping of API answers to screen types. It was imported by 73 files and mocked by 31 test files.
+**Location and evidence (before).** [`services/api.ts`](../apps/frontend/src/services/api.ts) was one file of 1,725 lines with 138 exports. It mixed three kinds of code: the HTTP basics (the login token, the timeout, what to do on a `401`, `ApiError`), the endpoints of every feature, and the code that turns API answers into the types the screens use. 73 files imported it and 31 test files mocked it.
 
-**Design consequences.** Divergent change: the file changed for unrelated reasons, so a change to how a challenge card reads touched the same file as the authentication headers, and anyone editing it saw every feature at once. Views could also call the low-level HTTP helpers directly instead of the feature functions.
+**Design consequences.** This is divergent change: the same file changed for reasons that had nothing to do with each other. A change to how a challenge card reads its data touched the same file as the login headers, and anyone editing it had to scroll through every feature. Views could also call the low-level HTTP helpers directly, instead of the feature functions.
 
-**Refactoring applied in iteration 4.** Extract Module and Move Function: the endpoints, API types and mappers of each feature moved to their own module in [`services/api/`](../apps/frontend/src/services/api/) (`account`, `library`, `reading-sessions`, `groups`, `book-clubs`, `chat`, `uploads`, `books`, `reviews`, `social`, `moderation`, `health`), all built on the shared HTTP core in [`http.ts`](../apps/frontend/src/services/api/http.ts). `api.ts` is now only a re-export file (a barrel) with the same export list, so no importer and no test mock changed, and it does not re-export the HTTP helpers, so views cannot bypass the feature functions. The barrel is not a design pattern: it adds no simpler interface, it only keeps the old import path working (the real Facade is [5.2.6](#526-one-call-per-section-of-the-home-page--facade)). Rejected: making views import the feature modules directly (every importer and mock to change for no behaviour gain).
+**Refactoring applied in iteration 4.** *Extract Module* and *Move Function*: the endpoints, types and conversion code of each feature moved to their own file in [`services/api/`](../apps/frontend/src/services/api/) (`account`, `library`, `reading-sessions`, `groups`, `book-clubs`, `chat`, `uploads`, `books`, `reviews`, `social`, `moderation`, `health`). All of them use the shared HTTP basics in [`http.ts`](../apps/frontend/src/services/api/http.ts). `api.ts` now only re-exports these files (a "barrel") with the same list of exports, so no importer and no test mock had to change. It does not re-export the HTTP helpers, so views can no longer skip the feature functions. The barrel is not a design pattern: it gives no simpler interface, it only keeps the old import path working (the real Facade is [5.2.6](#526-one-call-per-section-of-the-home-page--facade)).
 
-**Implementation status (if applicable).** Done in iteration 4 (`684c641`). The frontend typecheck, lint, build and tests passed unchanged.
+**Why it helps.** Each feature has its own small file, so a change to one feature touches only that file, and a pull request shows clearly which feature changed. The HTTP basics are in one place and views cannot bypass them.
+
+**What we rejected.** Making every view import the feature files directly: every importer and every test mock would have to change, for no change in behaviour.
+
+**Implementation status (if applicable).** Done in iteration 4 (`684c641`). The frontend typecheck, lint, build and tests passed without changes.
