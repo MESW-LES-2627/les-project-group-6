@@ -15,10 +15,6 @@ import type { SubjectStore } from '../features/book/subject-repository.js';
 import { BookService } from '../features/book/book-service.js';
 import { DuplicateTitleCheck } from '../features/book/moderation/duplicate-title-check.js';
 import { IsbnCatalogCheck } from '../features/book/moderation/isbn-catalog-check.js';
-import {
-  ModerationChain,
-  type ModerationCheck,
-} from '../features/book/moderation/moderation-chain.js';
 import { PreModerationListener } from '../features/book/moderation/pre-moderation-listener.js';
 import type { ModerationQueueQuery } from '../features/book/moderation/moderation-queue-query.js';
 import { moderationRoutes } from '../features/book/moderation/moderation-routes.js';
@@ -231,11 +227,11 @@ export class ApiBuilder {
       reviewQuery,
     } = this.deps;
     if (!bookRepository) return this;
-    // #181, ADR-0007: the checks run in this order, cheap local one first; the ISBN check
+    // #181, ADR-0007: Chain of Responsibility, the cheap local check first; the ISBN check
     // needs the outside catalogue and is left out without one.
-    const checks: ModerationCheck[] = [new DuplicateTitleCheck(bookRepository)];
-    if (bookCatalog) checks.push(new IsbnCatalogCheck(bookCatalog));
-    const preModeration = new PreModerationListener(bookRepository, new ModerationChain(checks));
+    const checks = new DuplicateTitleCheck(bookRepository);
+    if (bookCatalog) checks.setNext(new IsbnCatalogCheck(bookCatalog));
+    const preModeration = new PreModerationListener(bookRepository, checks);
     this.protectedRoutes.use(
       bookRoutes(
         new BookService(

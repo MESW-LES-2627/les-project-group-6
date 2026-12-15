@@ -1,5 +1,5 @@
 import type { Book } from '../book.js';
-import type { CheckResult, ModerationCheck } from './moderation-chain.js';
+import { ModerationCheck, type CheckResult } from './moderation-chain.js';
 
 /** Finds a public book (catalogue or approved) that looks like the same book. */
 export interface SimilarBookFinder {
@@ -11,10 +11,12 @@ export interface SimilarBookFinder {
 }
 
 /** F-BOOK-02 rule 8, #181: a reader-added book that copies a public book is flagged. */
-export class DuplicateTitleCheck implements ModerationCheck {
-  constructor(private readonly books: SimilarBookFinder) {}
+export class DuplicateTitleCheck extends ModerationCheck {
+  constructor(private readonly books: SimilarBookFinder) {
+    super();
+  }
 
-  async check(book: Book): Promise<CheckResult> {
+  protected async check(book: Book): Promise<CheckResult> {
     const existing = await this.books.findSimilarPublic(book);
     return existing
       ? { verdict: 'flag', reason: `Looks like a duplicate of "${existing.title.value}"` }
