@@ -85,7 +85,7 @@ export class InMemoryBookRepository implements IBookRepository {
   async findVisibleTo(id: BookId, viewer: UserId): Promise<Book | null> {
     const book = this.books.get(id.value);
     if (!book) return null;
-    return !book.isCommunityAdded || this.shelvedBy?.hasEntry(viewer, id) ? book : null;
+    return book.isPublic || this.shelvedBy?.hasEntry(viewer, id) ? book : null;
   }
 
   // Not fuzzy and title-only: the integration tests cover real (author) matching.
@@ -104,7 +104,7 @@ export class InMemoryBookRepository implements IBookRepository {
     };
     // Reader-added books are private (#178) and never match.
     return [...this.books.values()]
-      .filter((book) => !book.isCommunityAdded)
+      .filter((book) => book.isPublic)
       .map((book) => ({ book, rank: rank(book) }))
       .filter((r) => r.rank >= 0)
       .sort((a, b) => a.rank - b.rank || a.book.title.value.localeCompare(b.book.title.value))
@@ -136,7 +136,7 @@ export class InMemoryBookRepository implements IBookRepository {
 
   async random(limit: number): Promise<Book[]> {
     return [...this.books.values()]
-      .filter((book) => !book.isCommunityAdded)
+      .filter((book) => book.isPublic)
       .map((book) => ({ book, key: Math.random() }))
       .sort((a, b) => a.key - b.key)
       .slice(0, Math.max(limit, 0))
@@ -156,7 +156,7 @@ export class InMemoryBookRepository implements IBookRepository {
 
   async deleteIfUnshelvedCommunityBook(id: BookId): Promise<boolean> {
     const book = this.books.get(id.value);
-    if (!book?.isCommunityAdded || this.shelvedBy?.hasBook(id)) return false;
+    if (!book || book.isPublic || this.shelvedBy?.hasBook(id)) return false;
     return this.books.delete(id.value);
   }
 }

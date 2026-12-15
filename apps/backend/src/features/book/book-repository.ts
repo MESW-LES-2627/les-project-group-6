@@ -9,6 +9,7 @@ import {
   readingStatus,
 } from '../../database/schema.js';
 import { bookMatch, folded, withWordSimilarityThreshold } from '../../database/text-search.js';
+import { privateBook, publicBook } from './book-visibility-query.js';
 import { authorNamesByBook } from './book-authors-query.js';
 import { subjectsByBook, type BookSubjectNames } from './book-subjects-query.js';
 import { UserId } from '../user/user.js';
@@ -123,7 +124,7 @@ export class DrizzleBookRepository implements IBookRepository {
         and(
           eq(books.id, id.value),
           or(
-            eq(books.isCommunityAdded, false),
+            publicBook(),
             exists(
               this.db
                 .select({ one: sql`1` })
@@ -148,7 +149,7 @@ export class DrizzleBookRepository implements IBookRepository {
       const rows = await tx
         .select()
         .from(books)
-        .where(and(sql`${books.id} in (${ids})`, eq(books.isCommunityAdded, false)))
+        .where(and(sql`${books.id} in (${ids})`, publicBook()))
         .orderBy(...order)
         .limit(limit);
       return withAuthors(tx, rows);
@@ -240,7 +241,7 @@ export class DrizzleBookRepository implements IBookRepository {
     const rows = await this.db
       .select()
       .from(books)
-      .where(eq(books.isCommunityAdded, false))
+      .where(publicBook())
       .orderBy(sql`random()`)
       .limit(limit);
     return withAuthors(this.db, rows);
@@ -282,7 +283,8 @@ export class DrizzleBookRepository implements IBookRepository {
       .where(
         and(
           eq(books.id, id.value),
-          eq(books.isCommunityAdded, true),
+          // An approved book belongs to the catalogue now: it stays (#180).
+          privateBook(),
           notExists(
             this.db
               .select({ one: sql`1` })

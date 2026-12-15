@@ -85,7 +85,8 @@ export class BookService {
 
     const shelved = await this.readingStatuses.findByUserAndBook(userId, saved.id);
     if (shelved) return saved;
-    if (!created && saved.isCommunityAdded) throw new IsbnTakenError();
+    // A public book with this ISBN is shelved like a catalogue book (#180).
+    if (!created && !saved.isPublic) throw new IsbnTakenError();
     try {
       await this.readingStatuses.save(ReadingStatus.create(userId, saved.id));
     } catch (error) {
@@ -127,7 +128,7 @@ export class BookService {
       if (seen.has(isbn.value)) continue;
       const book = existing.get(isbn.value) ?? (await this.importBook(hit));
       // A reader-added book with this ISBN is private to its readers (#178): not shown.
-      if (!book || book.isCommunityAdded || results.some((b) => b.id.equals(book.id))) continue;
+      if (!book || !book.isPublic || results.some((b) => b.id.equals(book.id))) continue;
       seen.add(isbn.value);
       results.push(book);
     }
@@ -158,7 +159,7 @@ export class BookService {
 
   // A book saved without subjects is still a good result; the backfill fills them later.
   private async linkSubjects(book: Book, raw: readonly string[]): Promise<void> {
-    if (!this.subjects || book.isCommunityAdded) return;
+    if (!this.subjects || !book.isPublic) return;
     try {
       await this.subjects.linkSubjects(book.id.value, raw);
     } catch (error) {
