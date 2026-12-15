@@ -11,7 +11,8 @@ import {
 import { bookMatch, folded, withWordSimilarityThreshold } from '../../database/text-search.js';
 import { authorNamesByBook } from './book-authors-query.js';
 import { subjectsByBook, type BookSubjectNames } from './book-subjects-query.js';
-import type { UserId } from '../user/user.js';
+import { UserId } from '../user/user.js';
+import { ModerationState } from './moderation/moderation-state.js';
 import { Book, BookId, BookTitle, Isbn13, PageCount } from './book.js';
 
 export interface IBookRepository {
@@ -66,6 +67,10 @@ function toDomain(
     coverUrl: row.coverUrl,
     publishedYear: row.publishedYear,
     isCommunityAdded: row.isCommunityAdded,
+    moderation: row.moderationStatus
+      ? ModerationState.from(row.moderationStatus, row.moderationReason)
+      : null,
+    createdBy: row.createdBy ? UserId.of(row.createdBy) : null,
     createdAt: row.createdAt ? new Date(row.createdAt) : new Date(),
     authors: authorNames,
     genres: names.genres,
@@ -95,6 +100,9 @@ function toRow(book: Book): typeof books.$inferInsert {
     coverUrl: book.coverUrl,
     publishedYear: book.publishedYear,
     isCommunityAdded: book.isCommunityAdded,
+    moderationStatus: book.moderation?.type ?? null,
+    moderationReason: book.moderation?.reason ?? null,
+    createdBy: book.createdBy?.value ?? null,
     createdAt: book.createdAt.toISOString(),
   };
 }
@@ -253,6 +261,8 @@ export class DrizzleBookRepository implements IBookRepository {
           coverUrl: row.coverUrl,
           publishedYear: row.publishedYear,
           isCommunityAdded: row.isCommunityAdded,
+          moderationStatus: row.moderationStatus,
+          moderationReason: row.moderationReason,
         },
       });
   }

@@ -1,7 +1,9 @@
 import crypto from 'node:crypto';
-import { InvalidValueError } from '../../utils/errors.js';
+import { BusinessRuleViolationError, InvalidValueError } from '../../utils/errors.js';
 import { Uuid } from '../../utils/uuid.js';
 import { PageProgress } from '../reading/status/reading-state.js';
+import type { UserId } from '../user/user.js';
+import { ModerationState } from './moderation/moderation-state.js';
 
 export class InvalidBookTitleError extends InvalidValueError {
   constructor() {
@@ -18,6 +20,13 @@ export class InvalidIsbnError extends InvalidValueError {
 export class InvalidPageCountError extends InvalidValueError {
   constructor(raw: unknown) {
     super(`Page count must be a positive integer, got ${String(raw)}`);
+  }
+}
+
+/** Only reader-added books are moderated (#180); catalogue books are public as they are. */
+export class CatalogueBookNotModeratedError extends BusinessRuleViolationError {
+  constructor() {
+    super('A catalogue book is not moderated', 'NOT_MODERATED');
   }
 }
 
@@ -137,6 +146,8 @@ export interface NewBookProps {
   /** Year of first publication; used to order trending ties (#197). */
   publishedYear?: number | null;
   isCommunityAdded?: boolean;
+  /** The reader who added the book by hand (#180); only for reader-added books. */
+  createdBy?: UserId | null;
   /** Author names as written; blanks and repeats are dropped. */
   authors?: readonly string[];
   /** Genres from the book's catalogue subjects, most frequent first (F-EXP-06). */
@@ -154,6 +165,10 @@ export interface BookState {
   coverUrl: string | null;
   publishedYear: number | null;
   isCommunityAdded: boolean;
+  /** #180, #181: the moderation state of a reader-added book; null for catalogue books. */
+  moderation?: ModerationState | null;
+  /** The reader who added the book by hand; null for catalogue books or a deleted account. */
+  createdBy?: UserId | null;
   createdAt: Date;
   authors: readonly string[];
   /** Genres from the book's catalogue subjects, most frequent first; empty when unknown. */
@@ -176,6 +191,8 @@ export class Book {
   readonly coverUrl: string | null;
   readonly publishedYear: number | null;
   readonly isCommunityAdded: boolean;
+  readonly moderation: ModerationState | null;
+  readonly createdBy: UserId | null;
   readonly createdAt: Date;
   readonly authors: readonly string[];
   readonly genres: readonly string[];
@@ -190,6 +207,11 @@ export class Book {
     this.coverUrl = state.coverUrl;
     this.publishedYear = state.publishedYear;
     this.isCommunityAdded = state.isCommunityAdded;
+    // A reader-added book always has a state; a catalogue book never has one.
+    this.moderation = state.isCommunityAdded
+      ? (state.moderation ?? ModerationState.pendingReview())
+      : null;
+    this.createdBy = state.isCommunityAdded ? (state.createdBy ?? null) : null;
     this.createdAt = state.createdAt;
     this.authors = authorNames(state.authors);
     this.genres = [...new Set(state.genres ?? [])];
@@ -208,6 +230,7 @@ export class Book {
       publishedYear:
         props.publishedYear != null ? PublishedYear.of(props.publishedYear).value : null,
       isCommunityAdded: props.isCommunityAdded ?? false,
+      createdBy: props.createdBy ?? null,
       createdAt: new Date(),
       authors: authorNames(props.authors),
       genres: props.genres ?? [],
@@ -218,6 +241,64 @@ export class Book {
   /** Rebuilds a book that already exists (used by the repository). */
   static reconstitute(state: BookState): Book {
     return new Book(state);
+  }
+
+  /**
+   * A catalogue book, or a reader-added book a platform admin approved (#180). Every other
+   * reader-added book is private to the readers who have it.
+   */
+  get isPublic(): boolean {
+    return this.moderation === null || this.moderation.isPublic;
+  }
+
+  /** Whether `viewer` may see the book: it is public, or they added it. */
+  isVisibleTo(viewer: UserId): boolean {
+    return this.isPublic || (this.createdBy?.equals(viewer) ?? false);
+  }
+
+  /** An automatic check found a problem (#181). */
+  flag(reason: string): Book {
+    return this.moved((state) => state.flag(reason));
+  }
+
+  /** Every automatic check passed (#181); the book still waits for an admin. */
+  passChecks(): Book {
+    return this.moved((state) => state.passChecks());
+  }
+
+  /** A platform admin makes the book public (#180). */
+  approve(): Book {
+    return this.moved((state) => state.approve());
+  }
+
+  /** A platform admin refuses the book (#180); it stays private to its creator. */
+  reject(reason: string): Book {
+    return this.moved((state) => state.reject(reason));
+  }
+
+  // Catalogue books have no moderation: any transition on them is refused.
+  private moved(next: (state: ModerationState) => ModerationState): Book {
+    if (!this.moderation) throw new CatalogueBookNotModeratedError();
+    return new Book({ ...this.toState(), moderation: next(this.moderation) });
+  }
+
+  private toState(): BookState {
+    return {
+      id: this.id,
+      title: this.title,
+      description: this.description,
+      isbn13: this.isbn13,
+      pageCount: this.pageCount,
+      coverUrl: this.coverUrl,
+      publishedYear: this.publishedYear,
+      isCommunityAdded: this.isCommunityAdded,
+      moderation: this.moderation,
+      createdBy: this.createdBy,
+      createdAt: this.createdAt,
+      authors: this.authors,
+      genres: this.genres,
+      subjects: this.subjects,
+    };
   }
 
   /** The reader's progress in this book, bounded by its page count when known. */

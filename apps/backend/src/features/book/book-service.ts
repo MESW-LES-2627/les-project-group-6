@@ -69,11 +69,16 @@ export class BookService {
    */
   async addMissingBook(
     rawUserId: unknown,
-    props: Omit<NewBookProps, 'isCommunityAdded' | 'authors'>,
+    props: Omit<NewBookProps, 'isCommunityAdded' | 'authors' | 'createdBy'>,
     authorNames: readonly string[] = [],
   ): Promise<Book> {
     const userId = UserId.of(rawUserId);
-    const book = Book.create({ ...props, isCommunityAdded: true, authors: authorNames });
+    const book = Book.create({
+      ...props,
+      isCommunityAdded: true,
+      createdBy: userId,
+      authors: authorNames,
+    });
     if (!this.readingStatuses) throw new Error('BookService needs the reading statuses');
     const saved = await this.books.saveWithAuthors(book, book.authors);
     const created = saved.id.equals(book.id);
