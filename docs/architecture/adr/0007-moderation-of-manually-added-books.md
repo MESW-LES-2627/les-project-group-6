@@ -1,6 +1,6 @@
 # ADR-0007: Moderation of Manually Added Books (State, Observer, Chain of Responsibility)
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-15, implemented without the AI check, see [Amendment](#amendment-2026-12-15-no-ai-check-yet))
 - **Date:** 2026-12-15
 - **Deciders:** Group 6
 - **Context area:** Book catalogue, moderation (`apps/backend`)
@@ -31,7 +31,7 @@ A manually added book gets a moderation state. Each state is a class that says w
 |---|---|---|
 | `pending-review` | Just added; no AI result yet (or the AI failed) | Its creator |
 | `flagged` | An automatic check found a problem; has a reason | Its creator |
-| `ai-passed` | Every automatic check passed; waits for an admin | Its creator |
+| `checks-passed` | Every automatic check passed; waits for an admin | Its creator |
 | `approved` | A platform admin approved it | Everyone |
 | `rejected` | A platform admin rejected it; has a reason | Its creator |
 
@@ -39,13 +39,13 @@ A manually added book gets a moderation state. Each state is a class that says w
 stateDiagram-v2
   [*] --> pending_review: reader adds a book
   pending_review --> flagged: a check flags it
-  pending_review --> ai_passed: every check passes
+  pending_review --> checks_passed: every check passes
   pending_review --> approved: admin approves
   pending_review --> rejected: admin rejects
   flagged --> approved: admin approves
   flagged --> rejected: admin rejects
-  ai_passed --> approved: admin approves
-  ai_passed --> rejected: admin rejects
+  checks_passed --> approved: admin approves
+  checks_passed --> rejected: admin rejects
   approved --> [*]
   rejected --> [*]
 ```
@@ -59,7 +59,7 @@ export abstract class ModerationState {
   abstract readonly isPublic: boolean;
 
   flag(reason: string): ModerationState { throw new InvalidModerationTransitionError(this.type, 'flagged'); }
-  passChecks(): ModerationState { throw new InvalidModerationTransitionError(this.type, 'ai-passed'); }
+  passChecks(): ModerationState { throw new InvalidModerationTransitionError(this.type, 'checks-passed'); }
   approve(): ModerationState { throw new InvalidModerationTransitionError(this.type, 'approved'); }
   reject(reason: string): ModerationState { throw new InvalidModerationTransitionError(this.type, 'rejected'); }
 
@@ -73,7 +73,7 @@ Catalogue books (imported from Open Library) have no moderation state: they are 
 
 ### 2. Observer: start pre-moderation after the book is saved
 
-`BookService.addMissingBook` saves the book and shelves it, as today. Then it publishes a `BookAddedManually` event to its listeners. An `AiPreModeration` listener runs the automatic checks and stores the result (`flagged` or `ai-passed`).
+`BookService.addMissingBook` saves the book and shelves it, as today. Then it publishes a `BookAddedManually` event to its listeners. A `PreModerationListener` runs the automatic checks and stores the result (`flagged` or `checks-passed`).
 
 The book is saved first. A failing or slow check therefore cannot block or undo the creation. When the AI is unavailable, the listener records nothing and the book stays `pending-review` (#181). Listeners are best-effort and logged, as in `ReadingSessionService.finish`. The request does not wait for them.
 
@@ -140,7 +140,7 @@ The choice of LLM vendor is left to a later ADR. It only changes the adapter.
 
 A `requirePlatformAdmin` middleware is added after `authenticate` and `requireUser` in the existing Express chain ([`middleware/auth.ts`](../../../apps/backend/src/middleware/auth.ts)). It answers `403` when the signed-in user is not a platform admin (#180, last scenario). The middleware chain is itself a Chain of Responsibility, so this is one more handler, not a new mechanism.
 
-The queue (`GET /admin/books/moderation`) lists `flagged` books first, then `ai-passed` and `pending-review`, oldest first. `POST /admin/books/:id/approve` and `POST /admin/books/:id/reject` (with a reason) call the state's transitions.
+The queue (`GET /admin/books/moderation`) lists `flagged` books first, then `checks-passed` and `pending-review`, oldest first. `POST /admin/books/:id/approve` and `POST /admin/books/:id/reject` (with a reason) call the state's transitions.
 
 ## Considered options
 
@@ -169,6 +169,21 @@ The queue (`GET /admin/books/moderation`) lists `flagged` books first, then `ai-
 - **Requirements change:** F-BOOK-02 rule 5 says a manually added book "never becomes public; there is no app-level approval", and question Q10 in [requirements.md](../../requirements/requirements.md) says there is no app-level administrator (decided 2026-12-03). [features_priority.md](../../requirements/features_priority.md) lists app-level approval as cut. These must be updated if this ADR is accepted.
 - **Visibility queries:** the repository's `isCommunityAdded = false` filters (search, Explore, trending) must also accept `approved` books. *Mitigation:* one shared query condition from the state's `isPublic`.
 - **The AI result is not run again** if the AI was down. *Mitigation:* admins review pending books anyway; a retry job can be added later.
+
+## Amendment (2026-12-15): no AI check yet
+
+This is a university project with no paid AI service, so the first implementation keeps the State, Observer and Chain of Responsibility design but **runs no AI**:
+
+- **The chain** (wired in `ApiBuilder.withBooks`) has two deterministic checks:
+  1. `DuplicateTitleCheck` flags a book when a public book (catalogue or approved) has a similar title (pg_trgm similarity ≥ 0.5 on folded titles) and shares an author (F-BOOK-02 rule 8).
+  2. `IsbnCatalogCheck` asks Open Library through a new `BookCatalog.lookupIsbn`, which answers `found`, `not-found` or `unavailable`. The check flags an ISBN that belongs to a clearly different title. `unavailable` ends the chain as `unknown`, so the book stays `pending-review` (the "service unavailable" scenario of #181).
+- **Dropped:** the banned-word check, the `ContentModerator` port, `LlmContentModerator` and `NoopContentModerator`. An AI check can be added later as one more `ModerationCheck` at the end of the list, with no other change.
+- **Renamed:** the `ai-passed` state is `checks-passed`.
+- **Writes:** the listener and the admin decisions store a state with a compare-and-set update (`IBookRepository.updateModeration(book, expected)`). A decision taken while the checks run therefore wins, and a book deleted meanwhile is never written back.
+- **Platform admins:** `users.is_platform_admin`, granted with SQL only.
+- **Requirements:** F-BOOK-02 rule 5, the new rule 9, Q10 and [features_priority.md](../../requirements/features_priority.md) were updated.
+
+Spec: [2026-12-15-book-moderation-design.md](../../superpowers/specs/2026-12-15-book-moderation-design.md).
 
 ## References
 

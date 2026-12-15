@@ -264,10 +264,20 @@ Feature: Home
 2. Required: title. Optional: author, genre, page count, ISBN, cover image. An ISBN must be a valid ISBN-13 (13 digits, hyphens or spaces allowed, valid check digit); if another book already has it, the form says so on the ISBN field.
 3. With no cover uploaded, the book gets a **default cover** showing its title.
 4. A user-added book is immediately usable by its creator (library, sessions, groups).
-5. A user-added book is **private to its creator**: other users do not find it in search, Explore lists or by its link (its page answers "not found"). It never becomes public; there is no app-level approval. It is tied to its creator only by being in their library: removing it from the library deletes the book, with its reading sessions. *(Decided 2026-12-03, #178.)*
+5. A user-added book is **private to its creator until a platform admin approves it**: other users do not find it in search, Explore lists or by its link (its page answers "not found"). While private, it is tied to its creator only by being in their library: removing it from the library deletes the book, with its reading sessions. *(Decided 2026-12-03, #178.)*
 6. In a challenge, a member can **ask the admin to let one of their added books count**. They can ask for a book they have not finished, once per challenge; a rejected book cannot be asked for again. The admin sees only the title, authors and description the creator typed in, and accepts or rejects it. The admin's own added books count as soon as the admin adds them. Next to the request button, the member sees each of their requests in that challenge and where it stands (waiting, counts, rejected). Leaving the challenge deletes the member's requests there; after being invited back, they can ask again. Book clubs only use catalogue books, never added ones.
 7. Reading an added book counts in a challenge (minutes, pages, finished books) **only for its creator and only from the moment the admin accepts it** there: sessions that end after the acceptance, and the book if it is finished on or after that day. Reading done before, even inside the challenge, never counts. Once accepted, the other members see only its **title** on the leaderboard, as plain text that never opens the book page; its page and other details stay hidden from them (the page answers "not found").
 8. Before creating it, the system warns if a book with a very similar title and author already exists, to avoid duplicates.
+9. **Moderation** *(decided 2026-12-15, #180, #181, [ADR-0007](../architecture/adr/0007-moderation-of-manually-added-books.md))*:
+   - A new user-added book is **pending review**. Automatic checks then run without delaying its creation:
+     - a book with a very similar title and a shared author already in the catalogue is **flagged** as a possible duplicate;
+     - an ISBN that Open Library knows under a clearly different title is **flagged**;
+     - otherwise the book is marked **checks passed**.
+   - The checks never decide. If a check cannot run (Open Library is down), the book stays pending review.
+   - A **platform admin** sees the waiting books in a moderation queue (flagged first, then checks passed, then pending, oldest first), each with its details and who added it, and **approves** or **rejects** it with a reason.
+   - An approved book is a normal catalogue book for everyone: anyone can find and shelve it, and it stays when its creator removes it from their library.
+   - A rejected book stays private to its creator, who sees the reason.
+   - Only platform admins can open the queue. The role is granted in the database.
 
 **Acceptance scenarios**
 
@@ -290,6 +300,39 @@ Feature: Add a missing book
     When another user searches the catalog or opens the book's link
     Then the book is not listed
     And the book page answers "not found"
+
+  Scenario: Review the moderation queue
+    Given readers added books that wait for review
+    When I, a platform admin, open the moderation queue
+    Then I see each book with its details and who added it, flagged books first
+
+  Scenario: Approve an added book
+    When a platform admin approves "The Lost Notebook"
+    Then every user can find it in the catalog and open its page
+
+  Scenario: Reject an added book
+    When a platform admin rejects "The Lost Notebook" with a reason
+    Then it stays visible only to its creator, who sees the reason
+    And other users still get "not found" for it
+
+  Scenario: Only platform admins can moderate
+    Given I am a regular user
+    When I try to open the moderation queue
+    Then I am denied access
+
+  Scenario: Flag a likely duplicate
+    Given the catalog has "Dune" by Frank Herbert
+    When a user adds "Dune" by Frank Herbert by hand
+    Then the book is marked "flagged" with the reason and appears at the top of the queue
+
+  Scenario: A clean book passes the checks
+    When a user adds a book no check objects to
+    Then it is marked "checks passed" and still waits for an admin
+
+  Scenario: The checks cannot run
+    Given Open Library is unavailable
+    When a user adds a book with an ISBN
+    Then the book is still created, as pending review without a check result
 
   Scenario: Ask for an added book to count in a challenge
     Given I added "The Lost Notebook", have not finished it, and I am a member of the challenge "Night Readers"
@@ -1084,6 +1127,6 @@ Feature: Badges
 | Q7 | Can sessions be added manually (e.g. "I read 30 min on paper yesterday")? | Allowed for the profile only, never for groups |
 | Q8 | Can a user be in a challenge and a book club at the same time, with one session counting in both? | Yes, if the session matches both groups' rules |
 | Q9 | Interface language? | To decide (NFR-17) |
-| Q10 | Is there an app-level administrator (moderation, merging duplicate books)? | No. Added books stay private to their creator and can only be shared with a group by its admin (F-BOOK-02, decided 2026-12-03) |
+| Q10 | Is there an app-level administrator (moderation, merging duplicate books)? | Yes, for moderation only: a platform admin approves or rejects user-added books, after automatic checks flag likely duplicates and mismatched ISBNs (F-BOOK-02 rule 9, decided 2026-12-15, #180, #181). Merging duplicate books is still out of scope. Before that, added books stayed private to their creator (decided 2026-12-03). |
 | Q11 | Maximum group size? | 50 members (NFR-10) |
 | Q12 | Is the "Top books this weekend" list global or only among friends? | Global, with a friends variant |

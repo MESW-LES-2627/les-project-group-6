@@ -436,3 +436,38 @@ We cant add a true llm to do the verifications because this is a university proj
 
 Brainstormed the scope (checks: duplicate title and ISBN vs Open Library; backend plus admin queue page and creator badge; platform admin as a DB column) and wrote the [design spec](../../superpowers/specs/2026-12-15-book-moderation-design.md). Updated the docs index and the [iteration log](log.md). No code changed yet.
 
+### 2026-12-15: Implement moderation of manually added books (#180, #181, F-BOOK-02)
+
+- **Date:** 2026-12-15
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** database, backend, frontend, testing, docs
+
+#### Prompt
+
+```text
+its good, implement
+```
+
+(Following the approved [book moderation spec](../../superpowers/specs/2026-12-15-book-moderation-design.md).)
+
+#### Explanation of Changes
+
+Wrote the [implementation plan](../../superpowers/plans/2026-12-15-book-moderation.md) and implemented it test-first on `feat/book-moderation`:
+
+- the migration and the `ModerationState` classes
+- the shared visibility predicate
+- `lookupIsbn` on the catalogue port
+- the check chain and its two checks
+- the pre-moderation listener
+- the platform-admin middleware and the moderation API
+- the Vue queue page, the route guard, the header link and the creator's badge
+
+Two deviations from the spec were found while building and recorded in the spec:
+
+- The CHECK constraint only limits the allowed values, because other branches share the dev database.
+- States are written with a compare-and-set update, to avoid races with deleted books and admin decisions.
+
+Updated ADR-0007 (accepted, with an amendment), the requirements, the API routes doc, the docs index and the [iteration log](log.md).
+

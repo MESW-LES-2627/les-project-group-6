@@ -2,6 +2,14 @@
 
 **Date:** 2026-12-15 · **Issues:** #180, #181 · **Requirement:** F-BOOK-02 · **Decision record:** [ADR-0007](../../architecture/adr/0007-moderation-of-manually-added-books.md)
 
+> **Implementation notes (2026-12-15):** what changed from this design while building it:
+> - The CHECK constraint only limits the allowed values. Other branches share the dev database and still insert reader-added books without a status.
+> - `createdBy` is optional on `Book.create`.
+> - Moderation states are written with a compare-and-set `updateModeration(book, expected)` instead of `save`.
+> - Approve and reject return `{ id, status, reason }`.
+> - The creator only receives an admin's rejection reason, never a check's reason.
+> - See the [plan](../plans/2026-12-15-book-moderation.md).
+
 ## Goal
 
 A book a reader adds by hand can become public for every reader once a **platform admin** approves it. Before the admin looks at it, a chain of **automatic checks** (no AI) flags books that look like duplicates or whose ISBN belongs to another book, so the admin sees the suspicious ones first.

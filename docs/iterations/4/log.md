@@ -15,7 +15,7 @@ A running record of project work and decisions for iteration 4, with the newest 
 | Image uploads (#217, F-GRP-01, F-BOOK-02, F-GRP-02) | Buckets (migration `0022`), signed-upload endpoints, the `ImageStorage` port, migration `0023` (`groups.cover_url`, `group_messages.image_path`) and the UI (chat pictures, group covers, manual book cover) are built. Not yet tried against a real Supabase project |
 | Friends list (#185, F-SOC-01) | A section on `/profile` lists the reader's accepted friends with name and username, opens each profile and removes a friend; an empty state points to Explore. The Friends tab and `/friends` route are gone. Deterministic Playwright checks cover all four scenarios |
 | Group privacy (F-GRP-01) | Built: the creator chooses Public or Invite only (default), migration `0027` stores it with `invite-only` for existing groups, public groups open to any signed-in reader and accept a join; the group page shows who can join and offers "Join this group" |
-| Book moderation (#180, #181, F-BOOK-02) | Design only: [ADR-0007](../../architecture/adr/0007-moderation-of-manually-added-books.md) proposed (State, Observer, Chain of Responsibility, Adapter with a Null Object). No code yet |
+| Book moderation (#180, #181, F-BOOK-02) | Implemented on `feat/book-moderation` (not merged): [ADR-0007](../../architecture/adr/0007-moderation-of-manually-added-books.md) accepted without the AI check. Moderation states, automatic checks (duplicate title, ISBN against Open Library), platform admin queue page and the creator's badge |
 
 ## Next steps
 
@@ -28,7 +28,7 @@ A running record of project work and decisions for iteration 4, with the newest 
 - Apply migration `0022` to staging: [`backend-cd-stg.yml`](../../../.github/workflows/backend-cd-stg.yml) does not run migrations, only production CD does.
 - Update the component diagram for iteration 4 so its components match the bounded-context folders (Reading, Library, Groups, Social, Statistics).
 - #254: add `badge-earned` events to the friends' feed once badges exist (a third `union all` branch in `DrizzleActivityQuery` and a new `kind`).
-- #180, #181: write the implementation plan for the [book moderation spec](../../superpowers/specs/2026-12-15-book-moderation-design.md) and implement it on `feat/book-moderation` (also updates F-BOOK-02 rule 5, Q10 and the cut list in `features_priority.md`).
+- #180, #181: open the pull request for `feat/book-moderation`, add the before/after screenshots, apply migration `0028` to staging, and grant `is_platform_admin` to the team's accounts with SQL.
 
 ## Log
 
@@ -207,3 +207,23 @@ Applied the opportunities found by the [`decoupling-patterns`](../../../.claude/
 - **Decision:** implement [ADR-0007](../../architecture/adr/0007-moderation-of-manually-added-books.md) **without an AI check**, since this is a university project with no paid AI service. The Chain of Responsibility stays, with two deterministic checks: a duplicate title (similar title and a shared author, pg_trgm) then the ISBN against Open Library (a new `BookCatalog.lookupIsbn`; flags an ISBN that belongs to a clearly different book, `unknown` when Open Library is down). `ai-passed` becomes `checks-passed`. Platform admins are a `users.is_platform_admin` column. Scope: backend, an `/admin/moderation` queue page and a creator badge on the book page.
 - **Rejected:** an LLM adapter (no AI service), spam-regex and banned-word checks (not wanted), an env var admin allowlist (needs a redeploy), awaiting the checks inside the add-book request (waits up to the Open Library timeout).
 - Spec: [2026-12-15-book-moderation-design.md](../../superpowers/specs/2026-12-15-book-moderation-design.md). Work happens on the `feat/book-moderation` branch.
+
+### 2026-12-15: Moderation of manually added books implemented (#180, #181, F-BOOK-02)
+
+- Implemented the [spec](../../superpowers/specs/2026-12-15-book-moderation-design.md) following the [plan](../../superpowers/plans/2026-12-15-book-moderation.md), on `feat/book-moderation`.
+- **Data:** migration `0028_book_moderation` adds `books.moderation_status`, `moderation_reason` and `created_by`, plus `users.is_platform_admin`. Existing reader-added books start as `pending-review`. The seed's main account (`ana.silva`) is a platform admin.
+- **Domain:**
+  - `ModerationState` (State) on `Book`, with `Book.isPublic`.
+  - One SQL predicate, `publicBook()`, replaces every `is_community_added = false` filter (search, book page, Explore, reviews, reading activity, standings, subjects, group requests).
+  - An approved book can be shelved by ISBN, used in a book club, and is kept when its creator unshelves it.
+- **Checks:**
+  - `BookService` announces each book added by hand without waiting.
+  - `PreModerationListener` runs a list-based chain (`DuplicateTitleCheck`, then `IsbnCatalogCheck` with the new `BookCatalog.lookupIsbn`).
+  - The result is stored with a compare-and-set update, so an admin decision taken meanwhile wins.
+- **API:** `requirePlatformAdmin` (`403 PLATFORM_ADMIN_REQUIRED`), `GET /admin/books/moderation`, and `POST /admin/books/:id/approve` and `/reject`. `GET /me` returns `isPlatformAdmin`. See [api_routes.md](../../architecture/api_routes.md).
+- **Frontend:**
+  - `/admin/moderation` page with flagged, checks-passed and pending badges, approve, and reject with a reason. Route guard for admins only and a "Moderation" header link.
+  - The creator sees "Pending review" or "Rejected: reason" on the book page.
+- **Docs:** [ADR-0007](../../architecture/adr/0007-moderation-of-manually-added-books.md) accepted with an amendment (no AI). F-BOOK-02 rule 5, new rule 9, the scenarios, Q10 and `features_priority.md` updated.
+- **Tests:** backend 815 passing (new unit tests for states, chain, checks, listener and middleware; integration tests for visibility, the queue API and the repository). Frontend 825 passing (queue page, route guard, header link, book page badge).
+
