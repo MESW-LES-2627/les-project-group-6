@@ -28,7 +28,7 @@ A running record of project work and decisions for iteration 4, with the newest 
 - Apply migration `0022` to staging: [`backend-cd-stg.yml`](../../../.github/workflows/backend-cd-stg.yml) does not run migrations, only production CD does.
 - Update the component diagram for iteration 4 so its components match the bounded-context folders (Reading, Library, Groups, Social, Statistics).
 - #254: add `badge-earned` events to the friends' feed once badges exist (a third `union all` branch in `DrizzleActivityQuery` and a new `kind`).
-- #180, #181: review [ADR-0007](../../architecture/adr/0007-moderation-of-manually-added-books.md) as a team. If accepted, update F-BOOK-02 rule 5, Q10 in `requirements.md` and the cut list in `features_priority.md` (they say there is no app-level approval), then implement.
+- #180, #181: write the implementation plan for the [book moderation spec](../../superpowers/specs/2026-12-15-book-moderation-design.md) and implement it on `feat/book-moderation` (also updates F-BOOK-02 rule 5, Q10 and the cut list in `features_priority.md`).
 
 ## Log
 
@@ -201,3 +201,9 @@ Applied the opportunities found by the [`decoupling-patterns`](../../../.claude/
 - **Rejected:** CoR for the whole "AI → platform admin" escalation (the AI never decides and the admin acts later from a queue; #178 group approval is a different scope), a status string with `switch` in `BookService`, and running the AI check inside the add-book request.
 - **Open:** F-BOOK-02 rule 5 and Q10 currently say there is no app-level approval; there is no platform-admin role yet. Documentation only, no code.
 - Added the ADR under `docs/architecture/adr/` (the old `docs/ADRs/` folder, ADRs 0001–0006, was removed in `dd3c73a` and stays in git history) and updated the [docs index](../../README.md) and the root README.
+
+### 2026-12-15: Spec for moderating manually added books without AI (#180, #181, F-BOOK-02)
+
+- **Decision:** implement [ADR-0007](../../architecture/adr/0007-moderation-of-manually-added-books.md) **without an AI check**, since this is a university project with no paid AI service. The Chain of Responsibility stays, with two deterministic checks: a duplicate title (similar title and a shared author, pg_trgm) then the ISBN against Open Library (a new `BookCatalog.lookupIsbn`; flags an ISBN that belongs to a clearly different book, `unknown` when Open Library is down). `ai-passed` becomes `checks-passed`. Platform admins are a `users.is_platform_admin` column. Scope: backend, an `/admin/moderation` queue page and a creator badge on the book page.
+- **Rejected:** an LLM adapter (no AI service), spam-regex and banned-word checks (not wanted), an env var admin allowlist (needs a redeploy), awaiting the checks inside the add-book request (waits up to the Open Library timeout).
+- Spec: [2026-12-15-book-moderation-design.md](../../superpowers/specs/2026-12-15-book-moderation-design.md). Work happens on the `feat/book-moderation` branch.

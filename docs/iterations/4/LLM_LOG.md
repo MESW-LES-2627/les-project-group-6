@@ -417,3 +417,22 @@ Draft a new ADR that records the design-pattern decision for moderating manually
 
 Wrote [ADR-0007](../../architecture/adr/0007-moderation-of-manually-added-books.md) (Proposed) with the decision, TypeScript sketches of the state class, the listener, the list-based check chain and the `ContentModerator` port, a Mermaid state diagram, the rejected options and the consequences (new classes, wiring in `ApiBuilder`, a migration, and the F-BOOK-02 rule 5 / Q10 conflict to resolve). Used a similar-title check instead of a duplicate-ISBN check because ISBNs are already unique in `books`. Added it under `docs/architecture/adr/` and updated the root README, the docs index and the [iteration log](log.md#2026-12-15-design-patterns-for-moderating-manually-added-books-180-181-f-book-02). No code changed.
 
+### 2026-12-15: Spec for moderating manually added books without AI (#180, #181, F-BOOK-02)
+
+- **Date:** 2026-12-15
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** architecture, docs
+
+#### Prompt
+
+```text
+docs/architecture/adr/0007-moderation-of-manually-added-books.md can we create an spec and implement this into another pr?
+We cant add a true llm to do the verifications because this is a university project, not a real product. I would like to keep the chain of responsibility to check if the book is true or a scam, but without using AI yet.
+```
+
+#### Explanation of Changes
+
+Brainstormed the scope (checks: duplicate title and ISBN vs Open Library; backend plus admin queue page and creator badge; platform admin as a DB column) and wrote the [design spec](../../superpowers/specs/2026-12-15-book-moderation-design.md). Updated the docs index and the [iteration log](log.md). No code changed yet.
+
