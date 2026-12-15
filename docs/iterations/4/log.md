@@ -28,7 +28,7 @@ A running record of project work and decisions for iteration 4, with the newest 
 - Apply migration `0022` to staging: [`backend-cd-stg.yml`](../../../.github/workflows/backend-cd-stg.yml) does not run migrations, only production CD does.
 - Update the component diagram for iteration 4 so its components match the bounded-context folders (Reading, Library, Groups, Social, Statistics).
 - #254: add `badge-earned` events to the friends' feed once badges exist (a third `union all` branch in `DrizzleActivityQuery` and a new `kind`).
-- #180, #181: open the pull request for `feat/book-moderation`, add the before/after screenshots, apply migration `0028` to staging, and grant `is_platform_admin` to the team's accounts with SQL.
+- #180, #181: review PR #269, add its before/after screenshots, apply migration `0028` to staging, and grant `is_platform_admin` to the team's accounts with SQL.
 
 ## Log
 
@@ -210,7 +210,7 @@ Applied the opportunities found by the [`decoupling-patterns`](../../../.claude/
 
 ### 2026-12-15: Moderation of manually added books implemented (#180, #181, F-BOOK-02)
 
-- Implemented the [spec](../../superpowers/specs/2026-12-15-book-moderation-design.md) following the [plan](../../superpowers/plans/2026-12-15-book-moderation.md), on `feat/book-moderation`.
+- Implemented the [spec](../../superpowers/specs/2026-12-15-book-moderation-design.md) following the [plan](../../superpowers/plans/2026-12-15-book-moderation.md), on `feat/book-moderation` (PR #269).
 - **Data:** migration `0028_book_moderation` adds `books.moderation_status`, `moderation_reason` and `created_by`, plus `users.is_platform_admin`. Existing reader-added books start as `pending-review`. The seed's main account (`ana.silva`) is a platform admin.
 - **Domain:**
   - `ModerationState` (State) on `Book`, with `Book.isPublic`.
