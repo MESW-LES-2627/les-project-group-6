@@ -379,7 +379,7 @@ export class ApiBuilder {
     }
     if (groupRosterRepository) {
       this.protectedRoutes.use(
-        groupMembershipRoutes(new GroupMembershipService(groupRosterRepository)),
+        groupMembershipRoutes(new GroupMembershipService(groupRosterRepository, joinListeners)),
       );
     }
     if (groupRosterRepository && this.images) {

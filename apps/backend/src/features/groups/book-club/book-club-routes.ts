@@ -32,13 +32,14 @@ export function bookClubRoutes(
   };
 
   router.post('/groups/book-clubs', async (req, res) => {
-    const { name, description, bookId, deadline } = req.body ?? {};
+    const { name, description, bookId, deadline, privacy } = req.body ?? {};
     const view = await clubs.create({
       userId: currentUserId(res),
       name,
       description,
       bookId,
       deadline,
+      privacy,
     });
     res.status(201).json(await summary(view));
   });

@@ -5,13 +5,14 @@ import { GroupMembershipService } from '../../src/features/groups/group/group-me
 import {
   AdminCannotLeaveError,
   GroupId,
+  GroupPrivacy,
   GroupRoster,
   MembershipList,
   NotGroupAdminError,
   NotGroupMemberError,
 } from '../../src/features/groups/group/group.js';
 import { UserId } from '../../src/features/user/user.js';
-import { NotFoundError } from '../../src/utils/errors.js';
+import { ForbiddenError, NotFoundError } from '../../src/utils/errors.js';
 import { InMemoryGroupRosterRepository } from '../helpers/in-memory-repositories.js';
 
 const NOW = new Date('2026-11-04T10:00:00Z');
@@ -79,5 +80,53 @@ describe('MembershipList', () => {
     assert.throws(() => list.requireAdmin(MAYA, 'invite readers'), NotGroupAdminError);
     assert.throws(() => list.requireCanLeave(ADMIN), AdminCannotLeaveError);
     list.requireCanLeave(MAYA);
+  });
+});
+
+describe('Joining a group', () => {
+  let rosters: InMemoryGroupRosterRepository;
+
+  const group = (privacy: GroupPrivacy) =>
+    new GroupRoster(
+      GROUP,
+      'Summer Challenge',
+      'challenge',
+      ADMIN,
+      [{ userId: ADMIN, role: 'admin', joinedAt: NOW }],
+      privacy,
+    );
+
+  beforeEach(() => {
+    rosters = new InMemoryGroupRosterRepository();
+    rosters.put(group(GroupPrivacy.public()));
+  });
+
+  test('any signed-in reader joins a public group, once', async () => {
+    const joined: string[] = [];
+    const memberships = new GroupMembershipService(
+      rosters,
+      [{ memberJoined: async (event) => void joined.push(event.userId.value) }],
+      () => NOW,
+    );
+
+    await memberships.join(GROUP.value, STRANGER.value);
+    await memberships.join(GROUP.value, STRANGER.value);
+
+    const roster = (await rosters.findById(GROUP))!;
+    assert.ok(roster.isMember(STRANGER));
+    assert.deepStrictEqual(joined, [STRANGER.value]);
+  });
+
+  test('an invite-only group only accepts invited readers', async () => {
+    rosters.put(group(GroupPrivacy.inviteOnly()));
+    const memberships = new GroupMembershipService(rosters);
+
+    await assert.rejects(memberships.join(GROUP.value, STRANGER.value), ForbiddenError);
+    assert.ok(!(await rosters.findById(GROUP))!.isMember(STRANGER));
+  });
+
+  test('an unknown group is not found', async () => {
+    const memberships = new GroupMembershipService(rosters);
+    await assert.rejects(memberships.join(GroupId.generate().value, STRANGER.value), NotFoundError);
   });
 });

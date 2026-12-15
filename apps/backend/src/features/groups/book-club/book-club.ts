@@ -4,7 +4,13 @@ import { DatePeriod, type DatePeriodRules } from '../../../utils/date-period.js'
 import { BusinessRuleViolationError, InvalidValueError } from '../../../utils/errors.js';
 import { Uuid } from '../../../utils/uuid.js';
 import type { BookId } from '../../book/book.js';
-import { GroupId, MembershipList, type GroupName, type Membership } from '../group/group.js';
+import {
+  GroupId,
+  GroupPrivacy,
+  MembershipList,
+  type GroupName,
+  type Membership,
+} from '../group/group.js';
 import type { UserId } from '../../user/user.js';
 
 export class RoundId extends Uuid {
@@ -122,6 +128,8 @@ export interface NewBookClubProps {
   description?: string | null;
   bookId: BookId;
   deadline: unknown;
+  /** Omitted means invite-only (the default). */
+  privacy?: GroupPrivacy;
 }
 
 export interface BookClubState {
@@ -132,6 +140,8 @@ export interface BookClubState {
   members: readonly Membership[];
   /** At least one round, in order. */
   rounds: Round[];
+  /** Omitted means invite-only, as for groups created before the option existed. */
+  privacy?: GroupPrivacy;
   /** Public URL of the cover image (#217); null shows the default cover. */
   coverUrl?: string | null;
   createdAt: Date;
@@ -144,6 +154,7 @@ export class BookClub {
   readonly name: GroupName;
   readonly description: string;
   readonly membership: MembershipList;
+  readonly privacy: GroupPrivacy;
   readonly coverUrl: string | null;
   readonly createdAt: Date;
   private readonly _rounds: Round[];
@@ -155,6 +166,7 @@ export class BookClub {
     this.name = state.name;
     this.description = state.description;
     this.membership = new MembershipList(state.adminId, state.members);
+    this.privacy = state.privacy ?? GroupPrivacy.inviteOnly();
     this.coverUrl = state.coverUrl ?? null;
     this.createdAt = state.createdAt;
     this._rounds = [...state.rounds].sort((a, b) => a.number - b.number);
@@ -169,6 +181,7 @@ export class BookClub {
       adminId: props.adminId,
       members: MembershipList.foundedBy(props.adminId, now).members,
       rounds: [Round.start(1, props.bookId, RoundPeriod.startingOn(now, props.deadline), now)],
+      privacy: props.privacy ?? GroupPrivacy.inviteOnly(),
       createdAt: now,
     });
   }

@@ -158,6 +158,9 @@ export const groups = pgTable(
     description: text().notNull(),
     /** 'challenge' or 'book-club', owned by the group kernel (see GROUP_KINDS). */
     kind: varchar({ length: 20 }).notNull(),
+    // Public groups let any signed-in reader join; invite-only groups (the default,
+    // including every group created before this option) only accept invitations.
+    privacy: varchar({ length: 12 }).default('invite-only').notNull(),
     adminId: uuid('admin_id').notNull(),
     // #217: public URL in the group-covers bucket; null shows the default cover.
     coverUrl: text('cover_url'),
@@ -171,6 +174,7 @@ export const groups = pgTable(
       foreignColumns: [users.id],
       name: 'groups_admin_id_fkey',
     }).onDelete('restrict'),
+    check('groups_privacy_check', sql`${table.privacy} IN ('public', 'invite-only')`),
   ],
 );
 

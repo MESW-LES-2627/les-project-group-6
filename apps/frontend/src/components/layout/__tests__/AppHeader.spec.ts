@@ -1,4 +1,4 @@
-// @req F-EXP-01
+// @req F-EXP-01 F-SOC-01
 import { mount } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { describe, expect, it, vi } from 'vitest';
@@ -25,6 +25,25 @@ describe('AppHeader', () => {
     expect(wrapper.find('#account-menu').exists()).toBe(false);
     expect(wrapper.text()).toContain('EW');
   });
+  it('offers no separate Friends tab, because friends live on the profile (F-SOC-01)', () => {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/:any(.*)*', component: { template: '<p />' } }],
+    });
+    const wrapper = mount(AppHeader, {
+      props: { initials: 'EW', unreadNotifications: 0 },
+      global: { plugins: [router] },
+    });
+
+    expect(wrapper.findAll('.nav-link').map((l) => l.text())).toEqual([
+      'Home',
+      'Library',
+      'Groups',
+      'Explore',
+      'Profile',
+    ]);
+  });
+
   it('links Explore to the explore page', () => {
     const router = createRouter({
       history: createMemoryHistory(),

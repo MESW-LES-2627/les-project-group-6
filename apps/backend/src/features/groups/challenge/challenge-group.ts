@@ -1,7 +1,13 @@
 import { DatePeriod, type DatePeriodRules } from '../../../utils/date-period.js';
 import { InvalidValueError } from '../../../utils/errors.js';
 import type { UserId } from '../../user/user.js';
-import { GroupId, MembershipList, type GroupName, type Membership } from '../group/group.js';
+import {
+  GroupId,
+  GroupPrivacy,
+  MembershipList,
+  type GroupName,
+  type Membership,
+} from '../group/group.js';
 
 // #191: no streak; a challenge streak would need a per-day reading history.
 export const WIN_METRICS = ['minutes', 'pages', 'books'] as const;
@@ -93,6 +99,8 @@ export interface NewChallengeGroupProps {
   period: ChallengePeriod;
   winMetric: WinMetric;
   metricGoal?: MetricGoal;
+  /** Omitted means invite-only (the default). */
+  privacy?: GroupPrivacy;
 }
 
 export interface ChallengeGroupState {
@@ -102,6 +110,8 @@ export interface ChallengeGroupState {
   adminId: UserId;
   members: readonly Membership[];
   challenge: Challenge;
+  /** Omitted means invite-only, as for groups created before the option existed. */
+  privacy?: GroupPrivacy;
   /** Public URL of the cover image (#217); null shows the default cover. */
   coverUrl?: string | null;
   createdAt: Date;
@@ -115,6 +125,7 @@ export class ChallengeGroup {
   readonly description: string;
   readonly membership: MembershipList;
   readonly challenge: Challenge;
+  readonly privacy: GroupPrivacy;
   readonly coverUrl: string | null;
   readonly createdAt: Date;
 
@@ -124,6 +135,7 @@ export class ChallengeGroup {
     this.description = state.description;
     this.membership = new MembershipList(state.adminId, state.members);
     this.challenge = state.challenge;
+    this.privacy = state.privacy ?? GroupPrivacy.inviteOnly();
     this.coverUrl = state.coverUrl ?? null;
     this.createdAt = state.createdAt;
   }
@@ -140,6 +152,7 @@ export class ChallengeGroup {
         winMetric: props.winMetric,
         metricGoal: props.metricGoal ?? MetricGoal.none(),
       },
+      privacy: props.privacy ?? GroupPrivacy.inviteOnly(),
       createdAt: now,
     });
   }

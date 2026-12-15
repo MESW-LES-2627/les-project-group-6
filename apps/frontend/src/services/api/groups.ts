@@ -1,6 +1,7 @@
 // Challenge groups, leaving a group, invites (any group) and reader-added books in a challenge (#178).
 import type {
   ChallengeDetail,
+  GroupPrivacy,
   GroupStatus,
   GroupSummary,
   LeaderboardEntry,
@@ -17,6 +18,7 @@ export interface ApiChallengeGroup {
   name: string;
   description: string;
   adminId: string;
+  privacy?: GroupPrivacy;
   status: GroupStatus;
   challenge: { startDate: string; endDate: string; winMetric: WinMetric; metricGoal: number };
   members: { userId: string; role: 'admin' | 'member'; joinedAt: string }[];
@@ -48,6 +50,7 @@ export interface CreateChallengeGroupPayload {
   startDate: string;
   durationDays: number;
   winMetric: WinMetric;
+  privacy?: GroupPrivacy;
 }
 
 const METRIC_LABELS: Record<WinMetric, string> = {
@@ -91,6 +94,7 @@ export function mapApiGroupToSummary(group: ApiChallengeGroup, now = new Date())
     name: group.name,
     kind: 'challenge',
     status: group.status,
+    privacy: group.privacy ?? 'invite-only',
     headline: group.status === 'scheduled' ? 'Starts soon' : `${metric} challenge`,
     progress: Math.round((elapsed / days) * 100),
     detail:
@@ -179,6 +183,7 @@ export function mapApiGroupToChallengeDetail(
     id: group.id,
     name: group.name,
     coverUrl: group.coverUrl ?? null,
+    privacy: group.privacy ?? 'invite-only',
     tagline: group.description || 'Any book counts. Make time for the page.',
     metric: {
       label: METRIC_LABELS[metric],
@@ -245,6 +250,14 @@ export async function getUserGroups(): Promise<ApiChallengeGroup[]> {
   }
 
   return response.json() as Promise<ApiChallengeGroup[]>;
+}
+
+/** A reader joins a public group (F-GRP-01). Invite-only groups answer 403. */
+export async function joinGroup(groupId: string): Promise<void> {
+  await ensureOk(
+    await apiFetch(`/groups/${id(groupId)}/join`, { method: 'POST' }),
+    'Failed to join the group',
+  );
 }
 
 /** The reader leaves the group (F-GRP-01). The admin gets 409 while others remain. */

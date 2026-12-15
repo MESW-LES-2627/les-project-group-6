@@ -2,6 +2,7 @@
 import type {
   BookClubDetail,
   GroupMember,
+  GroupPrivacy,
   GroupStatus,
   GroupSummary,
   LeaderboardEntry,
@@ -43,6 +44,7 @@ export interface ApiBookClub {
   name: string;
   description: string;
   adminId: string;
+  privacy?: GroupPrivacy;
   members: { userId: string; role: 'admin' | 'member'; joinedAt: string }[];
   round: ApiRound;
   createdAt: string;
@@ -92,6 +94,7 @@ export interface CreateBookClubPayload {
   description?: string;
   bookId: string;
   deadline: string;
+  privacy?: GroupPrivacy;
 }
 
 const OUTCOME_LABELS: Record<ApiRoundOutcome, string> = {
@@ -113,6 +116,7 @@ export function mapApiClubToSummary(club: ApiBookClub): GroupSummary {
     name: club.name,
     kind: 'book-club',
     status: clubStatus(round),
+    privacy: club.privacy ?? 'invite-only',
     headline: `${round.finished} of ${total} finished`,
     progress: total ? Math.round((round.finished / total) * 100) : 0,
     detail:
@@ -174,6 +178,7 @@ export function mapApiClubToDetail(club: ApiBookClubDetail, meId: string): BookC
     id: club.id,
     name: club.name,
     coverUrl: club.coverUrl ?? null,
+    privacy: club.privacy ?? 'invite-only',
     title: club.name,
     subtitle:
       club.description ||

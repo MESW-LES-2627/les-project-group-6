@@ -708,6 +708,13 @@ describe('response bodies', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('getFriendList returns friends with their name and username', async () => {
+    const friends = [{ userId: 'u2', displayName: 'Ana Lima', username: 'ana' }];
+    respondWith(jsonResponse(friends));
+    await expect(api.getFriendList()).resolves.toEqual(friends);
+    expect(lastCall().url).toBe('/api/me/friends');
+  });
+
   it('getFriends maps friends to group members', async () => {
     respondWith(
       jsonResponse([
@@ -1025,6 +1032,7 @@ describe('book club mappers', () => {
       name: 'Austen club',
       kind: 'book-club',
       status: 'active',
+      privacy: 'invite-only',
       headline: '1 of 2 finished',
       progress: 50,
       detail: 'Reading Emma · 5 days left',

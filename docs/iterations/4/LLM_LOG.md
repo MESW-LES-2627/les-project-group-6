@@ -114,6 +114,24 @@ split this pr in 2. one with the genre backfill and migration and the other with
 
 Moved the subjects and genres storage, migration `0024`, the backfill script, the genre chips and the Library genre filter out of the For you PR into their own PR; the recommender and the For you row stay in the original PR, stacked on this one. [Iteration log](log.md#2026-12-09-book-genres-from-open-library-subjects-218)
 
+### 2026-12-10: Friends list (#185, F-SOC-01)
+
+- **Date:** 2026-12-10
+- **Author:** Nimot Imran
+- **Model:** DeepSeek V4.1 Flash Free
+- **Tool:** OpenCode
+- **Domain:** frontend, testing, docs
+
+#### Prompt
+
+```text
+As a reader, I want a place that lists my friends, so that I can see who I am connected to and open their profiles.
+```
+
+#### Explanation of Changes
+
+Added `/friends` and a **Friends** navigation item. The new `FriendsView` loads `GET /me/friends` through a new `getFriendList()` client helper, shows each friend's name and `@username`, links the name to `/users/:username`, and removes a friend through `DELETE /friends/:userId` with an inline status message; the empty state links to Explore. The backend already had both routes, so it was left unchanged. Added view, router, header and API-client tests. The e2e suite is deterministic (`playwright.friends.config.ts`): a synthetic Supabase session and mocked API cover all four acceptance scenarios on desktop and mobile without touching the shared database or another reader's friendship. Updated the API route table, the frontend and e2e guides, and the iteration 4 log. [Iteration log](log.md#2026-12-10-friends-list-185-f-soc-01)
+
 ### 2026-12-11: Public and private profile (#252)
 
 - **Date:** 2026-12-11
@@ -204,21 +222,41 @@ Implement GitHub issue #253 "[Story] See which friends are reading now" (require
 
 Added `FriendsReadingNowService` and `GET /me/friends/reading-now` (friends only, running sessions only), the `FriendsReadingNow` Home component with an empty and an error state, and removed the mock; with backend unit and integration tests, a frontend spec and docs. [Iteration log](log.md#2026-12-11-friends-reading-now-on-home-253)
 
-### 2026-12-11: Friends' activity on the home page (#254)
+### 2026-12-11: Public and invite-only groups (F-GRP-01)
 
 - **Date:** 2026-12-11
-- **Author:** Robert Gleison
-- **Model:** Claude Opus 5.5
-- **Tool:** Claude Code
-- **Domain:** backend, frontend, testing, docs
+- **Author:** Nimot Imran
+- **Model:** DeepSeek V4.1 Flash Free
+- **Tool:** OpenCode
+- **Domain:** database, backend, frontend, testing, docs
 
 #### Prompt
 
 ```text
-Implement GitHub issue #254 "[Story] See my friends' activity on the home page" (requirement F-SOC-03) and open a PR. Replace the mocked activity component on the home page (apps/frontend) with a real feed of friends' events: reviews added (with rating), books finished, badges earned. Newest first, paginated ("load more", e.g. 10 per page with a cursor), empty state when none. Only friends' activity; respect profile visibility (F-PROF-02, `profile_visibility` on users, existing `CanViewProfile` rule) — a friend can always see. If badges do not exist in the codebase yet, implement reviews + finished books only, design so badges can be added later, and say so clearly in the PR and log. Prefer deriving events from existing tables (reviews, library/reading status finish dates) over a new events table unless the code strongly suggests otherwise; document the decision and what was rejected.
+As a group creator, I want to choose whether my group is public or invite only, so that I decide who can join it. 
 ```
 
 #### Explanation of Changes
+
+Added migration `0027_group_privacy.sql` (`groups.privacy`, default `invite-only`, check constraint), the `GroupPrivacy` value object threaded through both aggregates, repositories, DTOs and routes, `POST /groups/:id/join`, and public visibility in both group reads. On the frontend, the create form now has Public/Invite only radio cards (invite only by default) and both group pages show the privacy and a join action for non-members of public groups. Added unit, integration and frontend tests tagged `F-GRP-01`, plus API route docs. Integration tests need a live PostgreSQL and were not run in this environment. [Iteration log](log.md#2026-12-11-public-and-invite-only-groups-f-grp-01)
+
+### 2026-12-12: Confirm before removing a friend (F-SOC-01)
+
+- **Date:** 2026-12-12
+- **Author:** Nimot Imran
+- **Model:** DeepSeek V4.1 Flash Free
+- **Tool:** OpenCode
+- **Domain:** frontend, testing, docs
+
+#### Prompt
+
+```text
+implement this on the "feat-185-friends-list" branch "A confirmation dialog before removing a friend would help prevent accidental removals, especially on mobile."
+```
+
+#### Explanation of Changes
+
+Added a `window.confirm` check before removing a friend in both `FriendsView.vue` (friends list) and `UserView.vue` (friend's profile), naming the friend in the question. Cancelling leaves the list and sends no request. Updated both specs to cover confirming and cancelling, and logged the change in the iteration log. [Iteration log](log.md#2026-12-12-confirm-before-removing-a-friend-f-soc-01)
 
 Added the `activity` backend feature (`GET /me/activity`, a `union all` query over `reviews` and finished `reading_status` rows with a keyset cursor, friends only) and the `FriendActivity` Home component with load more and an empty state, replacing the mock. Badges do not exist yet, so they are left for later. Tests and docs updated. [Iteration log](log.md#2026-12-11-friends-activity-on-the-home-page-254)
 
@@ -342,3 +380,21 @@ add the 3, 6 too, implement them in this branch
 #### Explanation of Changes
 
 Ran the `decoupling-patterns` review on both apps and applied four of its findings, one commit each. Observer: the group services publish `GroupEvent`s and a `GroupAnnouncer` writes the chat text. Factory Method: `createScoreStrategies` builds the leaderboard strategies from injected Reading ports. Observer: the reading status listens to `SessionCompleted` to move to the session's end page. Facade: the frontend `services/api.ts` became a re-export of one module per feature. See the [iteration log](log.md#2026-12-14-decoupling-with-design-patterns).
+
+### 2026-12-14: Move the friends list onto the profile (#185, F-SOC-01)
+
+- **Date:** 2026-12-14
+- **Author:** Nimot Imran
+- **Model:** DeepSeek V4.1 Flash Free
+- **Tool:** OpenCode
+- **Domain:** frontend, testing, docs
+
+#### Prompt
+
+```text
+Remove the Friends tab from the app and move the friends list and its implementation into the profile section. Keep the work on feat-185-friends-list.
+```
+
+#### Explanation of Changes
+
+Extracted the friends list from `FriendsView.vue` into the new `FriendsList.vue` profile section and embedded it in `ProfileView.vue`; removed the **Friends** navigation item and the `/friends` route and deleted the old view. Moved its spec to the profile components, added a profile embedding test, and updated the header, router and deterministic e2e checks. Updated the frontend route table, the frontend and e2e guides, and the iteration log. [Iteration log](log.md#2026-12-14-friends-list-moves-onto-the-profile-185-f-soc-01)
