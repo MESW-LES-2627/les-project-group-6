@@ -1,4 +1,8 @@
 import type { ImageBucket } from '../../src/features/image-upload/image.js';
+import {
+  foldTitle,
+  titleSimilarity,
+} from '../../src/features/book/moderation/title-similarity.js';
 import type { ImageStorage, UploadTicket } from '../../src/features/image-upload/image-storage.js';
 import { BusinessRuleViolationError } from '../../src/utils/errors.js';
 import { ReadingStreak } from '../../src/features/statistics/reading-streak.js';
@@ -132,6 +136,22 @@ export class InMemoryBookRepository implements IBookRepository {
     if (existing) return existing;
     await this.save(book);
     return book;
+  }
+
+  /** Same rule as the Drizzle repository, with the in-memory title similarity. */
+  async findSimilarPublic(book: Book): Promise<Book | null> {
+    const names = new Set(book.authors.map(foldTitle));
+    return (
+      [...this.books.values()].find(
+        (other) =>
+          other.isPublic &&
+          !other.id.equals(book.id) &&
+          titleSimilarity(other.title.value, book.title.value) >= 0.5 &&
+          (names.size === 0
+            ? foldTitle(other.title.value) === foldTitle(book.title.value)
+            : other.authors.some((name) => names.has(foldTitle(name)))),
+      ) ?? null
+    );
   }
 
   async random(limit: number): Promise<Book[]> {

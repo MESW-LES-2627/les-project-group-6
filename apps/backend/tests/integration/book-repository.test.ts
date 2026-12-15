@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { createDb } from '../../src/database/pool.js';
 import { DrizzleBookRepository } from '../../src/features/book/book-repository.js';
 import { Book, BookId, Isbn13 } from '../../src/features/book/book.js';
+import { UserId } from '../../src/features/user/user.js';
 import { createTestPool, truncateTables } from '../helpers/test-db.js';
 
 describe('DrizzleBookRepository Integration', () => {
@@ -439,4 +440,59 @@ describe('DrizzleBookRepository Integration', () => {
       assert.deepEqual(await repo.search('dune', 0), []);
     });
   });
+
+  // F-BOOK-02 rule 8, #181: the duplicate-title check of pre-moderation.
+  describe('findSimilarPublic', () => {
+    const withAuthors = (title: string, authors: string[], communityAdded = true) =>
+      Book.create({ title, authors, isCommunityAdded: communityAdded });
+
+    async function saved(book: Book): Promise<Book> {
+      return repo.saveWithAuthors(book, book.authors);
+    }
+
+    test('finds a catalogue book with a similar title and a shared author', async () => {
+      await saved(withAuthors('Dune', ['Frank Herbert'], false));
+      const copy = await saved(withAuthors('DUNE!', ['frank herbért']));
+      assert.equal((await repo.findSimilarPublic(copy))?.title.value, 'Dune');
+    });
+
+    test('ignores a similar title by other authors', async () => {
+      await saved(withAuthors('Dune', ['Frank Herbert'], false));
+      const other = await saved(withAuthors('Dune', ['Someone Else']));
+      assert.equal(await repo.findSimilarPublic(other), null);
+    });
+
+    test('ignores private books and the book itself, but counts approved ones', async () => {
+      const pending = await saved(withAuthors('The Lost Notebook', ['Ana']));
+      const copy = await saved(withAuthors('The Lost Notebook', ['Ana']));
+      assert.equal(await repo.findSimilarPublic(copy), null);
+
+      await repo.save(pending.approve());
+      assert.ok((await repo.findSimilarPublic(copy))?.id.equals(pending.id));
+    });
+
+    test('a book without authors only matches an equal title', async () => {
+      await saved(withAuthors('Notes from Underground', [], false));
+      assert.equal(await repo.findSimilarPublic(await saved(withAuthors('Notes', []))), null);
+      const same = await saved(withAuthors('notes from underground', []));
+      assert.equal((await repo.findSimilarPublic(same))?.title.value, 'Notes from Underground');
+    });
+  });
+
+  // #180: the repository keeps the moderation state and the creator.
+  test('saves and reloads the moderation state, its reason and the creator', async () => {
+    await addReader(READER);
+    const book = Book.create({
+      title: 'The Lost Notebook',
+      isCommunityAdded: true,
+      createdBy: UserId.of(READER),
+    });
+    await repo.save(book);
+    await repo.save(book.reject('Spam'));
+    const stored = (await repo.findById(book.id))!;
+    assert.equal(stored.moderation?.type, 'rejected');
+    assert.equal(stored.moderation?.reason, 'Spam');
+    assert.equal(stored.createdBy?.value, READER);
+  });
 });
+

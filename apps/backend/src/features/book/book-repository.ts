@@ -1,4 +1,4 @@
-import { and, eq, exists, inArray, notExists, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, exists, inArray, ne, notExists, or, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import {
   authors,
@@ -13,10 +13,11 @@ import { privateBook, publicBook } from './book-visibility-query.js';
 import { authorNamesByBook } from './book-authors-query.js';
 import { subjectsByBook, type BookSubjectNames } from './book-subjects-query.js';
 import { UserId } from '../user/user.js';
+import type { SimilarBookFinder } from './moderation/duplicate-title-check.js';
 import { ModerationState } from './moderation/moderation-state.js';
 import { Book, BookId, BookTitle, Isbn13, PageCount } from './book.js';
 
-export interface IBookRepository {
+export interface IBookRepository extends SimilarBookFinder {
   findById(id: BookId): Promise<Book | null>;
   /**
    * #178: the book if `viewer` may see it: a catalogue book, or a reader-added book that is
@@ -50,6 +51,9 @@ export interface IBookRepository {
    */
   deleteIfUnshelvedCommunityBook(id: BookId): Promise<boolean>;
 }
+
+/** F-BOOK-02 rule 8: titles at least this similar (pg_trgm, folded) may be the same book. */
+export const DUPLICATE_TITLE_SIMILARITY = 0.5;
 
 type BookRow = typeof books.$inferSelect;
 
@@ -154,6 +158,42 @@ export class DrizzleBookRepository implements IBookRepository {
         .limit(limit);
       return withAuthors(tx, rows);
     });
+  }
+
+  async findSimilarPublic(book: Book): Promise<Book | null> {
+    const title = folded(sql`${book.title.value}::text`);
+    const names = book.authors.map((name) => folded(sql`${name}::text`));
+    // Without authors only an equal title is a duplicate: "Notes" alone is too common.
+    const sameBook =
+      names.length === 0
+        ? sql`${folded(books.title)} = ${title}`
+        : exists(
+            this.db
+              .select({ one: sql`1` })
+              .from(bookAuthors)
+              .innerJoin(authors, eq(authors.id, bookAuthors.authorId))
+              .where(
+                and(
+                  eq(bookAuthors.bookId, books.id),
+                  sql`${folded(authors.name)} in (${sql.join(names, sql`, `)})`,
+                ),
+              ),
+          );
+    const similarity = sql`similarity(${folded(books.title)}, ${title})`;
+    const rows = await this.db
+      .select()
+      .from(books)
+      .where(
+        and(
+          publicBook(),
+          ne(books.id, book.id.value),
+          sql`${similarity} >= ${DUPLICATE_TITLE_SIMILARITY}`,
+          sameBook,
+        ),
+      )
+      .orderBy(desc(similarity), asc(books.title))
+      .limit(1);
+    return (await withAuthors(this.db, rows))[0] ?? null;
   }
 
   async findByIds(ids: readonly BookId[]): Promise<Book[]> {
