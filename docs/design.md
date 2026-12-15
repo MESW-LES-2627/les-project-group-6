@@ -12,11 +12,13 @@ How Bookmarked is designed, and how that design changed from one iteration to th
      - [2.2.2. Iteration 1](#222-iteration-1)
      - [2.2.3. Iteration 2](#223-iteration-2)
      - [2.2.4. Iteration 3](#224-iteration-3)
+     - [2.2.5. Iteration 4](#225-iteration-4)
 3. [High-level architecture](#3-high-level-architecture)
    - [3.1. Iteration 0](#31-iteration-0)
    - [3.2. Iteration 1](#32-iteration-1)
    - [3.3. Iteration 2](#33-iteration-2)
    - [3.4. Iteration 3](#34-iteration-3)
+   - [3.5. Iteration 4](#35-iteration-4)
 4. [Future change scenarios: coupling, cohesion, and design decisions](#4-future-change-scenarios-coupling-cohesion-and-design-decisions)
    - [4.1. Scenario 1 — Adding book clubs (Iteration 1)](#41-scenario-1--adding-book-clubs-iteration-1)
    - [4.2. Scenario 2 — Adding reader badges (Iteration 2)](#42-scenario-2--adding-reader-badges-iteration-2)
@@ -119,6 +121,24 @@ The domain model at the end of iteration 3 (`iter-3`), following the [iteration 
 - **Profile visibility is a Specification.** `CanViewProfile` answers "may this reader see that profile?" for both the profile page and a profile's reviews, replacing the duplicated rule ([6.4](#64-duplicated-code-profile-visibility-fixed)).
 - **No new aggregates.** Continuing a reading session, adding a book from the library and listing pending invites are application-service behaviour on the existing `ReadingSession`, `ReadingStatus`, `Book` and `GroupInvite` classes.
 
+#### 2.2.5. Iteration 4
+
+The domain model at the end of iteration 4 ([Mermaid source](oop_assets/class_diagram_iteration_4.md)).
+
+![Class diagram, iteration 4](oop_assets/class_diagram_iteration_4.png)
+
+##### What changed from iteration 3
+
+- **ReadingStreak is its own class.** The streak moved out of `User`. It counts a reading day when it hears that a session finished or that the reader made progress, so the reading code no longer knows the streak rules.
+- **Groups share a membership list instead of a base class.** `ChallengeGroup` and `BookClub` both hold a `MembershipList` with the member and admin rules. Groups can now be public or invite only, and have a cover picture.
+- **Challenges can be won on minutes, pages or books.** Each one is a scoring strategy. Books a reader added themselves count once the admin approves them (`GroupBookRequest`).
+- **Challenge and round dates share one class**, `DatePeriod`.
+- **More events.** Finishing a session also moves the book to the page where the reader stopped, and a book is marked finished when the last page is reached. Creating a challenge, starting a round or opening a vote posts a message in the group chat.
+- **Users have a bio and a profile photo**, and can make their profile public or private.
+- **Books have genres and subjects**, used by the For you recommendations.
+- **Pictures** (chat, group covers, book covers, profile photos) are uploaded straight to storage.
+- **Friends' activity feed.** It lists the reviews and finished books of a reader's friends. It is a query over existing data, not a new class with its own table.
+
 ## 3. High-level architecture
 
 ### 3.1. Iteration 0
@@ -199,6 +219,22 @@ The architecture at the end of iteration 3. It keeps the iteration 2 components 
 - **Reading session service (changed).** It restores the reader's active session when the timer opens, so a refresh or a second tab continues the same session instead of starting a new one. Starting on the same book resumes; starting on another book while one runs is rejected.
 - **Books management service (changed).** It also adds a book from the library page, using the same book and reading-status rules as search.
 - **The frontend still reaches every service through the auth middleware.** The new invite list and chat actions use the same protected routes as the rest.
+
+### 3.5. Iteration 4
+
+![Component diagram, iteration 4](oop_assets/component_diagram_iteration_4.png)
+
+The architecture at the end of iteration 4 ([Mermaid source](oop_assets/component_diagram_iteration_4.md)). Each coloured box is a bounded context, the same as the folders of the backend. Green components are new or changed, and thick arrows are domain events. Every service stores its data in the database; those arrows are left out to keep the diagram readable.
+
+#### What changed from iteration 3
+
+- **Services are grouped by bounded context**: Book, Reading, Library, Review, Groups, Social, Explore, Statistics, User and Image upload.
+- **Reading status is its own service.** It was part of Books management.
+- **The streak moved to Statistics.** It listens to the reading events instead of being called by them.
+- **The chat announces group events.** Challenges and book clubs publish an event, and the chat writes the message.
+- **New services:** Image uploads, Friends reading now, Friends' activity feed, For you recommendations and Book requests.
+- **Book catalogue.** Open Library results are cached.
+- **The Search engine service is removed.** Book search is in Books management and user search in Users management.
 
 ## 4. Future change scenarios: coupling, cohesion, and design decisions
 
