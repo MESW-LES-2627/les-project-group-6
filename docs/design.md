@@ -146,7 +146,7 @@ The domain model at the end of iteration 4 ([Mermaid source](oop_assets/class_di
 - **Users have a bio and a profile photo**, and can make their profile public or private.
 - **Books have genres and subjects.** Open Library already returned them, but we did not save them. We now store them with each book and use them in the formula of the For you recommendations, which suggests books with the same genres and subjects as the ones the reader already read.
 - **Pictures are stored in Supabase Storage buckets.** The app uploads them straight to the bucket and the database only keeps their address. There is one bucket per kind of picture: `chat-media` (private), `group-covers`, `book-covers` and `avatars` (profile photos).
-- **Moderation of books added by hand (new).** A book a reader adds by hand has a `ModerationState` (pending review, flagged, checks passed, approved, rejected). Saving it publishes `BookAddedManually`, and a `ModerationChain` runs two automatic checks (duplicate title, ISBN against Open Library). Only a platform admin approves or rejects it.
+- **Moderation of books added by hand (new).** A book a reader adds by hand has a `ModerationState` (pending review, flagged, checks passed, approved, rejected). Saving it publishes `BookAddedManually`, and a Chain of Responsibility of two linked checks runs (duplicate title, then ISBN against Open Library). Only a platform admin approves or rejects it.
 - **Friends' activity feed (new).** The activity section of the home page shows what a reader's friends are doing: the reviews they wrote and the books they finished. The feed reads these straight from the tables that already store reviews and reading statuses. A message queue or an event stream (publishing each activity and building the feed from it) is the usual design for large apps, but at our scale it would add infrastructure we do not need, so we kept it as a simple database query.
 
 ## 3. High-level architecture
@@ -489,20 +489,20 @@ A reader can add a book that no catalogue knows (F-BOOK-02). Before other reader
 
 ##### The pattern: selection and implementation
 
-**Pattern and rationale.** Chain of Responsibility ([refactoring.guru](https://refactoring.guru/design-patterns/chain-of-responsibility)): each check is a separate class (a "handler"). The chain gives the book to each check in turn and stops at the first check that finds a problem.
+**Pattern and rationale.** Chain of Responsibility ([refactoring.guru](https://refactoring.guru/design-patterns/chain-of-responsibility)): each check is a separate class (a "handler") that holds a link to the next check, as in the GoF book. A check looks at the book and, only when the book passes, hands it to the next check itself; the first check that finds a problem stops the chain.
 
 **Mapping to the implementation.**
 
 | Pattern role | Concrete implementation | Explanation |
 | --- | --- | --- |
-| Handler | [`ModerationCheck`](../apps/backend/src/features/book/moderation/moderation-chain.ts) | `check(book)` answers `pass`, `flag` (with a reason) or `unknown` (when an outside service is down) |
-| Concrete handlers | [`DuplicateTitleCheck`](../apps/backend/src/features/book/moderation/duplicate-title-check.ts), [`IsbnCatalogCheck`](../apps/backend/src/features/book/moderation/isbn-catalog-check.ts) | The first looks for a similar title by the same author; the second asks Open Library whether the ISBN belongs to a clearly different book |
-| Chain | [`ModerationChain`](../apps/backend/src/features/book/moderation/moderation-chain.ts) | Runs the checks in order and stops at the first answer that is not `pass`. A check that crashes counts as `unknown` |
-| Client | [`PreModerationListener`](../apps/backend/src/features/book/moderation/pre-moderation-listener.ts) | Runs the chain when it hears `BookAddedManually` (Observer) and moves the book to flagged or checks passed |
+| Handler | [`ModerationCheck`](../apps/backend/src/features/book/moderation/moderation-chain.ts) | Abstract class with a private `next` link. `setNext(next)` links the following check; `handle(book)` runs this check and calls `next.handle(book)` only on `pass`. A check that crashes counts as `unknown` |
+| Concrete handlers | [`DuplicateTitleCheck`](../apps/backend/src/features/book/moderation/duplicate-title-check.ts), [`IsbnCatalogCheck`](../apps/backend/src/features/book/moderation/isbn-catalog-check.ts) | Each implements `check(book)`, which answers `pass`, `flag` (with a reason) or `unknown` (when an outside service is down). The first looks for a similar title by the same author; the second asks Open Library whether the ISBN belongs to a clearly different book |
+| Chain set-up | [`ApiBuilder.withBooks()`](../apps/backend/src/api/api-builder.ts) | Links the checks with `setNext`, cheap local check first; the ISBN check is linked only when a catalogue is configured |
+| Client | [`PreModerationListener`](../apps/backend/src/features/book/moderation/pre-moderation-listener.ts) | Calls `handle(book)` on the first check when it hears `BookAddedManually` (Observer) and moves the book to flagged or checks passed |
 
 ##### Consequences and alternatives
 
-**Why it helps.** A new check is one new class added to the list in `ApiBuilder.withBooks()`; the other checks do not change. The checks only flag a book, they never reject it: the final decision stays with a person, so a wrong flag only costs the admin a quick look, and no good book is lost. We used a simple list instead of handlers linked to each other, so changing the order is easy.
+**Why it helps.** A new check is one new class and one `setNext` call in `ApiBuilder.withBooks()`; the other checks do not change. The checks only flag a book, they never reject it: the final decision stays with a person, so a wrong flag only costs the admin a quick look, and no good book is lost. We first used a chain object holding a list of checks; we moved to the GoF form, where each check holds the next one, so each handler decides itself whether the request goes on. The order is still built in one place, `ApiBuilder`.
 
 **What we rejected.** One long method with every check in a row (it grows with each check). Using the chain for the whole flow, checks and admin together (the admin decides later from a queue, not during the same request). An AI check (we have no paid AI service in a university project; see the ADR amendment).
 

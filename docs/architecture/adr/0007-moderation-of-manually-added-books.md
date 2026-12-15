@@ -120,6 +120,8 @@ export class ModerationChain {
 
 The list-based chain is chosen over linked handlers with `setNext()`: the order is visible in one place, and a check does not need to know the next one.
 
+> **Amendment (2026-12-15):** the implementation now follows the GoF form instead: `ModerationCheck` is an abstract class that holds a `next` check, `setNext()` links them, and `handle(book)` calls `next.handle(book)` only when the book passes. `ModerationChain` was removed. The order is still built in one place, `ApiBuilder.withBooks()`, with `setNext()` calls. The rest of this decision (cheap checks first, the first non-pass ends the chain, a check that throws counts as `unknown`, checks never approve or reject) is unchanged.
+
 ### 4. Adapter and Null Object: the AI behind a port
 
 `AiContentCheck` depends on a `ContentModerator` port, not on an AI vendor:

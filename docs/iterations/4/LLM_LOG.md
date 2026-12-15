@@ -583,3 +583,22 @@ ok, so, for now we will not add anything, but, the iteration 4 in sections 5 and
 #### Explanation of Changes
 
 Rewrote design.md §5.2 (Factory Method, Decorator, Builder, Chain of Responsibility, State, Facade) and §6.2 (feature envy, primitive obsession, large module) in simpler English, adding a "Why it helps" paragraph to each section. Headings, tables and links were kept so the table of contents still works.
+
+### 2026-12-15: Chain of Responsibility moved to the GoF form
+
+- **Date:** 2026-12-15
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** backend, testing, docs
+
+#### Prompt
+
+```text
+so, in the chain of responsability desing, arent we supposed to have each step callind another?
+I want to use like gof
+```
+
+#### Explanation of Changes
+
+Turned `ModerationCheck` into an abstract handler with a `next` link, `setNext()` and `handle()`, removed `ModerationChain`, made `DuplicateTitleCheck` and `IsbnCatalogCheck` extend it, and linked them with `setNext` in `ApiBuilder`. Rewrote the chain and listener unit tests for the linked form, and updated design.md §5.2.4, the ADR-0007 amendment and the iteration 4 class diagram source.
