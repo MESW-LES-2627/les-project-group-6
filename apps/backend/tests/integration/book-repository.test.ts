@@ -494,5 +494,19 @@ describe('DrizzleBookRepository Integration', () => {
     assert.equal(stored.moderation?.reason, 'Spam');
     assert.equal(stored.createdBy?.value, READER);
   });
-});
 
+  test('updateModeration only stores a state when the stored one is still as expected', async () => {
+    const book = Book.create({ title: 'The Lost Notebook', isCommunityAdded: true });
+    await repo.save(book);
+
+    assert.equal(await repo.updateModeration(book.passChecks(), 'pending-review'), true);
+    assert.equal((await repo.findById(book.id))?.moderation?.type, 'checks-passed');
+    // Still expecting pending review: the checks-passed state stays.
+    assert.equal(await repo.updateModeration(book.flag('late'), 'pending-review'), false);
+    assert.equal((await repo.findById(book.id))?.moderation?.type, 'checks-passed');
+
+    await repo.delete(book.id);
+    assert.equal(await repo.updateModeration(book.approve(), 'checks-passed'), false);
+    assert.equal(await repo.findById(book.id), null);
+  });
+});

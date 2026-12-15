@@ -3,6 +3,7 @@ import {
   foldTitle,
   titleSimilarity,
 } from '../../src/features/book/moderation/title-similarity.js';
+import type { ModerationStatusType } from '../../src/features/book/moderation/moderation-state.js';
 import type { ImageStorage, UploadTicket } from '../../src/features/image-upload/image-storage.js';
 import { BusinessRuleViolationError } from '../../src/utils/errors.js';
 import { ReadingStreak } from '../../src/features/statistics/reading-streak.js';
@@ -136,6 +137,13 @@ export class InMemoryBookRepository implements IBookRepository {
     if (existing) return existing;
     await this.save(book);
     return book;
+  }
+
+  async updateModeration(book: Book, expected: ModerationStatusType): Promise<boolean> {
+    const stored = this.books.get(book.id.value);
+    if (stored?.moderation?.type !== expected) return false;
+    this.books.set(book.id.value, book);
+    return true;
   }
 
   /** Same rule as the Drizzle repository, with the in-memory title similarity. */

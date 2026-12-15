@@ -14,7 +14,7 @@ import { authorNamesByBook } from './book-authors-query.js';
 import { subjectsByBook, type BookSubjectNames } from './book-subjects-query.js';
 import { UserId } from '../user/user.js';
 import type { SimilarBookFinder } from './moderation/duplicate-title-check.js';
-import { ModerationState } from './moderation/moderation-state.js';
+import { ModerationState, type ModerationStatusType } from './moderation/moderation-state.js';
 import { Book, BookId, BookTitle, Isbn13, PageCount } from './book.js';
 
 export interface IBookRepository extends SimilarBookFinder {
@@ -44,6 +44,12 @@ export interface IBookRepository extends SimilarBookFinder {
   /** Up to `limit` catalogue books picked at random; reader-added books are never picked (#178). */
   random(limit: number): Promise<Book[]>;
   save(book: Book): Promise<void>;
+  /**
+   * #180, #181: stores the moderation state of `book` only if the stored book is still in
+   * `expected` (compare and set), so a decision taken meanwhile is never overwritten and a
+   * deleted book is never written back. True when it was stored.
+   */
+  updateModeration(book: Book, expected: ModerationStatusType): Promise<boolean>;
   delete(id: BookId): Promise<boolean>;
   /**
    * #178: deletes a reader-added book once no reader has it in their library. A book a book
@@ -306,6 +312,18 @@ export class DrizzleBookRepository implements IBookRepository {
           moderationReason: row.moderationReason,
         },
       });
+  }
+
+  async updateModeration(book: Book, expected: ModerationStatusType): Promise<boolean> {
+    const updated = await this.db
+      .update(books)
+      .set({
+        moderationStatus: book.moderation?.type ?? null,
+        moderationReason: book.moderation?.reason ?? null,
+      })
+      .where(and(eq(books.id, book.id.value), eq(books.moderationStatus, expected)))
+      .returning({ id: books.id });
+    return updated.length > 0;
   }
 
   async delete(id: BookId): Promise<boolean> {

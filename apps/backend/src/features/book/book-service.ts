@@ -11,6 +11,7 @@ import { ReadingStatus } from '../reading/status/reading-status.js';
 import type { IReadingStatusRepository } from '../reading/status/reading-status-repository.js';
 import { UserId } from '../user/user.js';
 import { Book, BookId, Isbn13, type NewBookProps } from './book.js';
+import type { BookAddedManually, BookAddedManuallyListener } from './book-events.js';
 import type { IBookRepository } from './book-repository.js';
 import type { BookCatalog, CatalogBook } from './book-catalog.js';
 import type { SubjectStore } from './subject-repository.js';
@@ -38,6 +39,9 @@ export class BookService {
     private readonly images?: ImageUploads,
     /** Where catalogue subjects (genres, themes) of imported books go (F-EXP-06). */
     private readonly subjects?: SubjectStore,
+    /** #181: told about each book added by hand, without being waited for. */
+    private readonly addedManuallyListeners: readonly BookAddedManuallyListener[] = [],
+    private readonly logger: Pick<Console, 'warn'> = console,
   ) {}
 
   /** #217: a ticket to upload the cover of a book the reader is about to add. */
@@ -94,7 +98,17 @@ export class BookService {
       if (created) await this.books.delete(saved.id);
       throw error;
     }
+    if (created) this.announceAddedManually({ bookId: saved.id, addedBy: userId, at: new Date() });
     return saved;
+  }
+
+  // Fire and forget: the reader gets their book at once, and a failing listener is logged.
+  private announceAddedManually(event: BookAddedManually): void {
+    for (const listener of this.addedManuallyListeners) {
+      void listener.bookAddedManually(event).catch((error: unknown) => {
+        this.logger.warn(`BookAddedManually listener failed: ${String(error)}`);
+      });
+    }
   }
 
   /** #178: another reader's private book answers "not found", as if it did not exist. */
