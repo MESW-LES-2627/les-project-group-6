@@ -15,6 +15,7 @@ A running record of project work and decisions for iteration 4, with the newest 
 | Image uploads (#217, F-GRP-01, F-BOOK-02, F-GRP-02) | Buckets (migration `0022`), signed-upload endpoints, the `ImageStorage` port, migration `0023` (`groups.cover_url`, `group_messages.image_path`) and the UI (chat pictures, group covers, manual book cover) are built. Not yet tried against a real Supabase project |
 | Friends list (#185, F-SOC-01) | A section on `/profile` lists the reader's accepted friends with name and username, opens each profile and removes a friend; an empty state points to Explore. The Friends tab and `/friends` route are gone. Deterministic Playwright checks cover all four scenarios |
 | Group privacy (F-GRP-01) | Built: the creator chooses Public or Invite only (default), migration `0027` stores it with `invite-only` for existing groups, public groups open to any signed-in reader and accept a join; the group page shows who can join and offers "Join this group" |
+| Book moderation (#180, #181, F-BOOK-02) | Design only: [ADR-0007](../../architecture/adr/0007-moderation-of-manually-added-books.md) proposed (State, Observer, Chain of Responsibility, Adapter with a Null Object). No code yet |
 
 ## Next steps
 
@@ -27,6 +28,7 @@ A running record of project work and decisions for iteration 4, with the newest 
 - Apply migration `0022` to staging: [`backend-cd-stg.yml`](../../../.github/workflows/backend-cd-stg.yml) does not run migrations, only production CD does.
 - Update the component diagram for iteration 4 so its components match the bounded-context folders (Reading, Library, Groups, Social, Statistics).
 - #254: add `badge-earned` events to the friends' feed once badges exist (a third `union all` branch in `DrizzleActivityQuery` and a new `kind`).
+- #180, #181: review [ADR-0007](../../architecture/adr/0007-moderation-of-manually-added-books.md) as a team. If accepted, update F-BOOK-02 rule 5, Q10 in `requirements.md` and the cut list in `features_priority.md` (they say there is no app-level approval), then implement.
 
 ## Log
 
@@ -193,3 +195,9 @@ Applied the opportunities found by the [`decoupling-patterns`](../../../.claude/
 - **Tests:** the view spec moved to [`FriendsList.spec.ts`](../../../apps/frontend/src/components/profile/__tests__/FriendsList.spec.ts); [`ProfileView.spec.ts`](../../../apps/frontend/src/views/__tests__/ProfileView.spec.ts) checks the section is embedded, and the header and router specs were updated. The deterministic friends e2e suite now opens `/profile`.
 - Updated the [frontend routes](../../architecture/api_routes.md#frontend-routes-vue-router), the frontend guide and the e2e guide.
 
+### 2026-12-15: Design patterns for moderating manually added books (#180, #181, F-BOOK-02)
+
+- **Decision (proposed):** [ADR-0007](../../architecture/adr/0007-moderation-of-manually-added-books.md). **State** for the book's moderation lifecycle (`pending-review`, `flagged`, `ai-passed`, `approved`, `rejected`), each state saying its transitions and who sees the book, like `ReadingState`. **Observer**: `BookService` publishes "book added manually" after saving, and an AI pre-moderation listener runs the checks, so a failing AI leaves the book `pending-review` instead of blocking creation. **Chain of Responsibility** for the automatic checks (similar title, banned words, then AI; the first flag stops the chain). **Adapter + Null Object** for the AI (`ContentModerator` port, LLM adapter, `NoopContentModerator`). A `requirePlatformAdmin` middleware guards the queue.
+- **Rejected:** CoR for the whole "AI → platform admin" escalation (the AI never decides and the admin acts later from a queue; #178 group approval is a different scope), a status string with `switch` in `BookService`, and running the AI check inside the add-book request.
+- **Open:** F-BOOK-02 rule 5 and Q10 currently say there is no app-level approval; there is no platform-admin role yet. Documentation only, no code.
+- Added the ADR under `docs/architecture/adr/` (the old `docs/ADRs/` folder, ADRs 0001–0006, was removed in `dd3c73a` and stays in git history) and updated the [docs index](../../README.md) and the root README.

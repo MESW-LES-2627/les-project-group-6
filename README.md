@@ -93,9 +93,9 @@ See [docs/architecture/](docs/architecture/) for the infrastructure, API routes 
 │       └── stryker.config.mjs     # mutation testing
 ├── docs/
 │   ├── README.md                  # documentation index
-│   ├── architecture/              # includes password-recovery.md
+│   ├── architecture/              # includes password-recovery.md and adr/ (decision records)
 │   ├── requirements/
-│   ├── iterations/                # 0–4; active iteration 3
+│   ├── iterations/                # 0–4; active iteration 4
 │   ├── oop_assets/
 │   ├── design.md
 │   └── superpowers/               # specs and implementation plans
@@ -107,7 +107,7 @@ See [docs/architecture/](docs/architecture/) for the infrastructure, API routes 
 ├── .claude/skills/            # project skills for Claude Code (e.g. oop-ddd-review)
 ├── AGENTS.md
 ├── Makefile
-│   ├── architecture/              # infrastructure, API routes, data model
+│   ├── architecture/              # infrastructure, API routes, data model, adr/ (decision records)
 │   ├── iterations/                # one folder per iteration: CLAIM, log, LLM_LOG, release notes
 │   │   ├── 0/ … 4/
 │   ├── requirements/              # requirements and feature priority
@@ -155,9 +155,9 @@ Per-app files stay in each app: `package.json`, `tsconfig.json`, ESLint config, 
 
 All project documentation. See [docs/README.md](docs/README.md) for an index that explains each folder and file.
 
-- `docs/architecture/`: API routes, infrastructure, table UML and the [password recovery guide](docs/architecture/password-recovery.md), including external Supabase setup and live verification steps.
+- `docs/architecture/`: API routes, infrastructure, table UML, architecture decision records (`adr/`) and the [password recovery guide](docs/architecture/password-recovery.md), including external Supabase setup and live verification steps.
 - `docs/requirements/`: [requirements](docs/requirements/requirements.md) and [feature priorities](docs/requirements/features_priority.md).
-- `docs/iterations/`: iteration deliverables and running project/AI logs (active iteration 3).
+- `docs/iterations/`: iteration deliverables and running project/AI logs (active iteration 4).
 - `docs/oop_assets/` and `docs/design.md`: diagrams, analysis and design references.
 - `docs/superpowers/`: feature specifications and implementation plans.
 

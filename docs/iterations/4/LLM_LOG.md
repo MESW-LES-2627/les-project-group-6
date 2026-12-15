@@ -398,3 +398,22 @@ Remove the Friends tab from the app and move the friends list and its implementa
 #### Explanation of Changes
 
 Extracted the friends list from `FriendsView.vue` into the new `FriendsList.vue` profile section and embedded it in `ProfileView.vue`; removed the **Friends** navigation item and the `/friends` route and deleted the old view. Moved its spec to the profile components, added a profile embedding test, and updated the header, router and deterministic e2e checks. Updated the frontend route table, the frontend and e2e guides, and the iteration log. [Iteration log](log.md#2026-12-14-friends-list-moves-onto-the-profile-185-f-soc-01)
+
+### 2026-12-15: ADR for moderating manually added books (#180, #181, F-BOOK-02)
+
+- **Date:** 2026-12-15
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** architecture, docs
+
+#### Prompt
+
+```text
+Draft a new ADR that records the design-pattern decision for moderating manually added books, covering GitHub issues #180 and #181 (F-BOOK-02). Documentation only. Ground it in the real code (ReadingState, the Observer listeners, the BookCatalog port and adapters, the Null Objects, GroupBookRequest, the Express middleware chain). Decision: State for the moderation lifecycle, Observer to trigger AI pre-moderation after the book is saved, Chain of Responsibility for the automatic checks (cheap checks first, AI last), Adapter + Null Object for the AI, and a platform-admin middleware for the queue. Reject CoR for the whole AI-to-admin escalation, a status string with a switch, and a synchronous AI check. Include consequences and a state diagram.
+```
+
+#### Explanation of Changes
+
+Wrote [ADR-0007](../../architecture/adr/0007-moderation-of-manually-added-books.md) (Proposed) with the decision, TypeScript sketches of the state class, the listener, the list-based check chain and the `ContentModerator` port, a Mermaid state diagram, the rejected options and the consequences (new classes, wiring in `ApiBuilder`, a migration, and the F-BOOK-02 rule 5 / Q10 conflict to resolve). Used a similar-title check instead of a duplicate-ISBN check because ISBNs are already unique in `books`. Added it under `docs/architecture/adr/` and updated the root README, the docs index and the [iteration log](log.md#2026-12-15-design-patterns-for-moderating-manually-added-books-180-181-f-book-02). No code changed.
+

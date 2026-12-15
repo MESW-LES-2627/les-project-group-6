@@ -1,5 +1,6 @@
 # Documentation index
 
+- `architecture/adr/`: architecture decision records. ADRs 0001–0006 were removed in the docs restructure (`dd3c73a`) and remain in git history; [ADR-0007](architecture/adr/0007-moderation-of-manually-added-books.md) (Proposed) records the design patterns for moderating manually added books (#180, #181, F-BOOK-02): State, Observer, Chain of Responsibility and Adapter with a Null Object.
 - `requirements/`: [requirements](requirements/requirements.md) and [feature priorities](requirements/features_priority.md), including requirement identifiers used by tests.
 - `architecture/`: [API routes](architecture/api_routes.md), [infrastructure](architecture/infra.md), [table UML](architecture/table_UML.md) and [password recovery](architecture/password-recovery.md) (F-AUTH-02 design, Supabase configuration, automated check results and manual verification).
 - [design.md](design.md): design report following the course template: domain model (iterations 0–3), architecture (iterations 0–3), change scenarios, four existing design patterns (State, Observer, Adapter, Strategy) and four code smells with possible refactorings.
