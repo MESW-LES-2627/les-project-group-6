@@ -565,3 +565,21 @@ but can we implement a true facade somewhere?
 #### Explanation of Changes
 
 Generated `apps/frontend/src/services/home.ts` (a Facade with one method per section of the home page), moved the loading rules out of `HomeView.vue` into it, added `home.spec.ts`, and wrote [design.md §5.2.6](../../design.md#526-one-call-per-section-of-the-home-page--facade).
+
+### 2026-12-15: Simpler English for the iteration 4 patterns and smells
+
+- **Date:** 2026-12-15
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** docs
+
+#### Prompt
+
+```text
+ok, so, for now we will not add anything, but, the iteration 4 in sections 5 and 6 of design.md are hard to understand. Can you have a simply b2 english level? with more easy explanation of what we did and why this is benefical?
+```
+
+#### Explanation of Changes
+
+Rewrote design.md §5.2 (Factory Method, Decorator, Builder, Chain of Responsibility, State, Facade) and §6.2 (feature envy, primitive obsession, large module) in simpler English, adding a "Why it helps" paragraph to each section. Headings, tables and links were kept so the table of contents still works.
