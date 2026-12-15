@@ -65,7 +65,12 @@ const SPRINT: ApiChallengeGroupDetail = {
   description: '',
   adminId: 'me',
   status: 'active',
-  challenge: { startDate: '2026-12-01', endDate: '2099-12-31', winMetric: 'minutes', metricGoal: 0 },
+  challenge: {
+    startDate: '2026-12-01',
+    endDate: '2099-12-31',
+    winMetric: 'minutes',
+    metricGoal: 0,
+  },
   members: [{ userId: 'me', role: 'admin', joinedAt: '2026-12-01T00:00:00Z' }],
   createdAt: '2026-12-01T00:00:00Z',
   standings: [
