@@ -491,3 +491,77 @@ Then: simplify the text, increase the architecture image, and add the design pat
 
 Generated a 16-slide presentation (Claude artifact) on the backend's bounded contexts, aggregates and patterns. Wrote the iteration 4 class and component diagrams as Mermaid ([class](../../oop_assets/class_diagram_iteration_4.md), [component](../../oop_assets/component_diagram_iteration_4.md)), rendered them to PNG, and added [design.md §2.2.5](../../design.md#225-iteration-4) and [§3.5](../../design.md#35-iteration-4) in plain language. Added the Builder and Chain of Responsibility sections to design.md §5, the Decorator to §5.3 and `ModerationState` to §5.1, from the code of PRs #267 and #269.
 
+
+### 2026-12-15: Clearer iteration 4 domain model text
+
+- **Date:** 2026-12-15
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** docs, architecture
+
+#### Prompt
+
+```text
+In docs/design.md section 2.2.5 (domain model of iteration 4) the explanations are hard to understand for people outside the project. Explain: the reading streak moved out of User to decouple statistics from the user; why groups now need a list of members; challenges now have more metrics and manually added books count if the group admin accepts them; remove the date period item; the friends' activity feed (queues/event streaming rejected because our scale is low); book genres and subjects used by the recommendation formula; pictures stored in Supabase buckets.
+```
+
+#### Explanation of Changes
+
+Rewrote the bullets of [design.md §2.2.5](../../design.md#225-iteration-4) in plain language with the reason behind each change, removed the `DatePeriod` bullet, and checked the facts against the code (activity query, storage bucket migrations).
+
+### 2026-12-15: Patterns and code smells split by iteration
+
+- **Date:** 2026-12-15
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** docs, architecture
+
+#### Prompt
+
+```text
+in index 5 and 6, we should also divide by iteration 3 and 4 (just these 2 iterations have code smells and design patterns)
+```
+
+#### Explanation of Changes
+
+Split [design.md §5 and §6](../../design.md#5-existing-design-pattern-instances) into Iteration 3 and Iteration 4 subsections, moved the iteration 4 Decorator and moderation State out of the iteration 3 sections into their own sections, and updated the table of contents and every link to the renumbered sections.
+
+### 2026-12-15: The frontend API split reclassified as a code smell
+
+- **Date:** 2026-12-15
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** docs, frontend
+
+#### Prompt
+
+```text
+The facade is not really a facade, right? When I think in facade I think in having a method that hides complexity, here the api.ts is just exporting everything without calling nothing.
+(then) yes
+```
+
+#### Explanation of Changes
+
+Moved the frontend API client split from design.md §5 (Facade) to §6.2.3 (large module, fixed by Extract Module), renumbered the iteration 4 patterns, fixed the links and removed the Facade wording from the READMEs, the `decoupling-patterns` skill and the `api.ts` comment.
+
+### 2026-12-15: Facade for the home page
+
+- **Date:** 2026-12-15
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** frontend, testing, docs
+
+#### Prompt
+
+```text
+but can we implement a true facade somewhere?
+(then) make sense, add this facade in a PR and add this as a pattern added in iteration 4
+```
+
+#### Explanation of Changes
+
+Generated `apps/frontend/src/services/home.ts` (a Facade with one method per section of the home page), moved the loading rules out of `HomeView.vue` into it, added `home.spec.ts`, and wrote [design.md §5.2.6](../../design.md#526-one-call-per-section-of-the-home-page--facade).

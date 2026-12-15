@@ -1,4 +1,4 @@
-// Facade: the single entry point views, stores and components use for the backend API.
+// The single import path views, stores and components use for the backend API (a barrel).
 // Each feature's endpoints and mappers live in their own module under `./api/`, all
 // built on the shared HTTP core in `./api/http.ts`; this file only re-exports them, so
 // callers (and tests that mock `@/services/api`) do not know how the client is split.

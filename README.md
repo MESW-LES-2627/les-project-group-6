@@ -79,7 +79,7 @@ See [docs/architecture/](docs/architecture/) for the infrastructure, API routes 
 │       │   ├── components/
 │       │   ├── views/             # one component per page
 │       │   ├── router/            # routes and auth guard
-│       │   ├── services/          # API client (api.ts facade + api/ per feature), auth, chat socket, image uploads
+│       │   ├── services/          # API client (api.ts re-exports + api/ per feature), home.ts facade, auth, chat socket, image uploads
 │       │   ├── stores/            # session store
 │       │   ├── utils/
 │       │   ├── types/

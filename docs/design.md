@@ -23,21 +23,28 @@ How Bookmarked is designed, and how that design changed from one iteration to th
    - [4.1. Scenario 1 — Adding book clubs (Iteration 1)](#41-scenario-1--adding-book-clubs-iteration-1)
    - [4.2. Scenario 2 — Adding reader badges (Iteration 2)](#42-scenario-2--adding-reader-badges-iteration-2)
 5. [Existing design pattern instances](#5-existing-design-pattern-instances)
-   - [5.1. Reading status transitions — State](#51-reading-status-transitions--state)
-   - [5.2. Reacting to domain events — Observer](#52-reacting-to-domain-events--observer)
-   - [5.3. Finding books outside our database — Adapter (port)](#53-finding-books-outside-our-database--adapter-port)
-   - [5.4. Scoring the challenge leaderboard (Strategy)](#54-scoring-the-challenge-leaderboard-strategy)
-   - [5.5. Creating the scoring strategies — Factory Method](#55-creating-the-scoring-strategies--factory-method)
-   - [5.6. One entry point for the backend API in the frontend — Facade](#56-one-entry-point-for-the-backend-api-in-the-frontend--facade)
-   - [5.7. Assembling the API one context at a time — Builder](#57-assembling-the-api-one-context-at-a-time--builder)
-   - [5.8. Checking books added by hand — Chain of Responsibility](#58-checking-books-added-by-hand--chain-of-responsibility)
+   - [5.1. Iteration 3](#51-iteration-3)
+     - [5.1.1. Reading status transitions — State](#511-reading-status-transitions--state)
+     - [5.1.2. Reacting to domain events — Observer](#512-reacting-to-domain-events--observer)
+     - [5.1.3. Finding books outside our database — Adapter (port)](#513-finding-books-outside-our-database--adapter-port)
+     - [5.1.4. Scoring the challenge leaderboard — Strategy](#514-scoring-the-challenge-leaderboard--strategy)
+   - [5.2. Iteration 4](#52-iteration-4)
+     - [5.2.1. Creating the scoring strategies — Factory Method](#521-creating-the-scoring-strategies--factory-method)
+     - [5.2.2. Caching the book catalogue — Decorator](#522-caching-the-book-catalogue--decorator)
+     - [5.2.3. Assembling the API one context at a time — Builder](#523-assembling-the-api-one-context-at-a-time--builder)
+     - [5.2.4. Checking books added by hand — Chain of Responsibility](#524-checking-books-added-by-hand--chain-of-responsibility)
+     - [5.2.5. Moderating books added by hand — State](#525-moderating-books-added-by-hand--state)
+     - [5.2.6. One call per section of the home page — Facade](#526-one-call-per-section-of-the-home-page--facade)
 6. [Existing code smells and possible refactorings](#6-existing-code-smells-and-possible-refactorings)
-   - [6.1. Shotgun surgery: the streak rules](#61-shotgun-surgery-the-streak-rules)
-   - [6.2. Duplicated code: challenge and round periods](#62-duplicated-code-challenge-and-round-periods)
-   - [6.3. Duplicated code: group membership](#63-duplicated-code-group-membership)
-   - [6.4. Duplicated code: profile visibility (fixed)](#64-duplicated-code-profile-visibility-fixed)
-   - [6.5. Feature envy and long method: the profile's friendship status](#65-feature-envy-and-long-method-the-profiles-friendship-status)
-   - [6.6. Primitive obsession: typed usernames](#66-primitive-obsession-typed-usernames)
+   - [6.1. Iteration 3](#61-iteration-3)
+     - [6.1.1. Shotgun surgery: the streak rules](#611-shotgun-surgery-the-streak-rules)
+     - [6.1.2. Duplicated code: challenge and round periods](#612-duplicated-code-challenge-and-round-periods)
+     - [6.1.3. Duplicated code: group membership](#613-duplicated-code-group-membership)
+     - [6.1.4. Duplicated code: profile visibility (fixed)](#614-duplicated-code-profile-visibility-fixed)
+   - [6.2. Iteration 4](#62-iteration-4)
+     - [6.2.1. Feature envy and long method: the profile's friendship status](#621-feature-envy-and-long-method-the-profiles-friendship-status)
+     - [6.2.2. Primitive obsession: typed usernames](#622-primitive-obsession-typed-usernames)
+     - [6.2.3. Large module: the frontend API client](#623-large-module-the-frontend-api-client)
 
 ## 1. Project overview
 
@@ -118,9 +125,9 @@ The domain model at the end of iteration 3 (`iter-3`), following the [iteration 
 ##### What changed from iteration 2
 
 - **ChatMessage records edits (new).** A text message now stores `editedAt` and exposes `editBy(userId, body, now)`. Only the author may edit, and a system or deleted message cannot be edited; the admin's extra power stays delete, not rewrite. The body is now mutable through the entity, so the rule lives in one place instead of the route or service.
-- **GroupRoster is the shared membership read model.** The pending-invite list (`GET /groups/:id/invites`) and the group membership service use the same small view of a group (id, name, kind, admin, members). This keeps invites and membership changes from loading the whole `ChallengeGroup` or `BookClub` aggregate; the chat has its own smaller `GroupMembership` port because it only needs the reader's role. The abstract `Group` in the diagram is still the target shared model; in code membership is duplicated (see [6.3](#63-duplicated-code-group-membership)).
-- **The leaderboard Strategy is part of the model.** `ScoreStrategy` with `CountedMinutesScore` makes the win metric an interchangeable algorithm ([5.4](#54-scoring-the-challenge-leaderboard-strategy)); `WinMetric` names the variant.
-- **Profile visibility is a Specification.** `CanViewProfile` answers "may this reader see that profile?" for both the profile page and a profile's reviews, replacing the duplicated rule ([6.4](#64-duplicated-code-profile-visibility-fixed)).
+- **GroupRoster is the shared membership read model.** The pending-invite list (`GET /groups/:id/invites`) and the group membership service use the same small view of a group (id, name, kind, admin, members). This keeps invites and membership changes from loading the whole `ChallengeGroup` or `BookClub` aggregate; the chat has its own smaller `GroupMembership` port because it only needs the reader's role. The abstract `Group` in the diagram is still the target shared model; in code membership is duplicated (see [6.1.3](#613-duplicated-code-group-membership)).
+- **The leaderboard Strategy is part of the model.** `ScoreStrategy` with `CountedMinutesScore` makes the win metric an interchangeable algorithm ([5.1.4](#514-scoring-the-challenge-leaderboard--strategy)); `WinMetric` names the variant.
+- **Profile visibility is a Specification.** `CanViewProfile` answers "may this reader see that profile?" for both the profile page and a profile's reviews, replacing the duplicated rule ([6.1.4](#614-duplicated-code-profile-visibility-fixed)).
 - **No new aggregates.** Continuing a reading session, adding a book from the library and listing pending invites are application-service behaviour on the existing `ReadingSession`, `ReadingStatus`, `Book` and `GroupInvite` classes.
 
 #### 2.2.5. Iteration 4
@@ -131,16 +138,16 @@ The domain model at the end of iteration 4 ([Mermaid source](oop_assets/class_di
 
 ##### What changed from iteration 3
 
-- **ReadingStreak is its own class.** The streak moved out of `User`. It counts a reading day when it hears that a session finished or that the reader made progress, so the reading code no longer knows the streak rules.
-- **Groups share a membership list instead of a base class.** `ChallengeGroup` and `BookClub` both hold a `MembershipList` with the member and admin rules. Groups can now be public or invite only, and have a cover picture.
-- **Challenges can be won on minutes, pages or books.** Each one is a scoring strategy. Books a reader added themselves count once the admin approves them (`GroupBookRequest`).
-- **Challenge and round dates share one class**, `DatePeriod`.
+- **The reading streak is no longer part of the user.** Until iteration 3 the streak (current streak, longest streak, last day read) was stored as fields of `User`, so the user's profile and the user's statistics were one class. We moved it to its own class, `ReadingStreak`, in the Statistics part of the app. The profile (name, bio, photo) rarely changes, while the streak rules change often (for example a planned "streak freeze"). Keeping them apart means we can change the streak and the other statistics without touching the user, and saving a profile can no longer overwrite the streak by mistake. The streak also stopped being called by the reading code: it listens for "a session finished" and "the reader made progress" and decides by itself whether that day counts.
+- **Every group keeps its members in one shared `MembershipList`.** Before, each kind of group (`ChallengeGroup` and `BookClub`) kept its own private list of members and its own copy of the rules about them: who is a member, who is the admin, and that the admin cannot leave while others remain. It worked, but the same rules were written three times (the two groups and the read-only view of a group used by invites), and a change to one rule had to be made in every copy. `MembershipList` now holds the members and these rules once, and both kinds of group use it. A future third kind of group gets the same rules for free.
+- **Groups can be public or invite only, and have a cover picture.**
+- **Challenges can be won on minutes, pages or books.** Until iteration 3 a challenge could only rank its members by minutes read. Now the admin chooses the metric when creating the challenge, and each metric is a separate scoring class (Strategy, [5.1.4](#514-scoring-the-challenge-leaderboard--strategy)). A reader can also count a book they added by hand, but only after the group admin accepts it (`GroupBookRequest`), so nobody wins with a made-up book.
 - **More events.** Finishing a session also moves the book to the page where the reader stopped, and a book is marked finished when the last page is reached. Creating a challenge, starting a round or opening a vote posts a message in the group chat.
 - **Users have a bio and a profile photo**, and can make their profile public or private.
-- **Books have genres and subjects**, used by the For you recommendations.
-- **Pictures** (chat, group covers, book covers, profile photos) are uploaded straight to storage.
+- **Books have genres and subjects.** Open Library already returned them, but we did not save them. We now store them with each book and use them in the formula of the For you recommendations, which suggests books with the same genres and subjects as the ones the reader already read.
+- **Pictures are stored in Supabase Storage buckets.** The app uploads them straight to the bucket and the database only keeps their address. There is one bucket per kind of picture: `chat-media` (private), `group-covers`, `book-covers` and `avatars` (profile photos).
 - **Moderation of books added by hand (new).** A book a reader adds by hand has a `ModerationState` (pending review, flagged, checks passed, approved, rejected). Saving it publishes `BookAddedManually`, and a `ModerationChain` runs two automatic checks (duplicate title, ISBN against Open Library). Only a platform admin approves or rejects it.
-- **Friends' activity feed.** It lists the reviews and finished books of a reader's friends. It is a query over existing data, not a new class with its own table.
+- **Friends' activity feed (new).** The activity section of the home page shows what a reader's friends are doing: the reviews they wrote and the books they finished. The feed reads these straight from the tables that already store reviews and reading statuses. A message queue or an event stream (publishing each activity and building the feed from it) is the usual design for large apps, but at our scale it would add infrastructure we do not need, so we kept it as a simple database query.
 
 ## 3. High-level architecture
 
@@ -268,7 +275,7 @@ Readers will earn **badges** for reading achievements (F-GAM-01), starting with 
 
 #### Coupling and cohesion analysis
 
-Copying the streak approach (each module calls Badges directly) would make four modules depend on the part that changes most. Letting Badges **listen to events** removes those links: the other modules only publish small events (`SessionCompleted`, `MemberJoined` and a new `StreakExtended`) that rarely change, and everything about badges lives in one cohesive module. What does not improve is the streak itself: Reading session and Reading status still know its rules (see [6.1](#61-shotgun-surgery-the-streak-rules)).
+Copying the streak approach (each module calls Badges directly) would make four modules depend on the part that changes most. Letting Badges **listen to events** removes those links: the other modules only publish small events (`SessionCompleted`, `MemberJoined` and a new `StreakExtended`) that rarely change, and everything about badges lives in one cohesive module. What does not improve is the streak itself: Reading session and Reading status still know its rules (see [6.1.1](#611-shotgun-surgery-the-streak-rules)).
 
 #### Alternatives, decision, and consequences
 
@@ -283,13 +290,17 @@ Copying the streak approach (each module calls Badges directly) would make four 
 
 ## 5. Existing design pattern instances
 
-### 5.1. Reading status transitions — State
+### 5.1. Iteration 3
 
-#### Problem in context
+The four patterns documented in iteration 3. Later changes to them are marked *(iteration 4)*.
+
+#### 5.1.1. Reading status transitions — State
+
+##### Problem in context
 
 A book in a reader's library is Not started, In progress, Finished or Did not finish. Each status allows different changes (only an in-progress book tracks pages, only some statuses allow a review), and a chain of `if`/`switch` on a status string would repeat these rules in every method.
 
-#### The pattern: selection and implementation
+##### The pattern: selection and implementation
 
 **Pattern and rationale.** State: each status is a class that decides which transitions and actions it allows, so `ReadingStatus` just delegates to its current state.
 
@@ -301,21 +312,19 @@ A book in a reader's library is Not started, In progress, Finished or Did not fi
 | State | [`ReadingState`](../apps/backend/src/features/reading/status/reading-state.ts) (abstract) | Declares the transitions and the flags `tracksProgress` and `allowsReview` |
 | Concrete states | `NotStarted`, `InProgress`, `Finished`, `DidNotFinish` in [`reading-state.ts`](../apps/backend/src/features/reading/status/reading-state.ts) | Each returns the next state or throws `InvalidReadingTransitionError` |
 
-**Second instance (iteration 4): book moderation.** A book added by hand has a [`ModerationState`](../apps/backend/src/features/book/moderation/moderation-state.ts): `PendingReview`, `Flagged`, `ChecksPassed`, `Approved` or `Rejected`. Each state says which changes it allows (only a pending book can be flagged or passed by the checks, only an admin approves or rejects) and whether other readers can see the book (`isPublic`). The base class rejects every change, and each state allows only its own.
+**Illustration:** the `ReadingStatus` and `ReadingState` classes in the [iteration 2 class diagram](#223-iteration-2).
 
-**Illustration:** the `ReadingStatus` and `ReadingState` classes in the [iteration 2 class diagram](#223-iteration-2), and `ModerationState` in the [iteration 4 class diagram](#225-iteration-4).
-
-#### Consequences and alternatives
+##### Consequences and alternatives
 
 A new status is one new class; invalid transitions are rejected in one place. The cost is more classes than a single enum. A status enum with a transition table was the alternative, simpler but it spreads the per-status flags around.
 
-### 5.2. Reacting to domain events — Observer
+#### 5.1.2. Reacting to domain events — Observer
 
-#### Problem in context
+##### Problem in context
 
 When a member joins a group, the chat announces them and a book club adds its round book to their library. When an admin creates a group, starts a round or opens a vote, the chat posts a system message, and in-app notifications (F-NOT-01) and the group activity feed (F-SOC-03) are planned to react to the same moments. When a reader adds a book by hand, the automatic moderation checks run. The invite, the group use cases and the session should not know who reacts.
 
-#### The pattern: selection and implementation
+##### The pattern: selection and implementation
 
 **Pattern and rationale.** Observer: the subject keeps a list of listeners and notifies them with a small event; new reactions are added without changing the subject.
 
@@ -326,22 +335,22 @@ When a member joins a group, the chat announces them and a book club adds its ro
 | Subject | [`GroupInviteService`](../apps/backend/src/features/groups/invite/group-invite-service.ts), [`ChallengeGroupService`](../apps/backend/src/features/groups/challenge/challenge-group-service.ts), [`BookClubService`](../apps/backend/src/features/groups/book-club/book-club-service.ts), [`BookPollService`](../apps/backend/src/features/groups/book-club/book-poll-service.ts), [`ReadingSessionService`](../apps/backend/src/features/reading/session/reading-session-service.ts), [`ReadingStatusService`](../apps/backend/src/features/reading/status/reading-status-service.ts), [`BookService`](../apps/backend/src/features/book/book-service.ts) | Notify every listener after an invite is accepted, a group is created, a round starts, a vote opens, a session finishes, a library entry is saved or a book is added by hand |
 | Event | `MemberJoined` in [`group.ts`](../apps/backend/src/features/groups/group/group.ts), `GroupEvent` (`challenge-created`, `club-started`, `round-started`, `voting-opened`) in [`group-events.ts`](../apps/backend/src/features/groups/group/group-events.ts), `SessionCompleted` in [`reading-session-service.ts`](../apps/backend/src/features/reading/session/reading-session-service.ts), `ProgressRecorded` in [`reading-status.ts`](../apps/backend/src/features/reading/status/reading-status.ts), `BookAddedManually` in [`book-events.ts`](../apps/backend/src/features/book/book-events.ts) | Plain values: ids, dates and the entry before and after |
 | Observer | `MemberJoinedListener`, `GroupEventListener`, `SessionCompletedListener`, `ProgressRecordedListener`, `BookAddedManuallyListener` | One method each: `memberJoined(event)`, `groupChanged(event)`, `sessionCompleted(event)`, `progressRecorded(event)`, `bookAddedManually(event)` |
-| Concrete observers | [`JoinAnnouncer`](../apps/backend/src/features/groups/chat/join-announcer.ts), [`GroupAnnouncer`](../apps/backend/src/features/groups/chat/group-announcer.ts), [`BookClubService`](../apps/backend/src/features/groups/book-club/book-club-service.ts), [`ReadingStatusService`](../apps/backend/src/features/reading/status/reading-status-service.ts), [`StreakService`](../apps/backend/src/features/statistics/streak-service.ts), [`PreModerationListener`](../apps/backend/src/features/book/moderation/pre-moderation-listener.ts) | Post "X joined the group"; post the system message of each group event (iteration 4, the wording moved out of the group services); add the round book to the new member's library; move the library entry to the page a session ended on (`SessionCompleted` now carries `endPage`, iteration 4); count the day for the streak (iteration 4, [6.1](#61-shotgun-surgery-the-streak-rules)); run the moderation checks on a book added by hand (iteration 4, [5.8](#58-checking-books-added-by-hand--chain-of-responsibility)) |
+| Concrete observers | [`JoinAnnouncer`](../apps/backend/src/features/groups/chat/join-announcer.ts), [`GroupAnnouncer`](../apps/backend/src/features/groups/chat/group-announcer.ts), [`BookClubService`](../apps/backend/src/features/groups/book-club/book-club-service.ts), [`ReadingStatusService`](../apps/backend/src/features/reading/status/reading-status-service.ts), [`StreakService`](../apps/backend/src/features/statistics/streak-service.ts), [`PreModerationListener`](../apps/backend/src/features/book/moderation/pre-moderation-listener.ts) | Post "X joined the group"; post the system message of each group event (iteration 4, the wording moved out of the group services); add the round book to the new member's library; move the library entry to the page a session ended on (`SessionCompleted` now carries `endPage`, iteration 4); count the day for the streak (iteration 4, [6.1.1](#611-shotgun-surgery-the-streak-rules)); run the moderation checks on a book added by hand (iteration 4, [5.2.4](#524-checking-books-added-by-hand--chain-of-responsibility)) |
 | Wiring | [`ApiBuilder`](../apps/backend/src/api/api-builder.ts) | Builds the listener lists when the app starts |
 
 **Illustration:** the dotted event arrows in the [iteration 2 class diagram](#223-iteration-2).
 
-#### Consequences and alternatives
+##### Consequences and alternatives
 
-Subjects do not depend on their observers, which is what makes the badges decision ([4.2](#42-scenario-2--adding-reader-badges-iteration-2)) cheap. Listeners run in the same request, so a failing listener must be guarded, and the wiring is manual. Direct calls were the alternative; the streak used them until iteration 4 ([6.1](#61-shotgun-surgery-the-streak-rules)), and the group services called the chat's `postSystem` with their own sentences until iteration 4 too. With `GroupEvent`, a notification listener for F-NOT-01 is one new class registered in `ApiBuilder.withGroups()`; the group services do not change. The events are a single union with a `kind` so one listener interface covers them; the announcer's `switch` on `kind` is the price, kept in the presentation side.
+Subjects do not depend on their observers, which is what makes the badges decision ([4.2](#42-scenario-2--adding-reader-badges-iteration-2)) cheap. Listeners run in the same request, so a failing listener must be guarded, and the wiring is manual. Direct calls were the alternative; the streak used them until iteration 4 ([6.1.1](#611-shotgun-surgery-the-streak-rules)), and the group services called the chat's `postSystem` with their own sentences until iteration 4 too. With `GroupEvent`, a notification listener for F-NOT-01 is one new class registered in `ApiBuilder.withGroups()`; the group services do not change. The events are a single union with a `kind` so one listener interface covers them; the announcer's `switch` on `kind` is the price, kept in the presentation side.
 
-### 5.3. Finding books outside our database — Adapter (port)
+#### 5.1.3. Finding books outside our database — Adapter (port)
 
-#### Problem in context
+##### Problem in context
 
 When a search finds few local books, the backend asks Open Library. Its JSON format and HTTP details should not leak into the book use cases, and tests should run without the network.
 
-#### The pattern: selection and implementation
+##### The pattern: selection and implementation
 
 **Pattern and rationale.** Adapter behind a port: the book service depends on a small `BookCatalog` interface; an adapter translates Open Library's API to it.
 
@@ -350,25 +359,24 @@ When a search finds few local books, the backend asks Open Library. Its JSON for
 | Pattern role | Concrete implementation | Explanation |
 | --- | --- | --- |
 | Target (port) | [`BookCatalog`](../apps/backend/src/features/book/book-catalog.ts) | `search(query, limit)` returns `CatalogBook[]` |
-| Adapter | [`OpenLibraryCatalog`](../apps/backend/src/features/book/open-library-catalog.ts) | Calls Open Library, maps its documents to `CatalogBook`, 3 s timeout; [`CachedBookCatalog`](../apps/backend/src/features/book/cached-book-catalog.ts) wraps it with a 1 h cache (Decorator) |
+| Adapter | [`OpenLibraryCatalog`](../apps/backend/src/features/book/open-library-catalog.ts) | Calls Open Library, maps its documents to `CatalogBook`, 3 s timeout; the cache around it is the Decorator of [5.2.2](#522-caching-the-book-catalogue--decorator) |
 | Adaptee | Open Library search API | External HTTP service |
 | Client | [`BookService`](../apps/backend/src/features/book/book-service.ts) | Uses the catalogue only when fewer than 5 local results are found; works without one in tests |
 
 **Illustration:** `BookCatalog` and `OpenLibraryCatalog` in the [iteration 2 class diagram](#223-iteration-2).
 
-#### Consequences and alternatives
+##### Consequences and alternatives
 
 Another catalogue (for example Google Books) is one new adapter; the service and its tests do not change. Calling Open Library directly from the service was simpler but would tie the use case to one external API.
 
-**Decorator on the same port (iteration 4).** The 1 h cache used to live inside `OpenLibraryCatalog`, mixing HTTP and caching. [`CachedBookCatalog`](../apps/backend/src/features/book/cached-book-catalog.ts) now implements `BookCatalog`, wraps any other catalogue and answers repeated searches and ISBN lookups from the cache. The adapter only talks to Open Library, and a new catalogue gets the cache for free. Empty answers and `unavailable` lookups are not cached, so a catalogue that was down is asked again.
 
-### 5.4. Scoring the challenge leaderboard (Strategy)
+#### 5.1.4. Scoring the challenge leaderboard — Strategy
 
-#### Problem in context
+##### Problem in context
 
 A challenge can be won on minutes, pages or books (`WIN_METRICS` in [`challenge-group.ts`](../apps/backend/src/features/groups/challenge/challenge-group.ts)). Minutes came first (iteration 3); pages and books followed in iteration 4, and a streak metric was cut to the extras. A single `scoreFor(metric)` method with a `switch` would put every metric's query in one class and force edits there whenever a metric is added.
 
-#### The pattern: selection and implementation
+##### The pattern: selection and implementation
 
 **Pattern and rationale.** Strategy: each win metric is an interchangeable scoring algorithm behind one small interface; `StandingsQuery` picks the strategy for the challenge's metric and does not know how the score is calculated.
 
@@ -378,22 +386,26 @@ A challenge can be won on minutes, pages or books (`WIN_METRICS` in [`challenge-
 | --- | --- | --- |
 | Strategy | [`ScoreStrategy`](../apps/backend/src/features/groups/challenge/standings-query.ts) | One method, `byBook(group, memberIds)`, returning each member's per-book score |
 | Concrete strategy | [`CountedMinutesScore`, `PagesReadScore`, `BooksFinishedScore`](../apps/backend/src/features/groups/challenge/standings-query.ts) | Counted minutes and pages of sessions through `ReadingActivityQuery`, finished books through `ReadingProgressQuery`; the shared per-member, per-book skeleton is the Template Method `PerBookScore` |
-| Context | [`StandingsQuery`](../apps/backend/src/features/groups/challenge/standings-query.ts) | Receives the strategies (built by the factory of [5.5](#55-creating-the-scoring-strategies--factory-method)) and looks up `strategies[winMetric]` |
+| Context | [`StandingsQuery`](../apps/backend/src/features/groups/challenge/standings-query.ts) | Receives the strategies (built by the factory of [5.2.1](#521-creating-the-scoring-strategies--factory-method)) and looks up `strategies[winMetric]` |
 | Variant key | [`WinMetric`](../apps/backend/src/features/groups/challenge/challenge-group.ts) | `minutes`, `pages`, `books`; validates the metric coming from the API |
 
 **Illustration:** `ScoreStrategy` and `CountedMinutesScore` in the [iteration 3 class diagram](#224-iteration-3).
 
-#### Consequences and alternatives
+##### Consequences and alternatives
 
 A new metric is one new class registered in the factory; `StandingsQuery` and the leaderboard view do not change. The cost is one interface and a map, which paid off when pages and books were added. The alternative, a `switch` on the metric inside `StandingsQuery`, is shorter now but becomes the place every metric edits, which is exactly the open/closed problem the State pattern avoids for reading statuses.
 
-### 5.5. Creating the scoring strategies — Factory Method
+### 5.2. Iteration 4
 
-#### Problem in context
+The patterns added in iteration 4. The split of the frontend API client, first written up as a Facade, is a refactoring and is in [6.2.3](#623-large-module-the-frontend-api-client); the Facade is now the home page one of [5.2.6](#526-one-call-per-section-of-the-home-page--facade).
 
-Each scoring strategy of [5.4](#54-scoring-the-challenge-leaderboard-strategy) reads through a Reading port (`ReadingActivityQuery` or `ReadingProgressQuery`). Until iteration 4, `StandingsQuery` built its own strategies and each strategy defaulted to `new DrizzleReadingActivityQuery(db)` (and [`ClubProgressQuery`](../apps/backend/src/features/groups/book-club/club-progress-query.ts) did the same). The Groups context chose Reading's database implementation, `server.ts` built a second copy of the same queries for the Reading routes, and a test could not give a strategy a fake port.
+#### 5.2.1. Creating the scoring strategies — Factory Method
 
-#### The pattern: selection and implementation
+##### Problem in context
+
+Each scoring strategy of [5.1.4](#514-scoring-the-challenge-leaderboard--strategy) reads through a Reading port (`ReadingActivityQuery` or `ReadingProgressQuery`). Until iteration 4, `StandingsQuery` built its own strategies and each strategy defaulted to `new DrizzleReadingActivityQuery(db)` (and [`ClubProgressQuery`](../apps/backend/src/features/groups/book-club/club-progress-query.ts) did the same). The Groups context chose Reading's database implementation, `server.ts` built a second copy of the same queries for the Reading routes, and a test could not give a strategy a fake port.
+
+##### The pattern: selection and implementation
 
 **Pattern and rationale.** Factory Method, in its static form ([refactoring.guru](https://refactoring.guru/design-patterns/factory-method)): one creation function owns the knowledge of which strategy serves which metric and what each one needs. The composition root passes in the Reading ports it chose; the Groups classes only see the interfaces.
 
@@ -406,40 +418,40 @@ Each scoring strategy of [5.4](#54-scoring-the-challenge-leaderboard-strategy) r
 | Concrete products | `CountedMinutesScore`, `PagesReadScore`, `BooksFinishedScore` | Take their port in the constructor; no defaults |
 | Inputs | `ReadingSources` (`activity`, `progress`) | The Reading ports, built once in [`server.ts`](../apps/backend/src/server.ts) and shared with the Reading routes and `ClubProgressQuery` |
 
-#### Consequences and alternatives
+##### Consequences and alternatives
 
 The Groups context no longer imports any `Drizzle*` class from Reading, only its ports, and an integration test builds the leaderboard with a fake `ReadingActivityQuery` ([`standings-query.test.ts`](../apps/backend/tests/integration/standings-query.test.ts)). Callers must now pass the strategies: tests use the helpers in [`reading-queries.ts`](../apps/backend/tests/helpers/reading-queries.ts). Rejected: an Abstract Factory for the whole Drizzle/in-memory family (the `ApiBuilder` dependencies already let tests swap one piece at a time) and keeping the default parameters (they hid which implementation was used).
 
-### 5.6. One entry point for the backend API in the frontend — Facade
+#### 5.2.2. Caching the book catalogue — Decorator
 
-#### Problem in context
+##### Problem in context
 
-Until iteration 4, `apps/frontend/src/services/api.ts` was a single 1,725-line module with 138 exports: the HTTP core (token, timeout, `401` handling, `ApiError`), the endpoints of every feature and the mapping of API answers to screen types. It is imported by 73 files and mocked by 31 test files. A change to how a challenge card reads touched the same file as the authentication headers, and anyone editing it saw every feature at once.
+Open Library is slow and sometimes down, so repeated searches and ISBN lookups are cached for one hour. Until iteration 4 the cache lived inside `OpenLibraryCatalog`, which mixed two jobs (talking HTTP and caching), and another catalogue would have needed its own copy of the cache.
 
-#### The pattern: selection and implementation
+##### The pattern: selection and implementation
 
-**Pattern and rationale.** Facade ([refactoring.guru](https://refactoring.guru/design-patterns/facade)): the subsystem is split by feature, and one simple entry point stays in front of it. Callers keep importing `@/services/api` and do not know how the client is organised.
+**Pattern and rationale.** Decorator ([refactoring.guru](https://refactoring.guru/design-patterns/decorator)): a class with the same interface wraps the real catalogue and adds the cache around it. The book service does not know whether it talks to a cached catalogue or not.
 
 **Mapping to the implementation.**
 
 | Pattern role | Concrete implementation | Explanation |
 | --- | --- | --- |
-| Facade | [`services/api.ts`](../apps/frontend/src/services/api.ts) | Only re-exports; keeps the export list it had before the split |
-| Subsystem classes | [`services/api/`](../apps/frontend/src/services/api/) `account`, `library`, `reading-sessions`, `groups`, `book-clubs`, `chat`, `uploads`, `books`, `reviews`, `social`, `health` | One module per feature: its endpoints, API types and mappers |
-| Shared core | [`services/api/http.ts`](../apps/frontend/src/services/api/http.ts) | `apiFetch`, `ensureOk`, `getJson`, `sendJson`; not re-exported by the facade, so views cannot bypass the feature functions |
-| Clients | Views, components, the session store | Unchanged imports from `@/services/api` |
+| Component | [`BookCatalog`](../apps/backend/src/features/book/book-catalog.ts) | The port of [5.1.3](#513-finding-books-outside-our-database--adapter-port): `search` and `lookupIsbn` |
+| Concrete component | [`OpenLibraryCatalog`](../apps/backend/src/features/book/open-library-catalog.ts) | Only talks to Open Library |
+| Decorator | [`CachedBookCatalog`](../apps/backend/src/features/book/cached-book-catalog.ts) | Implements `BookCatalog`, wraps any other catalogue and answers repeated calls from a 1 h cache |
+| Wiring | [`server.ts`](../apps/backend/src/server.ts) | `new CachedBookCatalog(new OpenLibraryCatalog(...))` |
 
-#### Consequences and alternatives
+##### Consequences and alternatives
 
-A feature's endpoints change in one small file, and the HTTP core changes in one place that the views cannot reach. No caller and no test mock changed, which is the evidence that the facade hides the split. The cost is twelve files instead of one, and a re-export list to keep in step when a feature module is added. Rejected: making views import the feature modules directly (73 imports and 31 mocks to change for no behaviour gain) and one class per feature (the module functions already group them; classes would add `new` calls without state).
+The adapter only talks to Open Library, and a new catalogue gets the cache for free. Empty answers and `unavailable` lookups are not cached, so a catalogue that was down is asked again. Rejected: keeping the cache inside the adapter (two reasons to change one class) and a shared cache in front of every HTTP call (too broad for one external API).
 
-### 5.7. Assembling the API one context at a time — Builder
+#### 5.2.3. Assembling the API one context at a time — Builder
 
-#### Problem in context
+##### Problem in context
 
 `apiRouter()` was one 250-line function. It read 33 optional dependencies and mounted each feature behind an `if` over the repositories it needed. Shared parts (the streak service, the chat, image uploads) were built early and used much later, so moving a block could break another feature or make a route public by mistake.
 
-#### The pattern: selection and implementation
+##### The pattern: selection and implementation
 
 **Pattern and rationale.** Builder ([refactoring.guru](https://refactoring.guru/design-patterns/builder)): the router is built step by step, one step per bounded context, and `build()` returns the finished product.
 
@@ -451,17 +463,17 @@ A feature's endpoints change in one small file, and the HTTP core changes in one
 | Product | Express `Router` from `build()` | Public routes first, then the authentication guard in front of every other route |
 | Director | [`apiRouter(deps)`](../apps/backend/src/api/router.ts) | Calls every step in order for the full API; tests call only the steps they need |
 
-#### Consequences and alternatives
+##### Consequences and alternatives
 
 A new context is one new `with...()` step, and the order of the steps no longer decides what is public. Tests build a small API with only the contexts they check ([`api-builder.test.ts`](../apps/backend/tests/unit/api-builder.test.ts)). The cost is one more class to read before the routes. Rejected: a DI container (a new library for wiring that fits in one class) and keeping the single function (every new feature made it longer).
 
-### 5.8. Checking books added by hand — Chain of Responsibility
+#### 5.2.4. Checking books added by hand — Chain of Responsibility
 
-#### Problem in context
+##### Problem in context
 
 A reader can add a book that no catalogue knows (F-BOOK-02). Before other readers can see it, a platform admin approves it (#180, #181). Automatic checks help the admin: is it a duplicate of a book we already have, and does its ISBN belong to a different book? The checks must run in a fixed order, cheap ones first, and adding a check should not change the others. See [ADR-0007](architecture/adr/0007-moderation-of-manually-added-books.md).
 
-#### The pattern: selection and implementation
+##### The pattern: selection and implementation
 
 **Pattern and rationale.** Chain of Responsibility ([refactoring.guru](https://refactoring.guru/design-patterns/chain-of-responsibility)): each check is a handler; the chain passes the book along until a check does not pass.
 
@@ -474,13 +486,65 @@ A reader can add a book that no catalogue knows (F-BOOK-02). Before other reader
 | Chain | [`ModerationChain`](../apps/backend/src/features/book/moderation/moderation-chain.ts) | Runs the list in order and stops at the first result that is not `pass`; a check that throws counts as `unknown` |
 | Client | [`PreModerationListener`](../apps/backend/src/features/book/moderation/pre-moderation-listener.ts) | Runs the chain after `BookAddedManually` (Observer) and moves the book's `ModerationState` to flagged or checks passed |
 
-#### Consequences and alternatives
+##### Consequences and alternatives
 
 A new check is one class added to the list in `ApiBuilder.withBooks()`; the other checks do not change. The checks only flag: the final decision stays with an admin, so a wrong flag costs a review, not a lost book. The chain is a list instead of handlers linked to each other, which is simpler to reorder. Rejected: one method with every check in a row (grows with each check), using the chain for the whole "checks then admin" flow (the admin acts later from a queue, not in the same call), and an AI check (no paid AI service in a university project; see the ADR amendment).
 
+#### 5.2.5. Moderating books added by hand — State
+
+##### Problem in context
+
+A book a reader adds by hand goes through review before other readers can see it: pending review, then flagged or checks passed by the automatic checks of [5.2.4](#524-checking-books-added-by-hand--chain-of-responsibility), then approved or rejected by a platform admin. Each status allows different changes and decides whether the book is public. Checking a status string in every method would repeat these rules.
+
+##### The pattern: selection and implementation
+
+**Pattern and rationale.** State, the same pattern as the reading statuses of [5.1.1](#511-reading-status-transitions--state): each moderation status is a class that knows which changes it allows.
+
+**Mapping to the implementation.**
+
+| Pattern role | Concrete implementation | Explanation |
+| --- | --- | --- |
+| Context | [`Book`](../apps/backend/src/features/book/book.ts) | Holds its `moderation` state (none for catalogue books) and moves to the state each change returns |
+| State | [`ModerationState`](../apps/backend/src/features/book/moderation/moderation-state.ts) (abstract) | Declares `flag`, `passChecks`, `approve`, `reject` and `isPublic`; by default every change is rejected with `InvalidModerationTransitionError` |
+| Concrete states | `PendingReview`, `Flagged`, `ChecksPassed`, `Approved`, `Rejected` | Each allows only its own changes: only a pending book can be flagged or passed by the checks, and only a book waiting for an admin can be approved or rejected |
+
+**Illustration:** `ModerationState` in the [iteration 4 class diagram](#225-iteration-4).
+
+##### Consequences and alternatives
+
+A new status is one new class, and an invalid change is rejected in one place. Because the base class rejects everything, a new state is safe by default. Rejected: a status column with `if` checks in the moderation service (the rules would spread over the service and the queue).
+
+#### 5.2.6. One call per section of the home page — Facade
+
+##### Problem in context
+
+The home page (F-HOME-01) shows the book being read, the running session, the reader's challenges and book clubs, friend requests and group invites, the streak and trending books. To fill it, [`HomeView.vue`](../apps/frontend/src/views/HomeView.vue) called 12 API functions from six features and decided by itself in what order to call them and which failures to ignore: fetch the session's book only when it is not in the library, load each running challenge one by one to get its standings, and show nothing (instead of an error) when requests or invites fail. The view was 948 lines and these rules could only be tested by mounting the whole page.
+
+##### The pattern: selection and implementation
+
+**Pattern and rationale.** Facade ([refactoring.guru](https://refactoring.guru/design-patterns/facade)): one object gives the page a simple interface to a complex subsystem. Each method does the work of one section of the page, calls the endpoints it needs and returns data ready to show, so the view only renders.
+
+**Mapping to the implementation.**
+
+| Pattern role | Concrete implementation | Explanation |
+| --- | --- | --- |
+| Facade | [`home`](../apps/frontend/src/services/home.ts) in `services/home.ts` | `bedside()`, `groups(meId)`, `requests()`, `streak()`, `trending()`, `answerFriendRequest(id, accept)`, `answerGroupInvite(id, accept)` |
+| Subsystem | The feature modules of [`services/api/`](../apps/frontend/src/services/api/) (`library`, `reading-sessions`, `books`, `groups`, `book-clubs`, `social`, `account` for the streak) and the mappers in [`utils/home.ts`](../apps/frontend/src/utils/home.ts) | The facade combines them; they do not know about it |
+| Client | [`HomeView.vue`](../apps/frontend/src/views/HomeView.vue) | Calls one facade method per section and keeps only the loading state and the template |
+
+For example, `bedside()` hides four calls: it loads the library, the running session and the book clubs together, picks the book to show and, only when a session runs on a book that is no longer in the library, fetches that book for the session card.
+
+##### Consequences and alternatives
+
+The view no longer imports any API function, and the rules of the home page are tested without mounting it ([`home.spec.ts`](../apps/frontend/src/services/__tests__/home.spec.ts)). The facade calls `@/services/api`, so the existing page test ([`HomeView.spec.ts`](../apps/frontend/src/views/__tests__/HomeView.spec.ts)) did not change, which shows the page behaves the same. The cost is one more module that must change when the page gets a new section. Rejected: a backend `GET /home` that does the same work on the server (one request instead of about ten, but a new route and one backend class that depends on six contexts; kept as a possible next step) and a facade for the whole frontend (it would grow into the 1,725-line module of [6.2.3](#623-large-module-the-frontend-api-client) again). This is different from `services/api.ts`, which only re-exports the feature modules and so is not a Facade.
+
 ## 6. Existing code smells and possible refactorings
 
-### 6.1. Shotgun surgery: the streak rules
+### 6.1. Iteration 3
+
+The smells found in iteration 3. Profile visibility was fixed in iteration 3; the other three were fixed in iteration 4.
+
+#### 6.1.1. Shotgun surgery: the streak rules
 
 **Location and evidence (before).** What counts as a reading day lives in [`streak-rules.ts`](../apps/backend/src/features/statistics/streak-rules.ts), but [`ReadingStatusService`](../apps/backend/src/features/reading/status/reading-status-service.ts) imports `progressCountsForStreak` and calls `StreakService.recordReadToday` directly, and [`ReadingSessionService`](../apps/backend/src/features/reading/session/reading-session-service.ts) calls `StreakService.recordSession` after every finished session. Since iteration 3 (#193) the session rule (5+ counted minutes in a day, summed over sessions) is applied inside `StreakService`, so Reading session no longer knows the rule, only that the streak must hear about each session.
 
@@ -488,9 +552,9 @@ A new check is one class added to the list in `ApiBuilder.withBooks()`; the othe
 
 **Possible refactoring.** Move the streak into its own module that listens to `SessionCompleted` and a progress event (Observer, as for badges), so Reading session and Reading status no longer know the rules.
 
-**Implementation status (if applicable).** Done in iteration 4, in two steps. First, the streak became its own `ReadingStreak` aggregate in the Statistics context ([`reading-streak.ts`](../apps/backend/src/features/statistics/reading-streak.ts)) with its own [`IStreakRepository`](../apps/backend/src/features/statistics/streak-repository.ts), so `User` holds no streak state and saving a profile can no longer overwrite the streak (the data stays in the streak columns of `users`, so no migration). Second, the direct calls were replaced by the Observer of [5.2](#52-reacting-to-domain-events--observer): `ReadingStatusService` publishes a `ProgressRecorded` event (the entry before and after the change) and `ReadingSessionService` publishes `SessionCompleted`; [`StreakService`](../apps/backend/src/features/statistics/streak-service.ts) implements both listeners and applies `progressCountsForStreak` and the 5-minute rule itself. Reading status and Reading session no longer import anything from Statistics, so a change such as the planned streak freeze touches only `statistics/`. The trade-off: the router must remember to register the streak, and a reader of `ReadingStatusService` no longer sees the streak in the code path. See the [iteration 4 log](iterations/4/log.md#2026-12-14-code-smells-fixed-streak-periods-membership-friendship-usernames).
+**Implementation status (if applicable).** Done in iteration 4, in two steps. First, the streak became its own `ReadingStreak` aggregate in the Statistics context ([`reading-streak.ts`](../apps/backend/src/features/statistics/reading-streak.ts)) with its own [`IStreakRepository`](../apps/backend/src/features/statistics/streak-repository.ts), so `User` holds no streak state and saving a profile can no longer overwrite the streak (the data stays in the streak columns of `users`, so no migration). Second, the direct calls were replaced by the Observer of [5.1.2](#512-reacting-to-domain-events--observer): `ReadingStatusService` publishes a `ProgressRecorded` event (the entry before and after the change) and `ReadingSessionService` publishes `SessionCompleted`; [`StreakService`](../apps/backend/src/features/statistics/streak-service.ts) implements both listeners and applies `progressCountsForStreak` and the 5-minute rule itself. Reading status and Reading session no longer import anything from Statistics, so a change such as the planned streak freeze touches only `statistics/`. The trade-off: the router must remember to register the streak, and a reader of `ReadingStatusService` no longer sees the streak in the code path. See the [iteration 4 log](iterations/4/log.md#2026-12-14-code-smells-fixed-streak-periods-membership-friendship-usernames).
 
-### 6.2. Duplicated code: challenge and round periods
+#### 6.1.2. Duplicated code: challenge and round periods
 
 **Location and evidence (before).** [`ChallengePeriod`](../apps/backend/src/features/groups/challenge/challenge-group.ts) and [`RoundPeriod`](../apps/backend/src/features/groups/book-club/book-club.ts) both parse a start and an end day, reject an end before the start, cap the length at 365 days, and expose `startsAt` and `endsAt` as half-open ranges. The two implementations differ only in the field names (`endDate` vs `deadline`) and the error type.
 
@@ -500,7 +564,7 @@ A new check is one class added to the list in `ApiBuilder.withBooks()`; the othe
 
 **Implementation status (if applicable).** Done in iteration 4. [`DatePeriod`](../apps/backend/src/utils/date-period.ts) in the shared kernel holds the rules once (valid ISO days, end not before start, a maximum length, `startsAt`, `endsAt`, `daysLeft`), configured by a small `DatePeriodRules` object (maximum days, the words used in messages and the error class). `ChallengePeriod` and `RoundPeriod` extend it and keep only what is their own: `lasting` and `statusAt` for a challenge, `startingOn` and the `deadline` name for a round, and their own error types (`InvalidChallengePeriodError`, `InvalidRoundPeriodError`). Inheritance was chosen over composition here because both are periods in every sense (Liskov holds) and composition would have needed forwarding getters for every property. Callers, repositories and DTOs did not change.
 
-### 6.3. Duplicated code: group membership
+#### 6.1.3. Duplicated code: group membership
 
 **Location and evidence (before).** [`ChallengeGroup`](../apps/backend/src/features/groups/challenge/challenge-group.ts) and [`BookClub`](../apps/backend/src/features/groups/book-club/book-club.ts) each keep a private `_members` array, an `adminId`, a `members` getter and an `isMember` method, and each creates the admin's first `Membership` in its `create` factory. [`GroupRoster`](../apps/backend/src/features/groups/group/group.ts) repeats `isMember`, `isAdmin`, `requireCanLeave` and `requireMember` for the read side. The [iteration 3 class diagram](#224-iteration-3) still shows the target `Group` abstraction, but the code does not implement it.
 
@@ -510,7 +574,7 @@ A new check is one class added to the list in `ApiBuilder.withBooks()`; the othe
 
 **Implementation status (if applicable).** Done in iteration 4. [`MembershipList`](../apps/backend/src/features/groups/group/group.ts) is a value object with `foundedBy`, `isMember`, `isAdmin`, `requireMember`, `requireAdmin` and `requireCanLeave`. `ChallengeGroup`, `BookClub` and `GroupRoster` compose it (`membership`) and delegate to it, so their persisted state and constructors did not change. The refactoring also removed a second copy of the admin rule: eight places wrote `if (!group.isAdmin(by)) throw new NotGroupAdminError(...)` (invites, book requests, covers, polls, rounds) and now call `requireAdmin(by, action)`. A third kind of group composes the same list instead of copying the rules.
 
-### 6.4. Duplicated code: profile visibility (fixed)
+#### 6.1.4. Duplicated code: profile visibility (fixed)
 
 **Location and evidence (before).** The rule "the owner, anyone for a public profile, or a friend" was written twice: in [`UserService.getProfileByUsername`](../apps/backend/src/features/user/user-service.ts) (`isVisible = isSelf || target.profileVisibility === 'public' || friendshipStatus === 'friends'`) and in [`ReviewService.forProfile`](../apps/backend/src/features/review/review-service.ts) (`allowed = ownerId.equals(viewer) || owner.profileVisibility === 'public' || await friends.areFriends(...)`). The profile page and the profile's reviews could drift apart, for example when a new visibility value is added.
 
@@ -520,7 +584,11 @@ A new check is one class added to the list in `ApiBuilder.withBooks()`; the othe
 
 **Implementation status (if applicable).** Done. This is the pattern implementation for iteration 3; the other smells above remain possible refactorings.
 
-### 6.5. Feature envy and long method: the profile's friendship status
+### 6.2. Iteration 4
+
+The smells found and fixed in iteration 4.
+
+#### 6.2.1. Feature envy and long method: the profile's friendship status
 
 **Location and evidence (before).** [`UserService.getProfileByUsername`](../apps/backend/src/features/user/user-service.ts) was about 75 lines. It read `friendship.status` and `friendship.requesterId` to work out `friends`, `pending_sent` or `pending_received` itself, then loaded the session stats, the streak and the books in the same method. [`FriendService`](../apps/backend/src/features/social/friend/friend-service.ts) checked the same statuses again (`existing.status === 'pending' || existing.status === 'accepted'`, `existing.status !== 'accepted'`).
 
@@ -530,7 +598,7 @@ A new check is one class added to the list in `ApiBuilder.withBooks()`; the othe
 
 **Implementation status (if applicable).** Done in iteration 4, with unit tests for `relationTo` in [`friendship.test.ts`](../apps/backend/tests/unit/friendship.test.ts).
 
-### 6.6. Primitive obsession: typed usernames
+#### 6.2.2. Primitive obsession: typed usernames
 
 **Location and evidence (before).** `Username` validated the format, but every caller first cleaned what the reader typed with `.trim().replace(/^@/, '')`: three times in [`UserService`](../apps/backend/src/features/user/user-service.ts) (sign-up, availability check, profile link), once for the user search and once more in [`DrizzleUserRepository.search`](../apps/backend/src/features/user/user-repository.ts).
 
@@ -539,3 +607,13 @@ A new check is one class added to the list in `ApiBuilder.withBooks()`; the othe
 **Refactoring applied in iteration 4.** `Username.parse(raw)` (in [`user.ts`](../apps/backend/src/features/user/user.ts)) reads a username as a reader types it and then validates it with `Username.of`; `withoutHandle` is the same cleaning for search text, which is not a full username. The five copies are gone.
 
 **Implementation status (if applicable).** Done in iteration 4, with a unit test in [`value-objects.test.ts`](../apps/backend/tests/unit/value-objects.test.ts).
+
+#### 6.2.3. Large module: the frontend API client
+
+**Location and evidence (before).** [`services/api.ts`](../apps/frontend/src/services/api.ts) was a single 1,725-line module with 138 exports: the HTTP core (token, timeout, `401` handling, `ApiError`), the endpoints of every feature and the mapping of API answers to screen types. It was imported by 73 files and mocked by 31 test files.
+
+**Design consequences.** Divergent change: the file changed for unrelated reasons, so a change to how a challenge card reads touched the same file as the authentication headers, and anyone editing it saw every feature at once. Views could also call the low-level HTTP helpers directly instead of the feature functions.
+
+**Refactoring applied in iteration 4.** Extract Module and Move Function: the endpoints, API types and mappers of each feature moved to their own module in [`services/api/`](../apps/frontend/src/services/api/) (`account`, `library`, `reading-sessions`, `groups`, `book-clubs`, `chat`, `uploads`, `books`, `reviews`, `social`, `moderation`, `health`), all built on the shared HTTP core in [`http.ts`](../apps/frontend/src/services/api/http.ts). `api.ts` is now only a re-export file (a barrel) with the same export list, so no importer and no test mock changed, and it does not re-export the HTTP helpers, so views cannot bypass the feature functions. The barrel is not a design pattern: it adds no simpler interface, it only keeps the old import path working (the real Facade is [5.2.6](#526-one-call-per-section-of-the-home-page--facade)). Rejected: making views import the feature modules directly (every importer and mock to change for no behaviour gain).
+
+**Implementation status (if applicable).** Done in iteration 4 (`684c641`). The frontend typecheck, lint, build and tests passed unchanged.
