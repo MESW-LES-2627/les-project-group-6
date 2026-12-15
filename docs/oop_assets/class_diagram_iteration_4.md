@@ -91,12 +91,12 @@ classDiagram
     class ChecksPassed
     class Approved
     class Rejected
-    class ModerationChain {
-        +run(book: Book) CheckResult
-    }
     class ModerationCheck {
-        <<interface>>
-        +check(book: Book) CheckResult
+        <<abstract>>
+        -next: ModerationCheck
+        +setNext(next: ModerationCheck) ModerationCheck
+        +handle(book: Book) CheckResult
+        #check(book: Book) CheckResult
     }
     class DuplicateTitleCheck
     class IsbnCatalogCheck
@@ -357,11 +357,11 @@ classDiagram
     ModerationState <|-- Approved
     ModerationState <|-- Rejected
     Book ..> BookAddedManually : add by hand publishes
-    BookAddedManually ..> ModerationChain : runs the checks
-    ModerationChain o-- "1..*" ModerationCheck : in order
-    ModerationCheck <|.. DuplicateTitleCheck
-    ModerationCheck <|.. IsbnCatalogCheck
-    ModerationChain ..> ModerationState : flags or passes
+    BookAddedManually ..> ModerationCheck : runs the checks
+    ModerationCheck o-- "0..1" ModerationCheck : next
+    ModerationCheck <|-- DuplicateTitleCheck
+    ModerationCheck <|-- IsbnCatalogCheck
+    ModerationCheck ..> ModerationState : flags or passes
 
     User "1" -- "0..*" ReadingStatus : library
     ReadingStatus "0..*" --> "1" Book

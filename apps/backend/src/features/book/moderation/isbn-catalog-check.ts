@@ -1,6 +1,6 @@
 import type { Book } from '../book.js';
 import type { BookCatalog } from '../book-catalog.js';
-import type { CheckResult, ModerationCheck } from './moderation-chain.js';
+import { ModerationCheck, type CheckResult } from './moderation-chain.js';
 import { foldTitle, titleSimilarity } from './title-similarity.js';
 
 /** Below this, two titles are clearly different books. */
@@ -11,10 +11,12 @@ export const SAME_BOOK_SIMILARITY = 0.4;
  * knows the ISBN under a clearly different title, the book is flagged. A book without an ISBN,
  * or one the catalogue does not know, passes; a catalogue that is down cannot decide.
  */
-export class IsbnCatalogCheck implements ModerationCheck {
-  constructor(private readonly catalog: BookCatalog) {}
+export class IsbnCatalogCheck extends ModerationCheck {
+  constructor(private readonly catalog: BookCatalog) {
+    super();
+  }
 
-  async check(book: Book): Promise<CheckResult> {
+  protected async check(book: Book): Promise<CheckResult> {
     if (!book.isbn13) return { verdict: 'pass' };
     const found = await this.catalog.lookupIsbn(book.isbn13);
     if (found.status === 'unavailable') return { verdict: 'unknown' };
