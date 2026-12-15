@@ -80,7 +80,12 @@ describe('Visibility of a moderated reader-added book', () => {
 
   test('a new book is pending review, records its creator and is hidden from others', async () => {
     const stored = (await bookRepository.findById(BookId.of(bookId)))!;
-    assert.equal(stored.moderation?.type, 'pending-review');
+    // The pre-moderation checks run after the response, so they may already have passed.
+    assert.ok(
+      ['pending-review', 'checks-passed'].includes(stored.moderation?.type ?? ''),
+      `moderation is ${stored.moderation?.type}`,
+    );
+    assert.equal(stored.isPublic, false);
     assert.equal(stored.createdBy?.value, CREATOR);
     await withApp(app, async (baseUrl) => {
       assert.equal((await call(baseUrl, STRANGER, 'GET', `/book/${bookId}`)).status, 404);
