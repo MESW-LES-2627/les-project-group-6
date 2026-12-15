@@ -1,5 +1,5 @@
 import { Isbn13, PublishedYear } from './book.js';
-import type { BookCatalog, CatalogBook } from './book-catalog.js';
+import type { BookCatalog, CatalogBook, IsbnLookup } from './book-catalog.js';
 
 const FIELDS =
   'title,author_name,isbn,number_of_pages_median,cover_i,first_sentence,first_publish_year,subject';
@@ -51,6 +51,23 @@ export class OpenLibraryCatalog implements BookCatalog {
     } catch (error) {
       this.logger.warn(`Open Library search failed (${query.length} chars): ${String(error)}`);
       return [];
+    }
+  }
+
+  async lookupIsbn(isbn: Isbn13): Promise<IsbnLookup> {
+    try {
+      const params = new URLSearchParams({ q: `isbn:${isbn.value}`, limit: '1', fields: FIELDS });
+      const response = await this.fetchFn(`${this.baseUrl}/search.json?${params}`, {
+        signal: AbortSignal.timeout(this.timeoutMs),
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const body = (await response.json()) as { docs?: OpenLibraryDoc[] };
+      const doc = body.docs?.[0];
+      const book = doc ? toCatalogBook(doc) : null;
+      return book ? { status: 'found', book } : { status: 'not-found' };
+    } catch (error) {
+      this.logger.warn(`Open Library ISBN lookup failed: ${String(error)}`);
+      return { status: 'unavailable' };
     }
   }
 

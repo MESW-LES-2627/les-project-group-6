@@ -3,7 +3,11 @@ import { test, describe, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { Book, type Isbn13 } from '../../src/features/book/book.js';
 import { BookService, IsbnTakenError } from '../../src/features/book/book-service.js';
-import type { BookCatalog, CatalogBook } from '../../src/features/book/book-catalog.js';
+import type {
+  BookCatalog,
+  CatalogBook,
+  IsbnLookup,
+} from '../../src/features/book/book-catalog.js';
 import type { SubjectStore } from '../../src/features/book/subject-repository.js';
 import { UserId } from '../../src/features/user/user.js';
 import { InvalidValueError } from '../../src/utils/errors.js';
@@ -76,6 +80,10 @@ class FakeCatalog implements BookCatalog {
   async search(query: string): Promise<CatalogBook[]> {
     this.calls.push(query);
     return this.found;
+  }
+
+  async lookupIsbn(): Promise<IsbnLookup> {
+    return { status: 'not-found' };
   }
 }
 
