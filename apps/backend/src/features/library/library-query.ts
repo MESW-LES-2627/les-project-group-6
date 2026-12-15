@@ -25,6 +25,11 @@ export interface LibraryBookView {
   coverUrl: string | null;
   publishedYear: number | null;
   isCommunityAdded: boolean;
+  /** A catalogue book or an approved reader-added book (#180): every reader sees it. */
+  isPublic: boolean;
+  /** #180: where a private reader-added book stands; null once it is public. */
+  moderationStatus: string | null;
+  moderationReason: string | null;
   createdAt: string;
 }
 
@@ -59,6 +64,24 @@ export interface LibraryQuery {
 const MAX_QUERY_LENGTH = 100;
 
 type Executor = Pick<NodePgDatabase, 'select'>;
+
+/** The same rule as `Book.isPublic`; a public book shows no moderation. */
+function moderationOf(
+  book: Pick<
+    typeof books.$inferSelect,
+    'isCommunityAdded' | 'moderationStatus' | 'moderationReason'
+  >,
+): Pick<LibraryBookView, 'isPublic' | 'moderationStatus' | 'moderationReason'> {
+  const isPublic = !book.isCommunityAdded || book.moderationStatus === 'approved';
+  return isPublic
+    ? { isPublic, moderationStatus: null, moderationReason: null }
+    : {
+        isPublic,
+        moderationStatus: book.moderationStatus ?? 'pending-review',
+        // The checks' reasons are for admins; the creator only reads an admin's rejection.
+        moderationReason: book.moderationStatus === 'rejected' ? book.moderationReason : null,
+      };
+}
 
 export class DrizzleLibraryQuery implements LibraryQuery {
   constructor(private readonly db: NodePgDatabase) {}
@@ -108,6 +131,7 @@ export class DrizzleLibraryQuery implements LibraryQuery {
         coverUrl: row.book.coverUrl,
         publishedYear: row.book.publishedYear,
         isCommunityAdded: row.book.isCommunityAdded,
+        ...moderationOf(row.book),
         createdAt: new Date(row.book.createdAt).toISOString(),
       },
       status: row.status as ReadingStatusType,

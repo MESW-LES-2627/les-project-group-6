@@ -398,3 +398,76 @@ Remove the Friends tab from the app and move the friends list and its implementa
 #### Explanation of Changes
 
 Extracted the friends list from `FriendsView.vue` into the new `FriendsList.vue` profile section and embedded it in `ProfileView.vue`; removed the **Friends** navigation item and the `/friends` route and deleted the old view. Moved its spec to the profile components, added a profile embedding test, and updated the header, router and deterministic e2e checks. Updated the frontend route table, the frontend and e2e guides, and the iteration log. [Iteration log](log.md#2026-12-14-friends-list-moves-onto-the-profile-185-f-soc-01)
+
+### 2026-12-15: ADR for moderating manually added books (#180, #181, F-BOOK-02)
+
+- **Date:** 2026-12-15
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** architecture, docs
+
+#### Prompt
+
+```text
+Draft a new ADR that records the design-pattern decision for moderating manually added books, covering GitHub issues #180 and #181 (F-BOOK-02). Documentation only. Ground it in the real code (ReadingState, the Observer listeners, the BookCatalog port and adapters, the Null Objects, GroupBookRequest, the Express middleware chain). Decision: State for the moderation lifecycle, Observer to trigger AI pre-moderation after the book is saved, Chain of Responsibility for the automatic checks (cheap checks first, AI last), Adapter + Null Object for the AI, and a platform-admin middleware for the queue. Reject CoR for the whole AI-to-admin escalation, a status string with a switch, and a synchronous AI check. Include consequences and a state diagram.
+```
+
+#### Explanation of Changes
+
+Wrote [ADR-0007](../../architecture/adr/0007-moderation-of-manually-added-books.md) (Proposed) with the decision, TypeScript sketches of the state class, the listener, the list-based check chain and the `ContentModerator` port, a Mermaid state diagram, the rejected options and the consequences (new classes, wiring in `ApiBuilder`, a migration, and the F-BOOK-02 rule 5 / Q10 conflict to resolve). Used a similar-title check instead of a duplicate-ISBN check because ISBNs are already unique in `books`. Added it under `docs/architecture/adr/` and updated the root README, the docs index and the [iteration log](log.md#2026-12-15-design-patterns-for-moderating-manually-added-books-180-181-f-book-02). No code changed.
+
+### 2026-12-15: Spec for moderating manually added books without AI (#180, #181, F-BOOK-02)
+
+- **Date:** 2026-12-15
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** architecture, docs
+
+#### Prompt
+
+```text
+docs/architecture/adr/0007-moderation-of-manually-added-books.md can we create an spec and implement this into another pr?
+We cant add a true llm to do the verifications because this is a university project, not a real product. I would like to keep the chain of responsibility to check if the book is true or a scam, but without using AI yet.
+```
+
+#### Explanation of Changes
+
+Brainstormed the scope (checks: duplicate title and ISBN vs Open Library; backend plus admin queue page and creator badge; platform admin as a DB column) and wrote the [design spec](../../superpowers/specs/2026-12-15-book-moderation-design.md). Updated the docs index and the [iteration log](log.md). No code changed yet.
+
+### 2026-12-15: Implement moderation of manually added books (#180, #181, F-BOOK-02)
+
+- **Date:** 2026-12-15
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** database, backend, frontend, testing, docs
+
+#### Prompt
+
+```text
+its good, implement
+```
+
+(Following the approved [book moderation spec](../../superpowers/specs/2026-12-15-book-moderation-design.md).)
+
+#### Explanation of Changes
+
+Wrote the [implementation plan](../../superpowers/plans/2026-12-15-book-moderation.md) and implemented it test-first on `feat/book-moderation`:
+
+- the migration and the `ModerationState` classes
+- the shared visibility predicate
+- `lookupIsbn` on the catalogue port
+- the check chain and its two checks
+- the pre-moderation listener
+- the platform-admin middleware and the moderation API
+- the Vue queue page, the route guard, the header link and the creator's badge
+
+Two deviations from the spec were found while building and recorded in the spec:
+
+- The CHECK constraint only limits the allowed values, because other branches share the dev database.
+- States are written with a compare-and-set update, to avoid races with deleted books and admin decisions.
+
+Updated ADR-0007 (accepted, with an amendment), the requirements, the API routes doc, the docs index and the [iteration log](log.md).
+

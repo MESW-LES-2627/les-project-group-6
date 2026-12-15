@@ -85,6 +85,13 @@ const router = createRouter({
       props: true,
     },
     {
+      path: '/admin/moderation',
+      name: 'moderation',
+      component: () => import('../views/ModerationView.vue'),
+      // #180: only platform admins; the API refuses everyone else as well.
+      meta: { platformAdmin: true },
+    },
+    {
       path: '/:pathMatch(.*)*',
       name: 'not-found',
       component: NotFoundView,
@@ -102,7 +109,9 @@ export function installAuthGuard(target: Router, session: Session = defaultSessi
     if (await session.isRecovering()) return { name: 'reset-password' };
     const status = await session.ensure();
     if (status === 'ready') {
-      return to.name === 'login' || to.name === 'complete-profile' ? { name: 'home' } : true;
+      if (to.name === 'login' || to.name === 'complete-profile') return { name: 'home' };
+      if (to.meta.platformAdmin && !session.state.me?.isPlatformAdmin) return { name: 'home' };
+      return true;
     }
     if (status === 'profile-required') {
       return to.name === 'complete-profile' ? true : { name: 'complete-profile' };

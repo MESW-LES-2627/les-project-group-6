@@ -114,6 +114,8 @@ export interface UserState {
   bio: string | null;
   timezone: string;
   profileVisibility: ProfileVisibility;
+  /** #180: may moderate reader-added books. Granted with SQL, never by the app. */
+  isPlatformAdmin?: boolean;
   createdAt: Date;
 }
 
@@ -126,6 +128,7 @@ export class User {
   private _bio: string | null;
   private _timezone: string;
   private _profileVisibility: ProfileVisibility;
+  readonly isPlatformAdmin: boolean;
   readonly createdAt: Date;
 
   private constructor(state: UserState) {
@@ -137,6 +140,7 @@ export class User {
     this._bio = state.bio;
     this._timezone = state.timezone;
     this._profileVisibility = state.profileVisibility;
+    this.isPlatformAdmin = state.isPlatformAdmin ?? false;
     this.createdAt = state.createdAt;
   }
 

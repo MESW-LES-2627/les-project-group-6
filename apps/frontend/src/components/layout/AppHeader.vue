@@ -7,17 +7,25 @@ const props = defineProps<{
   /** The reader's profile picture (F-PROF-01); without one the initials show. */
   photoUrl?: string | null;
   unreadNotifications: number;
+  /** #180: platform admins also get the moderation queue. */
+  showModeration?: boolean;
 }>();
 
 const emit = defineEmits<{ 'sign-out': [] }>();
 
-const navItems = [
+const READER_NAV = [
   { label: 'Home', to: '/home' },
   { label: 'Library', to: '/library' },
   { label: 'Groups', to: '/groups' },
   { label: 'Explore', to: '/explore' },
   { label: 'Profile', to: '/profile' },
 ];
+
+const navItems = computed(() =>
+  props.showModeration
+    ? [...READER_NAV, { label: 'Moderation', to: '/admin/moderation' }]
+    : READER_NAV,
+);
 
 const menuOpen = ref(false);
 const menuRoot = ref<HTMLElement | null>(null);

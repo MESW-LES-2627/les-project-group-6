@@ -21,6 +21,6 @@ export async function clubBook(
 ): Promise<Book> {
   const book = await books.findVisibleTo(BookId.of(rawBookId), by);
   if (!book) throw new NotFoundError('Book');
-  if (book.isCommunityAdded) throw new PrivateBookNotAllowedError();
+  if (!book.isPublic) throw new PrivateBookNotAllowedError();
   return book;
 }

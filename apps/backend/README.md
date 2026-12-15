@@ -47,6 +47,9 @@ Then open <http://localhost:3000/health>, which returns `{ "status": "ok", "db":
 | `POST`   | `/book`                                           | Adds a reader's book (`201 Created`, requires `title`); the server marks it `isCommunityAdded`. There is no `DELETE`: other readers' data cascades from a book                                                                                                                                                      |
 | `GET`    | `/book?q=...`                                     | Searches by title, author or ISBN, tolerating small typos; best match first, at most 20 (`200 OK`)                                                                                                        |
 | `GET`    | `/book/:id`                                       | Returns a single book by UUID (`200 OK` or `404 Not Found`). Every book in a response carries `authors` (names, alphabetical; `[]` when unknown), also in `GET /me/library`, the explore lists and book clubs |
+| `GET`    | `/admin/books/moderation`                         | Platform admins only (`403 PLATFORM_ADMIN_REQUIRED` otherwise): reader-added books waiting for review, flagged first (#180, #181) |
+| `POST`   | `/admin/books/:id/approve`                        | Platform admins: makes a reader-added book public (`200`; `409` if already decided) |
+| `POST`   | `/admin/books/:id/reject`                         | Platform admins: keeps it private to its creator, with `{ reason }` (`200`; `400` without a reason) |
 | `PUT`    | `/reading-status`                                 | Sets reading status, page progress and dates (`startedOn`, `finishedOn`) for a book (`200 OK`; `400` if `finishedOn` is before `startedOn`) |
 | `PATCH`  | `/reading-status/:id`                             | Edits the reader's reading status, progress or dates by ID (`200 OK` or `404 Not Found`, also for another reader's entry) |
 | `PATCH`  | `/reading-status`                                 | Edits status, progress or dates by `id` or `bookId` in the body (`200 OK` or `404 Not Found`) |
@@ -160,7 +163,10 @@ apps/backend/
 │   │   ├── book/          # book.ts (Book + value objects, with its authors), book-repository.ts (interface + Drizzle + mapper),
 │   │   │                  # book-authors-query.ts (author names of many books in one query, shared by the read side),
 │   │   │                  # book-service.ts (get/register/search/remove), book-dto.ts (JSON shape + mapper),
-│   │   │                  # book-routes.ts (routes), BookCatalog port + OpenLibraryCatalog adapter
+│   │   │                  # book-routes.ts (routes), BookCatalog port + OpenLibraryCatalog adapter,
+│   │   │                  # book-visibility-query.ts (publicBook(): catalogue or approved, #180)
+│   │   │   └── moderation/ # #180, #181: ModerationState (State), check chain (Chain of Responsibility) and its
+│   │   │                  # checks, PreModerationListener (Observer), queue query, service and admin routes
 │   │   ├── reading/       # Reading context
 │   │   │   ├── status/    # ReadingStatus aggregate, ReadingState (State pattern) + PageProgress, repository, service, DTO, routes
 │   │   │   └── session/   # ReadingSession aggregate (server-timed), repository + stats, activity query, service, DTO, routes

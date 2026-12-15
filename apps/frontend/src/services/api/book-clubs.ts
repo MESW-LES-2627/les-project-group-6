@@ -234,6 +234,13 @@ export function mapApiClubToDetail(club: ApiBookClubDetail, meId: string): BookC
  * The book page's details from the catalogue book, with the reader's club when one of
  * their active rounds reads it.
  */
+function moderationOf(book: ApiBook): BookDetail['moderation'] {
+  if (!book.moderationStatus || book.moderationStatus === 'approved') return undefined;
+  return book.moderationStatus === 'rejected'
+    ? { state: 'rejected', reason: book.moderationReason ?? null }
+    : { state: 'in-review' };
+}
+
 export function mapApiBookToDetail(book: ApiBook, clubs: readonly ApiBookClub[] = []): BookDetail {
   const club = clubs.find((c) => c.round.outcome === 'active' && c.round.book?.id === book.id);
   return {
@@ -241,6 +248,7 @@ export function mapApiBookToDetail(book: ApiBook, clubs: readonly ApiBookClub[] 
     synopsis: book.description ?? '',
     edition: { isbn: book.isbn13, genres: book.genres ?? [], subjects: book.subjects ?? [] },
     genres: (book.genres ?? []).slice(0, 3),
+    moderation: moderationOf(book),
     club: club
       ? {
           groupId: club.id,

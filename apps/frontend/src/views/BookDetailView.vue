@@ -178,6 +178,16 @@ const mailtoHref = computed(() => {
               Book details
             </p>
             <h1 class="hero-title">{{ book.title }}</h1>
+            <p
+              v-if="detail.moderation"
+              :class="['moderation-badge', detail.moderation.state]"
+              role="note"
+            >
+              <template v-if="detail.moderation.state === 'rejected'">
+                Rejected{{ detail.moderation.reason ? `: ${detail.moderation.reason}` : '' }}
+              </template>
+              <template v-else>Pending review · only you can see this book</template>
+            </p>
             <p v-if="detail.tagline" class="subtitle">{{ detail.tagline }}</p>
             <ul v-if="detail.genres.length > 0" class="genres" aria-label="Genres">
               <li v-for="genre in detail.genres" :key="genre" class="genre">{{ genre }}</li>
@@ -580,5 +590,20 @@ const mailtoHref = computed(() => {
     flex-wrap: wrap;
     gap: var(--space-2);
   }
+}
+.moderation-badge {
+  justify-self: start;
+  width: fit-content;
+  margin: var(--space-2) 0 0;
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-copper);
+  color: var(--color-on-primary-strong);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+}
+
+.moderation-badge.rejected {
+  background: var(--color-burgundy);
 }
 </style>

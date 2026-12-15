@@ -1,5 +1,6 @@
 // The reader's library: books, reading status, folders (F-LIB-03) and tags (F-LIB-04).
 import type { FolderSummary, LibraryBook, ReadingStatus, TagSummary } from '@/types/library';
+import type { ModerationStatus } from './moderation';
 import { JSON_HEADERS, apiFetch, ensureOk, getJson, sendJson } from './http';
 
 export interface ApiBook {
@@ -15,6 +16,10 @@ export interface ApiBook {
   /** Year of first publication, when known (#197). */
   publishedYear?: number | null;
   isCommunityAdded?: boolean;
+  /** #180: where the reader's own private added book stands; null once it is public. */
+  moderationStatus?: ModerationStatus | null;
+  /** Why a platform admin rejected it. */
+  moderationReason?: string | null;
   createdAt?: string;
   /** Genres from the catalogue's subjects, most frequent first (F-EXP-06). */
   genres?: string[];

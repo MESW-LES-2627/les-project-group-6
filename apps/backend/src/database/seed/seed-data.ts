@@ -13,6 +13,8 @@ export interface SeedReader {
   visibility: 'public' | 'private';
   /** What this account is good for when testing; written to the credentials file. */
   role: string;
+  /** #180: may open the moderation queue of reader-added books. */
+  platformAdmin?: boolean;
   /**
    * Best streak from before the seeded sessions. The current streak and last reading day
    * are worked out from SESSIONS (F-READ-04); the longest is the larger of the two.
@@ -27,7 +29,8 @@ export const READERS: SeedReader[] = [
     displayName: 'Ana Silva',
     bio: 'Classics in the morning, sci-fi at night.',
     visibility: 'public',
-    role: 'Main account: full library, folders and tags, reviews, admin of the active challenge, member of a book club with an open vote, one pending friend request and one pending club invite',
+    role: 'Main account: full library, folders and tags, reviews, admin of the active challenge, member of a book club with an open vote, one pending friend request and one pending club invite; platform admin (moderation queue)',
+    platformAdmin: true,
     longestStreak: 21,
   },
   {

@@ -13,10 +13,11 @@ import {
 } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { books, readingSessions } from '../../../database/schema.js';
+import { publicBook } from '../../book/book-visibility-query.js';
 
-/** Only catalogue books: a reader-added book is private to its readers (#178). */
+/** Only public books: a reader-added book is private to its readers until approved (#178, #180). */
 export function catalogueBook(bookId: AnyColumn): SQL {
-  return sql`${bookId} in (select ${books.id} from ${books} where ${books.isCommunityAdded} = false)`;
+  return sql`${bookId} in (select ${books.id} from ${books} where ${publicBook()})`;
 }
 
 /** Counted minutes one reader read in one book. */

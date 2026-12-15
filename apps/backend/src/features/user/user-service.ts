@@ -64,11 +64,11 @@ export interface UserSearchResultDto {
 }
 
 /** What a profile shows of a library: books being read or finished, folders and tags left out. */
-// #178: reader-added books are private, so only the owner sees them on their profile.
+// #178: reader-added books are private until approved (#180), so only the owner sees them.
 const shownBooks = (library: LibraryItemView[], isSelf: boolean): LibraryItemView[] =>
   library
     .filter((item) => item.status === 'in-progress' || item.status === 'finished')
-    .filter((item) => isSelf || !item.book.isCommunityAdded)
+    .filter((item) => isSelf || item.book.isPublic)
     .map((item) => ({ ...item, folderIds: [], tagIds: [] }));
 
 /** The part of a profile that only a viewer allowed to see it gets (F-PROF-02). */

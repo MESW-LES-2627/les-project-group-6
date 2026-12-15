@@ -136,13 +136,20 @@ export abstract class PerBookScore implements ScoreStrategy {
               title: books.title,
               coverUrl: books.coverUrl,
               isCommunityAdded: books.isCommunityAdded,
+              moderationStatus: books.moderationStatus,
             })
             .from(books)
             .where(inArray(books.id, bookIds));
-    const booksById = new Map(bookRows.map((book) => [book.id, book]));
-    // Reader-added books come only from their approval windows.
+    const booksById = new Map(
+      bookRows.map((book) => [
+        book.id,
+        // Same rule as `Book.isPublic`: an approved reader-added book counts for everyone (#180).
+        { ...book, isPublic: !book.isCommunityAdded || book.moderationStatus === 'approved' },
+      ]),
+    );
+    // Private reader-added books come only from their approval windows.
     const rows = [
-      ...anyBook.filter((row) => !booksById.get(row.bookId)?.isCommunityAdded),
+      ...anyBook.filter((row) => booksById.get(row.bookId)?.isPublic),
       ...approvedBooks,
     ];
 
@@ -153,7 +160,7 @@ export abstract class PerBookScore implements ScoreStrategy {
       list.push({
         bookId: row.bookId,
         title: book?.title ?? 'Unknown book',
-        coverUrl: book?.isCommunityAdded ? null : (book?.coverUrl ?? null),
+        coverUrl: book?.isPublic ? book.coverUrl : null,
         minutes: row.value,
       });
       byUser.set(row.userId, list);

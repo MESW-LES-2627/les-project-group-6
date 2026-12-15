@@ -1,4 +1,6 @@
 import type { ImageBucket } from '../../src/features/image-upload/image.js';
+import { foldTitle, titleSimilarity } from '../../src/features/book/moderation/title-similarity.js';
+import type { ModerationStatusType } from '../../src/features/book/moderation/moderation-state.js';
 import type { ImageStorage, UploadTicket } from '../../src/features/image-upload/image-storage.js';
 import { BusinessRuleViolationError } from '../../src/utils/errors.js';
 import { ReadingStreak } from '../../src/features/statistics/reading-streak.js';
@@ -85,7 +87,7 @@ export class InMemoryBookRepository implements IBookRepository {
   async findVisibleTo(id: BookId, viewer: UserId): Promise<Book | null> {
     const book = this.books.get(id.value);
     if (!book) return null;
-    return !book.isCommunityAdded || this.shelvedBy?.hasEntry(viewer, id) ? book : null;
+    return book.isPublic || this.shelvedBy?.hasEntry(viewer, id) ? book : null;
   }
 
   // Not fuzzy and title-only: the integration tests cover real (author) matching.
@@ -104,7 +106,7 @@ export class InMemoryBookRepository implements IBookRepository {
     };
     // Reader-added books are private (#178) and never match.
     return [...this.books.values()]
-      .filter((book) => !book.isCommunityAdded)
+      .filter((book) => book.isPublic)
       .map((book) => ({ book, rank: rank(book) }))
       .filter((r) => r.rank >= 0)
       .sort((a, b) => a.rank - b.rank || a.book.title.value.localeCompare(b.book.title.value))
@@ -134,9 +136,32 @@ export class InMemoryBookRepository implements IBookRepository {
     return book;
   }
 
+  async updateModeration(book: Book, expected: ModerationStatusType): Promise<boolean> {
+    const stored = this.books.get(book.id.value);
+    if (stored?.moderation?.type !== expected) return false;
+    this.books.set(book.id.value, book);
+    return true;
+  }
+
+  /** Same rule as the Drizzle repository, with the in-memory title similarity. */
+  async findSimilarPublic(book: Book): Promise<Book | null> {
+    const names = new Set(book.authors.map(foldTitle));
+    return (
+      [...this.books.values()].find(
+        (other) =>
+          other.isPublic &&
+          !other.id.equals(book.id) &&
+          titleSimilarity(other.title.value, book.title.value) >= 0.5 &&
+          (names.size === 0
+            ? foldTitle(other.title.value) === foldTitle(book.title.value)
+            : other.authors.some((name) => names.has(foldTitle(name)))),
+      ) ?? null
+    );
+  }
+
   async random(limit: number): Promise<Book[]> {
     return [...this.books.values()]
-      .filter((book) => !book.isCommunityAdded)
+      .filter((book) => book.isPublic)
       .map((book) => ({ book, key: Math.random() }))
       .sort((a, b) => a.key - b.key)
       .slice(0, Math.max(limit, 0))
@@ -156,7 +181,7 @@ export class InMemoryBookRepository implements IBookRepository {
 
   async deleteIfUnshelvedCommunityBook(id: BookId): Promise<boolean> {
     const book = this.books.get(id.value);
-    if (!book?.isCommunityAdded || this.shelvedBy?.hasBook(id)) return false;
+    if (!book || book.isPublic || this.shelvedBy?.hasBook(id)) return false;
     return this.books.delete(id.value);
   }
 }
