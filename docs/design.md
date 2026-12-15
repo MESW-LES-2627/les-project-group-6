@@ -25,11 +25,15 @@ How Bookmarked is designed, and how that design changed from one iteration to th
    - [5.2. Reacting to domain events — Observer](#52-reacting-to-domain-events--observer)
    - [5.3. Finding books outside our database — Adapter (port)](#53-finding-books-outside-our-database--adapter-port)
    - [5.4. Scoring the challenge leaderboard (Strategy)](#54-scoring-the-challenge-leaderboard-strategy)
+   - [5.5. Creating the scoring strategies — Factory Method](#55-creating-the-scoring-strategies--factory-method)
+   - [5.6. One entry point for the backend API in the frontend — Facade](#56-one-entry-point-for-the-backend-api-in-the-frontend--facade)
 6. [Existing code smells and possible refactorings](#6-existing-code-smells-and-possible-refactorings)
    - [6.1. Shotgun surgery: the streak rules](#61-shotgun-surgery-the-streak-rules)
    - [6.2. Duplicated code: challenge and round periods](#62-duplicated-code-challenge-and-round-periods)
    - [6.3. Duplicated code: group membership](#63-duplicated-code-group-membership)
    - [6.4. Duplicated code: profile visibility (fixed)](#64-duplicated-code-profile-visibility-fixed)
+   - [6.5. Feature envy and long method: the profile's friendship status](#65-feature-envy-and-long-method-the-profiles-friendship-status)
+   - [6.6. Primitive obsession: typed usernames](#66-primitive-obsession-typed-usernames)
 
 ## 1. Project overview
 
@@ -267,7 +271,7 @@ A new status is one new class; invalid transitions are rejected in one place. Th
 
 #### Problem in context
 
-When a member joins a group, the chat announces them and a book club adds its round book to their library. When a session finishes, badges will be checked. The invite and the session should not know who reacts.
+When a member joins a group, the chat announces them and a book club adds its round book to their library. When an admin creates a group, starts a round or opens a vote, the chat posts a system message, and in-app notifications (F-NOT-01) and the group activity feed (F-SOC-03) are planned to react to the same moments. When a session finishes, badges will be checked. The invite, the group use cases and the session should not know who reacts.
 
 #### The pattern: selection and implementation
 
@@ -277,17 +281,17 @@ When a member joins a group, the chat announces them and a book club adds its ro
 
 | Pattern role | Concrete implementation | Explanation |
 | --- | --- | --- |
-| Subject | [`GroupInviteService`](../apps/backend/src/features/groups/invite/group-invite-service.ts), [`ReadingSessionService`](../apps/backend/src/features/reading/session/reading-session-service.ts) | Notify every listener after an invite is accepted or a session finishes |
-| Event | `MemberJoined` in [`group.ts`](../apps/backend/src/features/groups/group/group.ts), `SessionCompleted` in [`reading-session-service.ts`](../apps/backend/src/features/reading/session/reading-session-service.ts) | Plain values: ids and dates |
-| Observer | `MemberJoinedListener`, `SessionCompletedListener` | One method each: `memberJoined(event)`, `sessionCompleted(event)` |
-| Concrete observers | [`JoinAnnouncer`](../apps/backend/src/features/groups/chat/join-announcer.ts), [`BookClubService`](../apps/backend/src/features/groups/book-club/book-club-service.ts) | Post "X joined the group"; add the round book to the new member's library |
-| Wiring | [`router.ts`](../apps/backend/src/api/router.ts) | Builds the listener lists when the app starts |
+| Subject | [`GroupInviteService`](../apps/backend/src/features/groups/invite/group-invite-service.ts), [`ChallengeGroupService`](../apps/backend/src/features/groups/challenge/challenge-group-service.ts), [`BookClubService`](../apps/backend/src/features/groups/book-club/book-club-service.ts), [`BookPollService`](../apps/backend/src/features/groups/book-club/book-poll-service.ts), [`ReadingSessionService`](../apps/backend/src/features/reading/session/reading-session-service.ts), [`ReadingStatusService`](../apps/backend/src/features/reading/status/reading-status-service.ts) | Notify every listener after an invite is accepted, a group is created, a round starts, a vote opens, a session finishes or a library entry is saved |
+| Event | `MemberJoined` in [`group.ts`](../apps/backend/src/features/groups/group/group.ts), `GroupEvent` (`challenge-created`, `club-started`, `round-started`, `voting-opened`) in [`group-events.ts`](../apps/backend/src/features/groups/group/group-events.ts), `SessionCompleted` in [`reading-session-service.ts`](../apps/backend/src/features/reading/session/reading-session-service.ts), `ProgressRecorded` in [`reading-status.ts`](../apps/backend/src/features/reading/status/reading-status.ts) | Plain values: ids, dates and the entry before and after |
+| Observer | `MemberJoinedListener`, `GroupEventListener`, `SessionCompletedListener`, `ProgressRecordedListener` | One method each: `memberJoined(event)`, `groupChanged(event)`, `sessionCompleted(event)`, `progressRecorded(event)` |
+| Concrete observers | [`JoinAnnouncer`](../apps/backend/src/features/groups/chat/join-announcer.ts), [`GroupAnnouncer`](../apps/backend/src/features/groups/chat/group-announcer.ts), [`BookClubService`](../apps/backend/src/features/groups/book-club/book-club-service.ts), [`ReadingStatusService`](../apps/backend/src/features/reading/status/reading-status-service.ts), [`StreakService`](../apps/backend/src/features/statistics/streak-service.ts) | Post "X joined the group"; post the system message of each group event (iteration 4, the wording moved out of the group services); add the round book to the new member's library; move the library entry to the page a session ended on (`SessionCompleted` now carries `endPage`, iteration 4); count the day for the streak (iteration 4, [6.1](#61-shotgun-surgery-the-streak-rules)) |
+| Wiring | [`ApiBuilder`](../apps/backend/src/api/api-builder.ts) | Builds the listener lists when the app starts |
 
 **Illustration:** the dotted event arrows in the [iteration 2 class diagram](#223-iteration-2).
 
 #### Consequences and alternatives
 
-Subjects do not depend on their observers, which is what makes the badges decision ([4.2](#42-scenario-2--adding-reader-badges-iteration-2)) cheap. Listeners run in the same request, so a failing listener must be guarded, and the wiring is manual. Direct calls were the alternative and are still used for the streak.
+Subjects do not depend on their observers, which is what makes the badges decision ([4.2](#42-scenario-2--adding-reader-badges-iteration-2)) cheap. Listeners run in the same request, so a failing listener must be guarded, and the wiring is manual. Direct calls were the alternative; the streak used them until iteration 4 ([6.1](#61-shotgun-surgery-the-streak-rules)), and the group services called the chat's `postSystem` with their own sentences until iteration 4 too. With `GroupEvent`, a notification listener for F-NOT-01 is one new class registered in `ApiBuilder.withGroups()`; the group services do not change. The events are a single union with a `kind` so one listener interface covers them; the announcer's `switch` on `kind` is the price, kept in the presentation side.
 
 ### 5.3. Finding books outside our database — Adapter (port)
 
@@ -304,7 +308,7 @@ When a search finds few local books, the backend asks Open Library. Its JSON for
 | Pattern role | Concrete implementation | Explanation |
 | --- | --- | --- |
 | Target (port) | [`BookCatalog`](../apps/backend/src/features/book/book-catalog.ts) | `search(query, limit)` returns `CatalogBook[]` |
-| Adapter | [`OpenLibraryCatalog`](../apps/backend/src/features/book/open-library-catalog.ts) | Calls Open Library, maps its documents to `CatalogBook`, 3 s timeout and 1 h cache |
+| Adapter | [`OpenLibraryCatalog`](../apps/backend/src/features/book/open-library-catalog.ts) | Calls Open Library, maps its documents to `CatalogBook`, 3 s timeout; [`CachedBookCatalog`](../apps/backend/src/features/book/cached-book-catalog.ts) wraps it with a 1 h cache (Decorator) |
 | Adaptee | Open Library search API | External HTTP service |
 | Client | [`BookService`](../apps/backend/src/features/book/book-service.ts) | Uses the catalogue only when fewer than 5 local results are found; works without one in tests |
 
@@ -318,7 +322,7 @@ Another catalogue (for example Google Books) is one new adapter; the service and
 
 #### Problem in context
 
-A challenge can be won on minutes, pages, books or a streak (`WIN_METRICS` in [`challenge-group.ts`](../apps/backend/src/features/groups/challenge/challenge-group.ts)). Only minutes is scored today, but the other metrics are planned. A single `scoreFor(metric)` method with a `switch` would put every metric's query in one class and force edits there whenever a metric is added.
+A challenge can be won on minutes, pages or books (`WIN_METRICS` in [`challenge-group.ts`](../apps/backend/src/features/groups/challenge/challenge-group.ts)). Minutes came first (iteration 3); pages and books followed in iteration 4, and a streak metric was cut to the extras. A single `scoreFor(metric)` method with a `switch` would put every metric's query in one class and force edits there whenever a metric is added.
 
 #### The pattern: selection and implementation
 
@@ -329,47 +333,93 @@ A challenge can be won on minutes, pages, books or a streak (`WIN_METRICS` in [`
 | Pattern role | Concrete implementation | Explanation |
 | --- | --- | --- |
 | Strategy | [`ScoreStrategy`](../apps/backend/src/features/groups/challenge/standings-query.ts) | One method, `byBook(group, memberIds)`, returning each member's per-book score |
-| Concrete strategy | [`CountedMinutesScore`](../apps/backend/src/features/groups/challenge/standings-query.ts) | Counts the minutes that count inside the challenge period, through `ReadingActivityQuery` |
-| Context | [`StandingsQuery`](../apps/backend/src/features/groups/challenge/standings-query.ts) | Looks up `strategies[winMetric]` and returns `null` for a metric that is not scored yet |
-| Variant key | [`WinMetric`](../apps/backend/src/features/groups/challenge/challenge-group.ts) | `minutes`, `pages`, `books`, `streak`; validates the metric coming from the API |
+| Concrete strategy | [`CountedMinutesScore`, `PagesReadScore`, `BooksFinishedScore`](../apps/backend/src/features/groups/challenge/standings-query.ts) | Counted minutes and pages of sessions through `ReadingActivityQuery`, finished books through `ReadingProgressQuery`; the shared per-member, per-book skeleton is the Template Method `PerBookScore` |
+| Context | [`StandingsQuery`](../apps/backend/src/features/groups/challenge/standings-query.ts) | Receives the strategies (built by the factory of [5.5](#55-creating-the-scoring-strategies--factory-method)) and looks up `strategies[winMetric]` |
+| Variant key | [`WinMetric`](../apps/backend/src/features/groups/challenge/challenge-group.ts) | `minutes`, `pages`, `books`; validates the metric coming from the API |
 
 **Illustration:** `ScoreStrategy` and `CountedMinutesScore` in the [iteration 3 class diagram](#224-iteration-3).
 
 #### Consequences and alternatives
 
-A new metric is one new class registered in the map; `StandingsQuery` and the leaderboard view do not change. The cost is one interface and a map for a single implementation today. The alternative, a `switch` on the metric inside `StandingsQuery`, is shorter now but becomes the place every metric edits, which is exactly the open/closed problem the State pattern avoids for reading statuses.
+A new metric is one new class registered in the factory; `StandingsQuery` and the leaderboard view do not change. The cost is one interface and a map, which paid off when pages and books were added. The alternative, a `switch` on the metric inside `StandingsQuery`, is shorter now but becomes the place every metric edits, which is exactly the open/closed problem the State pattern avoids for reading statuses.
+
+### 5.5. Creating the scoring strategies — Factory Method
+
+#### Problem in context
+
+Each scoring strategy of [5.4](#54-scoring-the-challenge-leaderboard-strategy) reads through a Reading port (`ReadingActivityQuery` or `ReadingProgressQuery`). Until iteration 4, `StandingsQuery` built its own strategies and each strategy defaulted to `new DrizzleReadingActivityQuery(db)` (and [`ClubProgressQuery`](../apps/backend/src/features/groups/book-club/club-progress-query.ts) did the same). The Groups context chose Reading's database implementation, `server.ts` built a second copy of the same queries for the Reading routes, and a test could not give a strategy a fake port.
+
+#### The pattern: selection and implementation
+
+**Pattern and rationale.** Factory Method, in its static form ([refactoring.guru](https://refactoring.guru/design-patterns/factory-method)): one creation function owns the knowledge of which strategy serves which metric and what each one needs. The composition root passes in the Reading ports it chose; the Groups classes only see the interfaces.
+
+**Mapping to the implementation.**
+
+| Pattern role | Concrete implementation | Explanation |
+| --- | --- | --- |
+| Creator | [`createScoreStrategies(db, sources)`](../apps/backend/src/features/groups/challenge/standings-query.ts) | Returns a `Record<WinMetricType, ScoreStrategy>`; the `Record` type makes the compiler ask for a strategy for every metric |
+| Product | `ScoreStrategy` | The interface `StandingsQuery` uses |
+| Concrete products | `CountedMinutesScore`, `PagesReadScore`, `BooksFinishedScore` | Take their port in the constructor; no defaults |
+| Inputs | `ReadingSources` (`activity`, `progress`) | The Reading ports, built once in [`server.ts`](../apps/backend/src/server.ts) and shared with the Reading routes and `ClubProgressQuery` |
+
+#### Consequences and alternatives
+
+The Groups context no longer imports any `Drizzle*` class from Reading, only its ports, and an integration test builds the leaderboard with a fake `ReadingActivityQuery` ([`standings-query.test.ts`](../apps/backend/tests/integration/standings-query.test.ts)). Callers must now pass the strategies: tests use the helpers in [`reading-queries.ts`](../apps/backend/tests/helpers/reading-queries.ts). Rejected: an Abstract Factory for the whole Drizzle/in-memory family (the `ApiBuilder` dependencies already let tests swap one piece at a time) and keeping the default parameters (they hid which implementation was used).
+
+### 5.6. One entry point for the backend API in the frontend — Facade
+
+#### Problem in context
+
+Until iteration 4, `apps/frontend/src/services/api.ts` was a single 1,725-line module with 138 exports: the HTTP core (token, timeout, `401` handling, `ApiError`), the endpoints of every feature and the mapping of API answers to screen types. It is imported by 73 files and mocked by 31 test files. A change to how a challenge card reads touched the same file as the authentication headers, and anyone editing it saw every feature at once.
+
+#### The pattern: selection and implementation
+
+**Pattern and rationale.** Facade ([refactoring.guru](https://refactoring.guru/design-patterns/facade)): the subsystem is split by feature, and one simple entry point stays in front of it. Callers keep importing `@/services/api` and do not know how the client is organised.
+
+**Mapping to the implementation.**
+
+| Pattern role | Concrete implementation | Explanation |
+| --- | --- | --- |
+| Facade | [`services/api.ts`](../apps/frontend/src/services/api.ts) | Only re-exports; keeps the export list it had before the split |
+| Subsystem classes | [`services/api/`](../apps/frontend/src/services/api/) `account`, `library`, `reading-sessions`, `groups`, `book-clubs`, `chat`, `uploads`, `books`, `reviews`, `social`, `health` | One module per feature: its endpoints, API types and mappers |
+| Shared core | [`services/api/http.ts`](../apps/frontend/src/services/api/http.ts) | `apiFetch`, `ensureOk`, `getJson`, `sendJson`; not re-exported by the facade, so views cannot bypass the feature functions |
+| Clients | Views, components, the session store | Unchanged imports from `@/services/api` |
+
+#### Consequences and alternatives
+
+A feature's endpoints change in one small file, and the HTTP core changes in one place that the views cannot reach. No caller and no test mock changed, which is the evidence that the facade hides the split. The cost is twelve files instead of one, and a re-export list to keep in step when a feature module is added. Rejected: making views import the feature modules directly (73 imports and 31 mocks to change for no behaviour gain) and one class per feature (the module functions already group them; classes would add `new` calls without state).
 
 ## 6. Existing code smells and possible refactorings
 
 ### 6.1. Shotgun surgery: the streak rules
 
-**Location and evidence.** What counts as a reading day lives in [`streak-rules.ts`](../apps/backend/src/features/statistics/streak-rules.ts), but [`ReadingStatusService`](../apps/backend/src/features/reading/status/reading-status-service.ts) imports `progressCountsForStreak` and calls `StreakService.recordReadToday` directly, and [`ReadingSessionService`](../apps/backend/src/features/reading/session/reading-session-service.ts) calls `StreakService.recordSession` after every finished session. Since iteration 3 (#193) the session rule (5+ counted minutes in a day, summed over sessions) is applied inside `StreakService`, so Reading session no longer knows the rule, only that the streak must hear about each session.
+**Location and evidence (before).** What counts as a reading day lives in [`streak-rules.ts`](../apps/backend/src/features/statistics/streak-rules.ts), but [`ReadingStatusService`](../apps/backend/src/features/reading/status/reading-status-service.ts) imports `progressCountsForStreak` and calls `StreakService.recordReadToday` directly, and [`ReadingSessionService`](../apps/backend/src/features/reading/session/reading-session-service.ts) calls `StreakService.recordSession` after every finished session. Since iteration 3 (#193) the session rule (5+ counted minutes in a day, summed over sessions) is applied inside `StreakService`, so Reading session no longer knows the rule, only that the streak must hear about each session.
 
 **Design consequences.** A change to the streak (for example the planned "streak freeze") touches Users, Reading session and Reading status. The links are strong, between far-apart modules, and about rules that change often: the unbalanced links in the [change analysis of iteration 2](#42-scenario-2--adding-reader-badges-iteration-2). The Users module also mixes stable profile data with the volatile streak.
 
 **Possible refactoring.** Move the streak into its own module that listens to `SessionCompleted` and a progress event (Observer, as for badges), so Reading session and Reading status no longer know the rules.
 
-**Implementation status (if applicable).** Partly done in iteration 4. The streak is now its own `ReadingStreak` aggregate in the Statistics context ([`reading-streak.ts`](../apps/backend/src/features/statistics/reading-streak.ts)), with its own [`IStreakRepository`](../apps/backend/src/features/statistics/streak-repository.ts), so `User` no longer holds streak state, and saving a profile can no longer overwrite the streak. The data stays in the streak columns of `users`, so no migration was needed. Still to do: Reading status and Reading session call `StreakService` directly, so replacing those calls with events (Observer) remains the last step. See the [iteration 4 log](iterations/4/log.md#2026-12-14-streak-moved-out-of-the-user-entity).
+**Implementation status (if applicable).** Done in iteration 4, in two steps. First, the streak became its own `ReadingStreak` aggregate in the Statistics context ([`reading-streak.ts`](../apps/backend/src/features/statistics/reading-streak.ts)) with its own [`IStreakRepository`](../apps/backend/src/features/statistics/streak-repository.ts), so `User` holds no streak state and saving a profile can no longer overwrite the streak (the data stays in the streak columns of `users`, so no migration). Second, the direct calls were replaced by the Observer of [5.2](#52-reacting-to-domain-events--observer): `ReadingStatusService` publishes a `ProgressRecorded` event (the entry before and after the change) and `ReadingSessionService` publishes `SessionCompleted`; [`StreakService`](../apps/backend/src/features/statistics/streak-service.ts) implements both listeners and applies `progressCountsForStreak` and the 5-minute rule itself. Reading status and Reading session no longer import anything from Statistics, so a change such as the planned streak freeze touches only `statistics/`. The trade-off: the router must remember to register the streak, and a reader of `ReadingStatusService` no longer sees the streak in the code path. See the [iteration 4 log](iterations/4/log.md#2026-12-14-code-smells-fixed-streak-periods-membership-friendship-usernames).
 
 ### 6.2. Duplicated code: challenge and round periods
 
-**Location and evidence.** [`ChallengePeriod`](../apps/backend/src/features/groups/challenge/challenge-group.ts) and [`RoundPeriod`](../apps/backend/src/features/groups/book-club/book-club.ts) both parse a start and an end day, reject an end before the start, cap the length at 365 days, and expose `startsAt` and `endsAt` as half-open ranges. The two implementations differ only in the field names (`endDate` vs `deadline`) and the error type.
+**Location and evidence (before).** [`ChallengePeriod`](../apps/backend/src/features/groups/challenge/challenge-group.ts) and [`RoundPeriod`](../apps/backend/src/features/groups/book-club/book-club.ts) both parse a start and an end day, reject an end before the start, cap the length at 365 days, and expose `startsAt` and `endsAt` as half-open ranges. The two implementations differ only in the field names (`endDate` vs `deadline`) and the error type.
 
 **Design consequences.** A change to the date rules (for example a timezone, a maximum length or a leap-day rule) has to be made twice. The two aggregates are far apart and the rules change together, so this is duplicated knowledge rather than a deliberate copy.
 
 **Possible refactoring.** Extract a `DatePeriod` value object (start day, end day, `days`, `startsAt`, `endsAt`, validation) and let `ChallengePeriod` and `RoundPeriod` be thin named wrappers or type aliases. The challenge and round code keeps its own error messages by passing the label. Not done in iteration 3; it is a small, low-risk follow-up.
 
-**Implementation status (if applicable).** Not done. The duplication is stable today, so it is a follow-up rather than a blocker.
+**Implementation status (if applicable).** Done in iteration 4. [`DatePeriod`](../apps/backend/src/utils/date-period.ts) in the shared kernel holds the rules once (valid ISO days, end not before start, a maximum length, `startsAt`, `endsAt`, `daysLeft`), configured by a small `DatePeriodRules` object (maximum days, the words used in messages and the error class). `ChallengePeriod` and `RoundPeriod` extend it and keep only what is their own: `lasting` and `statusAt` for a challenge, `startingOn` and the `deadline` name for a round, and their own error types (`InvalidChallengePeriodError`, `InvalidRoundPeriodError`). Inheritance was chosen over composition here because both are periods in every sense (Liskov holds) and composition would have needed forwarding getters for every property. Callers, repositories and DTOs did not change.
 
 ### 6.3. Duplicated code: group membership
 
-**Location and evidence.** [`ChallengeGroup`](../apps/backend/src/features/groups/challenge/challenge-group.ts) and [`BookClub`](../apps/backend/src/features/groups/book-club/book-club.ts) each keep a private `_members` array, an `adminId`, a `members` getter and an `isMember` method, and each creates the admin's first `Membership` in its `create` factory. [`GroupRoster`](../apps/backend/src/features/groups/group/group.ts) repeats `isMember`, `isAdmin`, `requireCanLeave` and `requireMember` for the read side. The [iteration 3 class diagram](#224-iteration-3) still shows the target `Group` abstraction, but the code does not implement it.
+**Location and evidence (before).** [`ChallengeGroup`](../apps/backend/src/features/groups/challenge/challenge-group.ts) and [`BookClub`](../apps/backend/src/features/groups/book-club/book-club.ts) each keep a private `_members` array, an `adminId`, a `members` getter and an `isMember` method, and each creates the admin's first `Membership` in its `create` factory. [`GroupRoster`](../apps/backend/src/features/groups/group/group.ts) repeats `isMember`, `isAdmin`, `requireCanLeave` and `requireMember` for the read side. The [iteration 3 class diagram](#224-iteration-3) still shows the target `Group` abstraction, but the code does not implement it.
 
 **Design consequences.** A membership rule (for example "the admin cannot leave while others remain") has to be kept in three places. The two aggregates are separate roots, which is correct, but the membership value is the same concept in both.
 
 **Possible refactoring.** Prefer composition over a new base class: extract a `MembershipList` value object that holds the members, the admin check, `isMember`, `requireCanLeave` and `requireMember`; `ChallengeGroup`, `BookClub` and `GroupRoster` compose it. The aggregates keep their own identity and lifecycle, and the shared rule lives once. This is the refactoring to do before a third kind of group is added.
 
-**Implementation status (if applicable).** Not done in iteration 3. It is the next refactoring to schedule, because a third group kind would otherwise copy the rules again.
+**Implementation status (if applicable).** Done in iteration 4. [`MembershipList`](../apps/backend/src/features/groups/group/group.ts) is a value object with `foundedBy`, `isMember`, `isAdmin`, `requireMember`, `requireAdmin` and `requireCanLeave`. `ChallengeGroup`, `BookClub` and `GroupRoster` compose it (`membership`) and delegate to it, so their persisted state and constructors did not change. The refactoring also removed a second copy of the admin rule: eight places wrote `if (!group.isAdmin(by)) throw new NotGroupAdminError(...)` (invites, book requests, covers, polls, rounds) and now call `requireAdmin(by, action)`. A third kind of group composes the same list instead of copying the rules.
 
 ### 6.4. Duplicated code: profile visibility (fixed)
 
@@ -380,3 +430,23 @@ A new metric is one new class registered in the map; `StandingsQuery` and the le
 **Refactoring applied in iteration 3.** A `CanViewProfile` Specification in [`profile-visibility.ts`](../apps/backend/src/features/user/profile-visibility.ts) now owns the rule. `UserService` and `ReviewService` ask the specification, and `needsFriendship` lets the review service skip the friend lookup for the owner and public profiles. The specification has its own unit tests and the existing user and review service tests still pass. See the [iteration 3 log](iterations/3/log.md#2026-12-02-oop-design-assets-for-iteration-3).
 
 **Implementation status (if applicable).** Done. This is the pattern implementation for iteration 3; the other smells above remain possible refactorings.
+
+### 6.5. Feature envy and long method: the profile's friendship status
+
+**Location and evidence (before).** [`UserService.getProfileByUsername`](../apps/backend/src/features/user/user-service.ts) was about 75 lines. It read `friendship.status` and `friendship.requesterId` to work out `friends`, `pending_sent` or `pending_received` itself, then loaded the session stats, the streak and the books in the same method. [`FriendService`](../apps/backend/src/features/social/friend/friend-service.ts) checked the same statuses again (`existing.status === 'pending' || existing.status === 'accepted'`, `existing.status !== 'accepted'`).
+
+**Design consequences.** The service envied the data of `Friendship`: the meaning of each status was decided outside the aggregate that owns it, in two services. A new status (for example a blocked reader) would have to be added to every one of these checks.
+
+**Refactoring applied in iteration 4.** Move Method (tell, don't ask): [`Friendship`](../apps/backend/src/features/social/friend/friend.ts) now answers `relationTo(viewer)`, `isOpen` and `isAccepted`, and both services ask it. Extract Method: `getProfileByUsername` is now a short sequence (`findByUsername`, `relationBetween`, `CanViewProfile`, `visibleContent`), and a hidden profile uses one `HIDDEN_CONTENT` constant instead of four variables set to empty values. The API response did not change.
+
+**Implementation status (if applicable).** Done in iteration 4, with unit tests for `relationTo` in [`friendship.test.ts`](../apps/backend/tests/unit/friendship.test.ts).
+
+### 6.6. Primitive obsession: typed usernames
+
+**Location and evidence (before).** `Username` validated the format, but every caller first cleaned what the reader typed with `.trim().replace(/^@/, '')`: three times in [`UserService`](../apps/backend/src/features/user/user-service.ts) (sign-up, availability check, profile link), once for the user search and once more in [`DrizzleUserRepository.search`](../apps/backend/src/features/user/user-repository.ts).
+
+**Design consequences.** The rule "a username can be typed with an `@`" lived in five places, two of them in different layers. Forgetting it in a new caller would make `@ana` fail validation in one screen and pass in another.
+
+**Refactoring applied in iteration 4.** `Username.parse(raw)` (in [`user.ts`](../apps/backend/src/features/user/user.ts)) reads a username as a reader types it and then validates it with `Username.of`; `withoutHandle` is the same cleaning for search text, which is not a full username. The five copies are gone.
+
+**Implementation status (if applicable).** Done in iteration 4, with a unit test in [`value-objects.test.ts`](../apps/backend/tests/unit/value-objects.test.ts).

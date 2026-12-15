@@ -298,6 +298,88 @@ can you already to the migration of streak out of user entity?
 
 Extracted the `ReadingStreak` aggregate and `IStreakRepository` (Drizzle and in-memory) into `features/statistics/`, removed the streak state and behaviour from `User` and `DrizzleUserRepository`, and updated `StreakService`, the `/me` routes, `UserService`, the router, `server.ts`, the seed and the tests. The data stays in the `users` columns (no migration). [Iteration log](log.md#2026-12-14-streak-moved-out-of-the-user-entity)
 
+### 2026-12-14: Code smells fixed: streak, periods, membership, friendship, usernames
+
+- **Date:** 2026-12-14
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** backend, architecture, testing, docs
+
+#### Prompt
+
+```text
+I already merged the pr that reestructure the folder structure by bounded contexts. Now, Can we focus on fix 3-6 codings smells and refactorings?
+
+Create an PR, each commit must be an smell refactoring, add a commit description and also explain each one in the PR description
+```
+
+#### Explanation of Changes
+
+Refactored five smells from the earlier review: the streak now observes `ProgressRecorded` and `SessionCompleted` instead of being called by the reading services; `DatePeriod` holds the period rules shared by `ChallengePeriod` and `RoundPeriod`; `MembershipList` holds the membership rules of the three group types; `Friendship.relationTo` moves the friendship status logic into the aggregate; and `Username.parse` replaces the repeated `@` cleaning. Added unit tests, updated the existing tests, and documented each smell in `design.md` §6 (6.5 and 6.6 are new). The long-parameter-list smell was left for later. The work was then split into one commit per smell, each with a description of the smell and the refactoring, and opened as a pull request. [Iteration log](log.md#2026-12-14-code-smells-fixed-streak-periods-membership-friendship-usernames)
+
+
+### 2026-12-14: Builder for the API router and Decorator for the catalogue cache
+
+- **Date:** 2026-12-14
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** backend, architecture, testing, docs
+
+#### Prompt
+
+```text
+ok, so, we made 3-6 code smells, now, I need to document 4-8 design patterns we are using in this repo, can you see where we are usind design patterns that are not already catalogued in desing.md'
+
+I was thinking in Design pattenrns only such as: sinlgeton, strategy, factory, builder, oberserver and etc. But I would keep the query object /cqrs read side
+
+can we do extra ones in the code? for instance, builder in router?
+
+apply the builder and decorator in this repo
+```
+
+#### Explanation of Changes
+
+Listed the GoF patterns already in the backend but missing from `design.md` §5 (Template Method, Factory, Null Object, plus Query Object/CQRS) and the ones that would only be decoration (Singleton, Command, Builder for test books). Then applied two new ones where the code already had the problem: a `CachedBookCatalog` Decorator that takes the cache out of the Open Library adapter, and an `ApiBuilder` that assembles the API router one bounded context at a time. Added unit tests for both and updated the docs that pointed at the old wiring. [Iteration log](log.md#2026-12-14-builder-for-the-api-router-and-decorator-for-the-catalogue-cache)
+
+### 2026-12-14: Skill to find coupling that design patterns could reduce
+
+- **Date:** 2026-12-14
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** docs, architecture
+
+#### Prompt
+
+```text
+Create for me an claude skill to look at the repo code and see if we can use some of these design patterns: https://refactoring.guru/design-patterns/catalog to reduce the coupling
+```
+
+#### Explanation of Changes
+
+Created the `decoupling-patterns` skill in `.claude/skills/`. It has coupling-measurement commands tested on this repository, a table that maps each kind of coupling to one of the 22 refactoring.guru patterns, rules that limit patterns to cases where they pay for themselves, and a report format. Listed it in the root README and the [iteration log](log.md#2026-12-14-skill-to-find-coupling-that-design-patterns-could-reduce).
+
+### 2026-12-14: Decoupling with design patterns
+
+- **Date:** 2026-12-14
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** backend, frontend, architecture, testing
+
+#### Prompt
+
+```text
+/decoupling-patterns
+i liked the change 1, 5 because they apply patterns, more usage of design pattenrs explicitly?
+add the 3, 6 too, implement them in this branch
+```
+
+#### Explanation of Changes
+
+Ran the `decoupling-patterns` review on both apps and applied four of its findings, one commit each. Observer: the group services publish `GroupEvent`s and a `GroupAnnouncer` writes the chat text. Factory Method: `createScoreStrategies` builds the leaderboard strategies from injected Reading ports. Observer: the reading status listens to `SessionCompleted` to move to the session's end page. Facade: the frontend `services/api.ts` became a re-export of one module per feature. See the [iteration log](log.md#2026-12-14-decoupling-with-design-patterns).
 
 ### 2026-12-14: Move the friends list onto the profile (#185, F-SOC-01)
 

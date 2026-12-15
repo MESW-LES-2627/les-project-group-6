@@ -2,7 +2,6 @@ import type { Clock } from '../../../utils/clock.js';
 import { NotFoundError } from '../../../utils/errors.js';
 import type { IBookRepository } from '../../book/book-repository.js';
 import type { BookId } from '../../book/book.js';
-import type { SystemMessages } from '../chat/chat-service.js';
 import {
   GroupId,
   GroupName,
@@ -10,6 +9,7 @@ import {
   type MemberJoined,
   type MemberJoinedListener,
 } from '../group/group.js';
+import { publishGroupEvent, type GroupEventListener } from '../group/group-events.js';
 import type { IReadingStatusRepository } from '../../reading/status/reading-status-repository.js';
 import { ReadingStatus } from '../../reading/status/reading-status.js';
 import type { IUserRepository } from '../../user/user-repository.js';
@@ -52,15 +52,6 @@ export interface BookClubView {
   rounds: RoundView[];
 }
 
-function formatDay(iso: string): string {
-  return new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  });
-}
-
 // Application service: one method per use case on book clubs. It also listens for
 // new members, who get the round book in their library.
 export class BookClubService implements MemberJoinedListener {
@@ -71,8 +62,8 @@ export class BookClubService implements MemberJoinedListener {
     private readonly statuses: IReadingStatusRepository,
     private readonly polls: IBookPollRepository,
     private readonly now: Clock = () => new Date(),
-    /** Posts the club's system messages in its chat (F-GRP-02 rule 5), when wired. */
-    private readonly chat?: SystemMessages,
+    /** Who reacts when a club starts or moves to its next round (the chat announces it). */
+    private readonly listeners: readonly GroupEventListener[] = [],
   ) {}
 
   /** The reader creates a club with its first book and becomes admin and first member. */
@@ -99,10 +90,15 @@ export class BookClubService implements MemberJoinedListener {
     );
     await this.clubs.save(club);
     await this.addToLibrary(adminId, book.id);
-    await this.chat?.postSystem(
-      club.id,
-      `${admin.displayName} started ${club.name.value}. Round 1: ${book.title.value}, closes ${formatDay(club.currentRound.period.deadline)}.`,
-    );
+    await publishGroupEvent(this.listeners, {
+      kind: 'club-started',
+      groupId: club.id,
+      by: adminId,
+      clubName: club.name.value,
+      book: book.title.value,
+      deadline: club.currentRound.period.deadline,
+      at: now,
+    });
     return this.view(club);
   }
 
@@ -140,12 +136,15 @@ export class BookClubService implements MemberJoinedListener {
       await this.polls.save(poll);
     }
     for (const m of club.members) await this.addToLibrary(m.userId, book.id);
-    const admin = await this.users.findById(by);
-    const who = admin ? `admin ${admin.displayName}` : 'the admin';
-    await this.chat?.postSystem(
-      club.id,
-      `${book.title.value} was selected by ${who}. Round ${round.number} closes ${formatDay(round.period.deadline)}.`,
-    );
+    await publishGroupEvent(this.listeners, {
+      kind: 'round-started',
+      groupId: club.id,
+      by,
+      round: round.number,
+      book: book.title.value,
+      deadline: round.period.deadline,
+      at: now,
+    });
     return this.view(club);
   }
 

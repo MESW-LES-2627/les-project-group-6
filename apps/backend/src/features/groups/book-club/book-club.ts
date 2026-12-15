@@ -1,12 +1,13 @@
 import crypto from 'node:crypto';
-import { DAY_MS, isoDay, parseIsoDay } from '../../../utils/calendar.js';
+import { isoDay } from '../../../utils/calendar.js';
+import { DatePeriod, type DatePeriodRules } from '../../../utils/date-period.js';
 import { BusinessRuleViolationError, InvalidValueError } from '../../../utils/errors.js';
 import { Uuid } from '../../../utils/uuid.js';
 import type { BookId } from '../../book/book.js';
 import {
   GroupId,
   GroupPrivacy,
-  NotGroupAdminError,
+  MembershipList,
   type GroupName,
   type Membership,
 } from '../group/group.js';
@@ -28,25 +29,18 @@ export class InvalidRoundPeriodError extends InvalidValueError {}
 
 export const MAX_ROUND_DAYS = 365;
 
+const ROUND_DAYS: DatePeriodRules = {
+  maxDays: MAX_ROUND_DAYS,
+  thing: 'round',
+  endLabel: 'deadline',
+  invalid: InvalidRoundPeriodError,
+};
+
 // Value object: the calendar days of a round, from its start to its deadline
 // (inclusive, UTC). The book must be finished before the day after the deadline.
-export class RoundPeriod {
-  private constructor(
-    readonly startDate: string,
-    readonly deadline: string,
-  ) {}
-
+export class RoundPeriod extends DatePeriod {
   static of(start: unknown, deadline: unknown): RoundPeriod {
-    const from = parseIsoDay(start);
-    if (!from) throw new InvalidRoundPeriodError(`Invalid start date: ${String(start)}`);
-    const to = parseIsoDay(deadline);
-    if (!to) throw new InvalidRoundPeriodError(`Invalid deadline: ${String(deadline)}`);
-    const days = (to.getTime() - from.getTime()) / DAY_MS + 1;
-    if (days < 1) throw new InvalidRoundPeriodError('The deadline is before the round starts');
-    if (days > MAX_ROUND_DAYS) {
-      throw new InvalidRoundPeriodError(`A round lasts at most ${MAX_ROUND_DAYS} days`);
-    }
-    return new RoundPeriod(start as string, deadline as string);
+    return new RoundPeriod(...DatePeriod.validate(start, deadline, ROUND_DAYS));
   }
 
   /** A round that starts on the day of `now` and ends on `deadline`. */
@@ -54,17 +48,9 @@ export class RoundPeriod {
     return RoundPeriod.of(isoDay(now), deadline);
   }
 
-  get startsAt(): Date {
-    return new Date(`${this.startDate}T00:00:00Z`);
-  }
-
-  /** First instant after the deadline day, for half-open time ranges. */
-  get endsAt(): Date {
-    return new Date(new Date(`${this.deadline}T00:00:00Z`).getTime() + DAY_MS);
-  }
-
-  daysLeft(now: Date): number {
-    return Math.max(0, Math.ceil((this.endsAt.getTime() - now.getTime()) / DAY_MS));
+  /** The last day of the round. */
+  get deadline(): string {
+    return this.endDate;
   }
 }
 
@@ -151,7 +137,7 @@ export interface BookClubState {
   name: GroupName;
   description: string;
   adminId: UserId;
-  members: Membership[];
+  members: readonly Membership[];
   /** At least one round, in order. */
   rounds: Round[];
   /** Omitted means invite-only, as for groups created before the option existed. */
@@ -167,11 +153,10 @@ export class BookClub {
   readonly id: GroupId;
   readonly name: GroupName;
   readonly description: string;
-  readonly adminId: UserId;
+  readonly membership: MembershipList;
   readonly privacy: GroupPrivacy;
   readonly coverUrl: string | null;
   readonly createdAt: Date;
-  private readonly _members: Membership[];
   private readonly _rounds: Round[];
 
   private constructor(state: BookClubState) {
@@ -180,11 +165,10 @@ export class BookClub {
     this.id = state.id;
     this.name = state.name;
     this.description = state.description;
-    this.adminId = state.adminId;
+    this.membership = new MembershipList(state.adminId, state.members);
     this.privacy = state.privacy ?? GroupPrivacy.inviteOnly();
     this.coverUrl = state.coverUrl ?? null;
     this.createdAt = state.createdAt;
-    this._members = [...state.members];
     this._rounds = [...state.rounds].sort((a, b) => a.number - b.number);
   }
 
@@ -195,7 +179,7 @@ export class BookClub {
       name: props.name,
       description: props.description?.trim() ?? '',
       adminId: props.adminId,
-      members: [{ userId: props.adminId, role: 'admin', joinedAt: now }],
+      members: MembershipList.foundedBy(props.adminId, now).members,
       rounds: [Round.start(1, props.bookId, RoundPeriod.startingOn(now, props.deadline), now)],
       privacy: props.privacy ?? GroupPrivacy.inviteOnly(),
       createdAt: now,
@@ -206,8 +190,12 @@ export class BookClub {
     return new BookClub(state);
   }
 
+  get adminId(): UserId {
+    return this.membership.adminId;
+  }
+
   get members(): readonly Membership[] {
-    return this._members;
+    return this.membership.members;
   }
 
   get rounds(): readonly Round[] {
@@ -219,11 +207,19 @@ export class BookClub {
   }
 
   isMember(userId: UserId): boolean {
-    return this._members.some((m) => m.userId.equals(userId));
+    return this.membership.isMember(userId);
   }
 
   isAdmin(userId: UserId): boolean {
-    return this.adminId.equals(userId);
+    return this.membership.isAdmin(userId);
+  }
+
+  requireMember(userId: UserId, action: string): void {
+    this.membership.requireMember(userId, action);
+  }
+
+  requireAdmin(userId: UserId, action: string): void {
+    this.membership.requireAdmin(userId, action);
   }
 
   /**
@@ -237,7 +233,7 @@ export class BookClub {
     currentOutcome: RoundOutcome,
     now: Date,
   ): Round {
-    if (!this.isAdmin(by)) throw new NotGroupAdminError('start a new round');
+    this.requireAdmin(by, 'start a new round');
     if (currentOutcome === 'active') throw new RoundStillActiveError();
     const round = Round.start(
       this.currentRound.number + 1,

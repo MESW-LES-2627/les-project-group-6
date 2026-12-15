@@ -5,12 +5,16 @@ import { DatabaseHealthCheck } from './database/health-check.js';
 import { createPool, createDb } from './database/pool.js';
 import { SupabaseAuthProvider } from './features/auth/supabase-auth-provider.js';
 import { DrizzleBookRepository } from './features/book/book-repository.js';
+import { CachedBookCatalog } from './features/book/cached-book-catalog.js';
 import { OpenLibraryCatalog } from './features/book/open-library-catalog.js';
 import { DrizzleSubjectRepository } from './features/book/subject-repository.js';
 import { DrizzleBookFeatureQuery } from './features/explore/recommendation/book-feature-query.js';
 import { DrizzleReaderTasteQuery } from './features/explore/recommendation/reader-taste-query.js';
 import { DrizzleChallengeGroupRepository } from './features/groups/challenge/challenge-group-repository.js';
-import { StandingsQuery } from './features/groups/challenge/standings-query.js';
+import {
+  StandingsQuery,
+  createScoreStrategies,
+} from './features/groups/challenge/standings-query.js';
 import { DrizzleChatMessageRepository } from './features/groups/chat/chat-message-repository.js';
 import { registerChatSocket, SocketIoChatNotifier } from './features/groups/chat/chat-socket.js';
 import { DrizzleGroupMembership } from './features/groups/chat/group-membership-query.js';
@@ -57,6 +61,10 @@ subjectStore.recomputeIdf().catch((error: unknown) => {
   );
 });
 
+// The Reading context's read ports, shared by Reading and the Groups leaderboards.
+const readingActivityQuery = new DrizzleReadingActivityQuery(db);
+const readingProgressQuery = new DrizzleReadingProgressQuery(db);
+
 const io = new SocketServer({
   cors: { origin: env.corsOrigins.length > 0 ? env.corsOrigins : '*' },
 });
@@ -67,7 +75,7 @@ const server = createApp({
   authProvider,
   healthCheck: new DatabaseHealthCheck(pool),
   bookRepository: new DrizzleBookRepository(db),
-  bookCatalog: new OpenLibraryCatalog({ baseUrl: env.openLibraryUrl }),
+  bookCatalog: new CachedBookCatalog(new OpenLibraryCatalog({ baseUrl: env.openLibraryUrl })),
   subjectStore,
   readerTasteQuery: new DrizzleReaderTasteQuery(db),
   bookFeatureQuery: new DrizzleBookFeatureQuery(db),
@@ -76,22 +84,25 @@ const server = createApp({
   folderRepository: new DrizzleFolderRepository(db),
   tagRepository: new DrizzleTagRepository(db),
   readingSessionRepository: new DrizzleReadingSessionRepository(db),
-  readingActivityQuery: new DrizzleReadingActivityQuery(db),
-  readingProgressQuery: new DrizzleReadingProgressQuery(db),
+  readingActivityQuery,
+  readingProgressQuery,
   reviewRepository: new DrizzleReviewRepository(db),
   reviewQuery: new DrizzleReviewQuery(db),
   activityQuery: new DrizzleActivityQuery(db),
   userRepository: new DrizzleUserRepository(db),
   streakRepository: new DrizzleStreakRepository(db),
   challengeGroupRepository: new DrizzleChallengeGroupRepository(db),
-  standingsQuery: new StandingsQuery(db),
+  standingsQuery: new StandingsQuery(
+    db,
+    createScoreStrategies(db, { activity: readingActivityQuery, progress: readingProgressQuery }),
+  ),
   groupRosterRepository: new DrizzleGroupRosterRepository(db),
   friendRepository: new DrizzleFriendRepository(db),
   groupInviteRepository: new DrizzleGroupInviteRepository(db),
   groupBookRepository: new DrizzleGroupBookRepository(db),
   bookClubRepository: new DrizzleBookClubRepository(db),
   bookPollRepository: new DrizzleBookPollRepository(db),
-  clubProgressQuery: new ClubProgressQuery(db),
+  clubProgressQuery: new ClubProgressQuery(db, readingActivityQuery, readingProgressQuery),
   chatMessageRepository: new DrizzleChatMessageRepository(db),
   groupMembership: new DrizzleGroupMembership(db),
   chatNotifier: new SocketIoChatNotifier(io),

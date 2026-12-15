@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { createApp } from '../../src/app.js';
 import { createDb } from '../../src/database/pool.js';
 import { DrizzleChallengeGroupRepository } from '../../src/features/groups/challenge/challenge-group-repository.js';
-import { StandingsQuery } from '../../src/features/groups/challenge/standings-query.js';
+import { drizzleStandingsQuery } from '../helpers/reading-queries.js';
 import { Friendship, FriendshipId } from '../../src/features/social/friend/friend.js';
 import { DrizzleFriendRepository } from '../../src/features/social/friend/friend-repository.js';
 import { DrizzleGroupInviteRepository } from '../../src/features/groups/invite/group-invite-repository.js';
@@ -28,7 +28,7 @@ describe('Group privacy API', () => {
     authProvider: new FakeAuthProvider(),
     userRepository: users,
     challengeGroupRepository: new DrizzleChallengeGroupRepository(db),
-    standingsQuery: new StandingsQuery(db),
+    standingsQuery: drizzleStandingsQuery(db),
     groupRosterRepository: new DrizzleGroupRosterRepository(db),
     friendRepository: friends,
     groupInviteRepository: new DrizzleGroupInviteRepository(db),

@@ -5,7 +5,7 @@ import { ReadingStatusService } from '../../src/features/reading/status/reading-
 import { Book } from '../../src/features/book/book.js';
 import { ReadingStatus } from '../../src/features/reading/status/reading-status.js';
 import { UserId } from '../../src/features/user/user.js';
-import type { StreakService } from '../../src/features/statistics/streak-service.js';
+import { StreakService } from '../../src/features/statistics/streak-service.js';
 import { isoDay } from '../../src/utils/calendar.js';
 import {
   InMemoryBookRepository,
@@ -66,12 +66,13 @@ describe('ReadingStatusService auto-finish (#249)', () => {
     statuses = new InMemoryReadingStatusRepository();
     books.shelvedBy = statuses;
     streakDays = [];
-    const streak = {
+    // The real listener method, with the write to the streak replaced.
+    const streak = Object.assign(Object.create(StreakService.prototype), {
       recordReadToday: async (userId: UserId) => {
         streakDays.push(userId.value);
       },
-    } as unknown as StreakService;
-    service = new ReadingStatusService(statuses, books, streak);
+    }) as StreakService;
+    service = new ReadingStatusService(statuses, books, [streak]);
     book = Book.create({ title: 'Dune', pageCount: 412 });
     await books.save(book);
   });

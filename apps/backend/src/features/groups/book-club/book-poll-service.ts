@@ -1,8 +1,8 @@
 import type { Clock } from '../../../utils/clock.js';
 import { NotFoundError } from '../../../utils/errors.js';
 import type { IBookRepository } from '../../book/book-repository.js';
-import type { SystemMessages } from '../chat/chat-service.js';
 import { GroupId } from '../group/group.js';
+import { publishGroupEvent, type GroupEventListener } from '../group/group-events.js';
 import { UserId } from '../../user/user.js';
 import type { BookClub } from './book-club.js';
 import type { IBookClubRepository } from './book-club-repository.js';
@@ -23,21 +23,16 @@ export class BookPollService {
     private readonly clubs: IBookClubRepository,
     private readonly books: IBookRepository,
     private readonly now: Clock = () => new Date(),
-    /** Posts the club's system messages in its chat (F-GRP-02 rule 5), when wired. */
-    private readonly chat?: SystemMessages,
+    /** Who reacts when a vote opens (the chat announces it). */
+    private readonly listeners: readonly GroupEventListener[] = [],
   ) {}
 
   /** The admin opens a vote; an earlier vote whose time ran out is settled first. */
   async open(groupId: unknown, command: OpenPollCommand): Promise<BookPoll> {
     const club = await this.club(groupId);
     const now = this.now();
-    const poll = BookPoll.open(
-      club,
-      UserId.of(command.userId),
-      command.closesAt,
-      command.anonymous,
-      now,
-    );
+    const by = UserId.of(command.userId);
+    const poll = BookPoll.open(club, by, command.closesAt, command.anonymous, now);
 
     const previous = await this.polls.findCurrent(club.id);
     if (previous?.statusAt(now) === 'open') throw new PollRuleError('A vote is already open');
@@ -46,10 +41,12 @@ export class BookPollService {
       await this.polls.save(previous);
     }
     await this.polls.save(poll);
-    await this.chat?.postSystem(
-      club.id,
-      'Voting for the next book is open. Propose a title and vote.',
-    );
+    await publishGroupEvent(this.listeners, {
+      kind: 'voting-opened',
+      groupId: club.id,
+      by,
+      at: now,
+    });
     return poll;
   }
 
