@@ -12,11 +12,13 @@ How Bookmarked is designed, and how that design changed from one iteration to th
      - [2.2.2. Iteration 1](#222-iteration-1)
      - [2.2.3. Iteration 2](#223-iteration-2)
      - [2.2.4. Iteration 3](#224-iteration-3)
+     - [2.2.5. Iteration 4](#225-iteration-4)
 3. [High-level architecture](#3-high-level-architecture)
    - [3.1. Iteration 0](#31-iteration-0)
    - [3.2. Iteration 1](#32-iteration-1)
    - [3.3. Iteration 2](#33-iteration-2)
    - [3.4. Iteration 3](#34-iteration-3)
+   - [3.5. Iteration 4](#35-iteration-4)
 4. [Future change scenarios: coupling, cohesion, and design decisions](#4-future-change-scenarios-coupling-cohesion-and-design-decisions)
    - [4.1. Scenario 1 — Adding book clubs (Iteration 1)](#41-scenario-1--adding-book-clubs-iteration-1)
    - [4.2. Scenario 2 — Adding reader badges (Iteration 2)](#42-scenario-2--adding-reader-badges-iteration-2)
@@ -27,6 +29,8 @@ How Bookmarked is designed, and how that design changed from one iteration to th
    - [5.4. Scoring the challenge leaderboard (Strategy)](#54-scoring-the-challenge-leaderboard-strategy)
    - [5.5. Creating the scoring strategies — Factory Method](#55-creating-the-scoring-strategies--factory-method)
    - [5.6. One entry point for the backend API in the frontend — Facade](#56-one-entry-point-for-the-backend-api-in-the-frontend--facade)
+   - [5.7. Assembling the API one context at a time — Builder](#57-assembling-the-api-one-context-at-a-time--builder)
+   - [5.8. Checking books added by hand — Chain of Responsibility](#58-checking-books-added-by-hand--chain-of-responsibility)
 6. [Existing code smells and possible refactorings](#6-existing-code-smells-and-possible-refactorings)
    - [6.1. Shotgun surgery: the streak rules](#61-shotgun-surgery-the-streak-rules)
    - [6.2. Duplicated code: challenge and round periods](#62-duplicated-code-challenge-and-round-periods)
@@ -119,6 +123,25 @@ The domain model at the end of iteration 3 (`iter-3`), following the [iteration 
 - **Profile visibility is a Specification.** `CanViewProfile` answers "may this reader see that profile?" for both the profile page and a profile's reviews, replacing the duplicated rule ([6.4](#64-duplicated-code-profile-visibility-fixed)).
 - **No new aggregates.** Continuing a reading session, adding a book from the library and listing pending invites are application-service behaviour on the existing `ReadingSession`, `ReadingStatus`, `Book` and `GroupInvite` classes.
 
+#### 2.2.5. Iteration 4
+
+The domain model at the end of iteration 4 ([Mermaid source](oop_assets/class_diagram_iteration_4.md)).
+
+![Class diagram, iteration 4](oop_assets/class_diagram_iteration_4.png)
+
+##### What changed from iteration 3
+
+- **ReadingStreak is its own class.** The streak moved out of `User`. It counts a reading day when it hears that a session finished or that the reader made progress, so the reading code no longer knows the streak rules.
+- **Groups share a membership list instead of a base class.** `ChallengeGroup` and `BookClub` both hold a `MembershipList` with the member and admin rules. Groups can now be public or invite only, and have a cover picture.
+- **Challenges can be won on minutes, pages or books.** Each one is a scoring strategy. Books a reader added themselves count once the admin approves them (`GroupBookRequest`).
+- **Challenge and round dates share one class**, `DatePeriod`.
+- **More events.** Finishing a session also moves the book to the page where the reader stopped, and a book is marked finished when the last page is reached. Creating a challenge, starting a round or opening a vote posts a message in the group chat.
+- **Users have a bio and a profile photo**, and can make their profile public or private.
+- **Books have genres and subjects**, used by the For you recommendations.
+- **Pictures** (chat, group covers, book covers, profile photos) are uploaded straight to storage.
+- **Moderation of books added by hand (new).** A book a reader adds by hand has a `ModerationState` (pending review, flagged, checks passed, approved, rejected). Saving it publishes `BookAddedManually`, and a `ModerationChain` runs two automatic checks (duplicate title, ISBN against Open Library). Only a platform admin approves or rejects it.
+- **Friends' activity feed.** It lists the reviews and finished books of a reader's friends. It is a query over existing data, not a new class with its own table.
+
 ## 3. High-level architecture
 
 ### 3.1. Iteration 0
@@ -200,6 +223,23 @@ The architecture at the end of iteration 3. It keeps the iteration 2 components 
 - **Books management service (changed).** It also adds a book from the library page, using the same book and reading-status rules as search.
 - **The frontend still reaches every service through the auth middleware.** The new invite list and chat actions use the same protected routes as the rest.
 
+### 3.5. Iteration 4
+
+![Component diagram, iteration 4](oop_assets/component_diagram_iteration_4.png)
+
+The architecture at the end of iteration 4 ([Mermaid source](oop_assets/component_diagram_iteration_4.md)). Each coloured box is a bounded context, the same as the folders of the backend. Every request passes through the auth middleware, so all contexts sit inside it. All links are UML dependencies (dashed arrows); the ones labelled «event» are domain events. Green components are new or changed. Every service stores its data in the database; those arrows are left out to keep the diagram readable.
+
+#### What changed from iteration 3
+
+- **Services are grouped by bounded context**: Book, Reading, Library, Review, Groups, Social, Explore, Statistics, User and Image upload.
+- **Reading status is its own service.** It was part of Books management.
+- **The streak moved to Statistics.** It listens to the reading events instead of being called by them.
+- **The chat announces group events.** Challenges and book clubs publish an event, and the chat writes the message.
+- **Book moderation (new).** It listens to `BookAddedManually`, runs the automatic checks and gives platform admins a queue to approve or reject books added by hand.
+- **New services:** Image uploads, Friends reading now, Friends' activity feed, For you recommendations and Book requests.
+- **Book catalogue.** Open Library results are cached.
+- **The Search engine service is removed.** Book search is in Books management and user search in Users management.
+
 ## 4. Future change scenarios: coupling, cohesion, and design decisions
 
 ### 4.1. Scenario 1 — Adding book clubs (Iteration 1)
@@ -261,7 +301,9 @@ A book in a reader's library is Not started, In progress, Finished or Did not fi
 | State | [`ReadingState`](../apps/backend/src/features/reading/status/reading-state.ts) (abstract) | Declares the transitions and the flags `tracksProgress` and `allowsReview` |
 | Concrete states | `NotStarted`, `InProgress`, `Finished`, `DidNotFinish` in [`reading-state.ts`](../apps/backend/src/features/reading/status/reading-state.ts) | Each returns the next state or throws `InvalidReadingTransitionError` |
 
-**Illustration:** the `ReadingStatus` and `ReadingState` classes in the [iteration 2 class diagram](#223-iteration-2).
+**Second instance (iteration 4): book moderation.** A book added by hand has a [`ModerationState`](../apps/backend/src/features/book/moderation/moderation-state.ts): `PendingReview`, `Flagged`, `ChecksPassed`, `Approved` or `Rejected`. Each state says which changes it allows (only a pending book can be flagged or passed by the checks, only an admin approves or rejects) and whether other readers can see the book (`isPublic`). The base class rejects every change, and each state allows only its own.
+
+**Illustration:** the `ReadingStatus` and `ReadingState` classes in the [iteration 2 class diagram](#223-iteration-2), and `ModerationState` in the [iteration 4 class diagram](#225-iteration-4).
 
 #### Consequences and alternatives
 
@@ -271,7 +313,7 @@ A new status is one new class; invalid transitions are rejected in one place. Th
 
 #### Problem in context
 
-When a member joins a group, the chat announces them and a book club adds its round book to their library. When an admin creates a group, starts a round or opens a vote, the chat posts a system message, and in-app notifications (F-NOT-01) and the group activity feed (F-SOC-03) are planned to react to the same moments. When a session finishes, badges will be checked. The invite, the group use cases and the session should not know who reacts.
+When a member joins a group, the chat announces them and a book club adds its round book to their library. When an admin creates a group, starts a round or opens a vote, the chat posts a system message, and in-app notifications (F-NOT-01) and the group activity feed (F-SOC-03) are planned to react to the same moments. When a reader adds a book by hand, the automatic moderation checks run. The invite, the group use cases and the session should not know who reacts.
 
 #### The pattern: selection and implementation
 
@@ -281,10 +323,10 @@ When a member joins a group, the chat announces them and a book club adds its ro
 
 | Pattern role | Concrete implementation | Explanation |
 | --- | --- | --- |
-| Subject | [`GroupInviteService`](../apps/backend/src/features/groups/invite/group-invite-service.ts), [`ChallengeGroupService`](../apps/backend/src/features/groups/challenge/challenge-group-service.ts), [`BookClubService`](../apps/backend/src/features/groups/book-club/book-club-service.ts), [`BookPollService`](../apps/backend/src/features/groups/book-club/book-poll-service.ts), [`ReadingSessionService`](../apps/backend/src/features/reading/session/reading-session-service.ts), [`ReadingStatusService`](../apps/backend/src/features/reading/status/reading-status-service.ts) | Notify every listener after an invite is accepted, a group is created, a round starts, a vote opens, a session finishes or a library entry is saved |
-| Event | `MemberJoined` in [`group.ts`](../apps/backend/src/features/groups/group/group.ts), `GroupEvent` (`challenge-created`, `club-started`, `round-started`, `voting-opened`) in [`group-events.ts`](../apps/backend/src/features/groups/group/group-events.ts), `SessionCompleted` in [`reading-session-service.ts`](../apps/backend/src/features/reading/session/reading-session-service.ts), `ProgressRecorded` in [`reading-status.ts`](../apps/backend/src/features/reading/status/reading-status.ts) | Plain values: ids, dates and the entry before and after |
-| Observer | `MemberJoinedListener`, `GroupEventListener`, `SessionCompletedListener`, `ProgressRecordedListener` | One method each: `memberJoined(event)`, `groupChanged(event)`, `sessionCompleted(event)`, `progressRecorded(event)` |
-| Concrete observers | [`JoinAnnouncer`](../apps/backend/src/features/groups/chat/join-announcer.ts), [`GroupAnnouncer`](../apps/backend/src/features/groups/chat/group-announcer.ts), [`BookClubService`](../apps/backend/src/features/groups/book-club/book-club-service.ts), [`ReadingStatusService`](../apps/backend/src/features/reading/status/reading-status-service.ts), [`StreakService`](../apps/backend/src/features/statistics/streak-service.ts) | Post "X joined the group"; post the system message of each group event (iteration 4, the wording moved out of the group services); add the round book to the new member's library; move the library entry to the page a session ended on (`SessionCompleted` now carries `endPage`, iteration 4); count the day for the streak (iteration 4, [6.1](#61-shotgun-surgery-the-streak-rules)) |
+| Subject | [`GroupInviteService`](../apps/backend/src/features/groups/invite/group-invite-service.ts), [`ChallengeGroupService`](../apps/backend/src/features/groups/challenge/challenge-group-service.ts), [`BookClubService`](../apps/backend/src/features/groups/book-club/book-club-service.ts), [`BookPollService`](../apps/backend/src/features/groups/book-club/book-poll-service.ts), [`ReadingSessionService`](../apps/backend/src/features/reading/session/reading-session-service.ts), [`ReadingStatusService`](../apps/backend/src/features/reading/status/reading-status-service.ts), [`BookService`](../apps/backend/src/features/book/book-service.ts) | Notify every listener after an invite is accepted, a group is created, a round starts, a vote opens, a session finishes, a library entry is saved or a book is added by hand |
+| Event | `MemberJoined` in [`group.ts`](../apps/backend/src/features/groups/group/group.ts), `GroupEvent` (`challenge-created`, `club-started`, `round-started`, `voting-opened`) in [`group-events.ts`](../apps/backend/src/features/groups/group/group-events.ts), `SessionCompleted` in [`reading-session-service.ts`](../apps/backend/src/features/reading/session/reading-session-service.ts), `ProgressRecorded` in [`reading-status.ts`](../apps/backend/src/features/reading/status/reading-status.ts), `BookAddedManually` in [`book-events.ts`](../apps/backend/src/features/book/book-events.ts) | Plain values: ids, dates and the entry before and after |
+| Observer | `MemberJoinedListener`, `GroupEventListener`, `SessionCompletedListener`, `ProgressRecordedListener`, `BookAddedManuallyListener` | One method each: `memberJoined(event)`, `groupChanged(event)`, `sessionCompleted(event)`, `progressRecorded(event)`, `bookAddedManually(event)` |
+| Concrete observers | [`JoinAnnouncer`](../apps/backend/src/features/groups/chat/join-announcer.ts), [`GroupAnnouncer`](../apps/backend/src/features/groups/chat/group-announcer.ts), [`BookClubService`](../apps/backend/src/features/groups/book-club/book-club-service.ts), [`ReadingStatusService`](../apps/backend/src/features/reading/status/reading-status-service.ts), [`StreakService`](../apps/backend/src/features/statistics/streak-service.ts), [`PreModerationListener`](../apps/backend/src/features/book/moderation/pre-moderation-listener.ts) | Post "X joined the group"; post the system message of each group event (iteration 4, the wording moved out of the group services); add the round book to the new member's library; move the library entry to the page a session ended on (`SessionCompleted` now carries `endPage`, iteration 4); count the day for the streak (iteration 4, [6.1](#61-shotgun-surgery-the-streak-rules)); run the moderation checks on a book added by hand (iteration 4, [5.8](#58-checking-books-added-by-hand--chain-of-responsibility)) |
 | Wiring | [`ApiBuilder`](../apps/backend/src/api/api-builder.ts) | Builds the listener lists when the app starts |
 
 **Illustration:** the dotted event arrows in the [iteration 2 class diagram](#223-iteration-2).
@@ -317,6 +359,8 @@ When a search finds few local books, the backend asks Open Library. Its JSON for
 #### Consequences and alternatives
 
 Another catalogue (for example Google Books) is one new adapter; the service and its tests do not change. Calling Open Library directly from the service was simpler but would tie the use case to one external API.
+
+**Decorator on the same port (iteration 4).** The 1 h cache used to live inside `OpenLibraryCatalog`, mixing HTTP and caching. [`CachedBookCatalog`](../apps/backend/src/features/book/cached-book-catalog.ts) now implements `BookCatalog`, wraps any other catalogue and answers repeated searches and ISBN lookups from the cache. The adapter only talks to Open Library, and a new catalogue gets the cache for free. Empty answers and `unavailable` lookups are not cached, so a catalogue that was down is asked again.
 
 ### 5.4. Scoring the challenge leaderboard (Strategy)
 
@@ -388,6 +432,51 @@ Until iteration 4, `apps/frontend/src/services/api.ts` was a single 1,725-line m
 #### Consequences and alternatives
 
 A feature's endpoints change in one small file, and the HTTP core changes in one place that the views cannot reach. No caller and no test mock changed, which is the evidence that the facade hides the split. The cost is twelve files instead of one, and a re-export list to keep in step when a feature module is added. Rejected: making views import the feature modules directly (73 imports and 31 mocks to change for no behaviour gain) and one class per feature (the module functions already group them; classes would add `new` calls without state).
+
+### 5.7. Assembling the API one context at a time — Builder
+
+#### Problem in context
+
+`apiRouter()` was one 250-line function. It read 33 optional dependencies and mounted each feature behind an `if` over the repositories it needed. Shared parts (the streak service, the chat, image uploads) were built early and used much later, so moving a block could break another feature or make a route public by mistake.
+
+#### The pattern: selection and implementation
+
+**Pattern and rationale.** Builder ([refactoring.guru](https://refactoring.guru/design-patterns/builder)): the router is built step by step, one step per bounded context, and `build()` returns the finished product.
+
+**Mapping to the implementation.**
+
+| Pattern role | Concrete implementation | Explanation |
+| --- | --- | --- |
+| Builder | [`ApiBuilder`](../apps/backend/src/api/api-builder.ts) | Builds the shared parts once in its constructor; `withHealth`, `withAccount`, `withBooks`, `withReading`, `withChat`, `withGroups`, `withSocial`, `withLibrary`, `withExplore` each mount one context, only if its dependencies were given |
+| Product | Express `Router` from `build()` | Public routes first, then the authentication guard in front of every other route |
+| Director | [`apiRouter(deps)`](../apps/backend/src/api/router.ts) | Calls every step in order for the full API; tests call only the steps they need |
+
+#### Consequences and alternatives
+
+A new context is one new `with...()` step, and the order of the steps no longer decides what is public. Tests build a small API with only the contexts they check ([`api-builder.test.ts`](../apps/backend/tests/unit/api-builder.test.ts)). The cost is one more class to read before the routes. Rejected: a DI container (a new library for wiring that fits in one class) and keeping the single function (every new feature made it longer).
+
+### 5.8. Checking books added by hand — Chain of Responsibility
+
+#### Problem in context
+
+A reader can add a book that no catalogue knows (F-BOOK-02). Before other readers can see it, a platform admin approves it (#180, #181). Automatic checks help the admin: is it a duplicate of a book we already have, and does its ISBN belong to a different book? The checks must run in a fixed order, cheap ones first, and adding a check should not change the others. See [ADR-0007](architecture/adr/0007-moderation-of-manually-added-books.md).
+
+#### The pattern: selection and implementation
+
+**Pattern and rationale.** Chain of Responsibility ([refactoring.guru](https://refactoring.guru/design-patterns/chain-of-responsibility)): each check is a handler; the chain passes the book along until a check does not pass.
+
+**Mapping to the implementation.**
+
+| Pattern role | Concrete implementation | Explanation |
+| --- | --- | --- |
+| Handler | [`ModerationCheck`](../apps/backend/src/features/book/moderation/moderation-chain.ts) | `check(book)` returns `pass`, `flag` with a reason, or `unknown` when a service is down |
+| Concrete handlers | [`DuplicateTitleCheck`](../apps/backend/src/features/book/moderation/duplicate-title-check.ts), [`IsbnCatalogCheck`](../apps/backend/src/features/book/moderation/isbn-catalog-check.ts) | A similar title by the same author already exists; the ISBN belongs to a clearly different book in Open Library |
+| Chain | [`ModerationChain`](../apps/backend/src/features/book/moderation/moderation-chain.ts) | Runs the list in order and stops at the first result that is not `pass`; a check that throws counts as `unknown` |
+| Client | [`PreModerationListener`](../apps/backend/src/features/book/moderation/pre-moderation-listener.ts) | Runs the chain after `BookAddedManually` (Observer) and moves the book's `ModerationState` to flagged or checks passed |
+
+#### Consequences and alternatives
+
+A new check is one class added to the list in `ApiBuilder.withBooks()`; the other checks do not change. The checks only flag: the final decision stays with an admin, so a wrong flag costs a review, not a lost book. The chain is a list instead of handlers linked to each other, which is simpler to reorder. Rejected: one method with every check in a row (grows with each check), using the chain for the whole "checks then admin" flow (the admin acts later from a queue, not in the same call), and an AI check (no paid AI service in a university project; see the ADR amendment).
 
 ## 6. Existing code smells and possible refactorings
 

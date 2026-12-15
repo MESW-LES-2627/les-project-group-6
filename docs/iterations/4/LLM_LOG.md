@@ -471,3 +471,23 @@ Two deviations from the spec were found while building and recorded in the spec:
 
 Updated ADR-0007 (accepted, with an amendment), the requirements, the API routes doc, the docs index and the [iteration log](log.md).
 
+### 2026-12-15: Iteration 4 domain model, architecture and OOP presentation
+
+- **Date:** 2026-12-15
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** docs, architecture
+
+#### Prompt
+
+```text
+I need to create a slide to present the OOP patterns. 15 min presentation, create a Claude artifact. Present the escalation pattern and state of moderation of manually added books, the strategy/factory of creating groups with different metrics (minutes, pages, books), the observer patterns we have and the CQRS-like friends activity. Also add the folder structure divided by bounded contexts and aggregates.
+Then: update docs/design.md with the new domain model and architecture model with the changes of this iteration. This should also be in the presentation.
+Then: simplify the text, increase the architecture image, and add the design patterns and code smells of the latest PRs (#267, #269).
+```
+
+#### Explanation of Changes
+
+Generated a 16-slide presentation (Claude artifact) on the backend's bounded contexts, aggregates and patterns. Wrote the iteration 4 class and component diagrams as Mermaid ([class](../../oop_assets/class_diagram_iteration_4.md), [component](../../oop_assets/component_diagram_iteration_4.md)), rendered them to PNG, and added [design.md §2.2.5](../../design.md#225-iteration-4) and [§3.5](../../design.md#35-iteration-4) in plain language. Added the Builder and Chain of Responsibility sections to design.md §5, the Decorator to §5.3 and `ModerationState` to §5.1, from the code of PRs #267 and #269.
+
