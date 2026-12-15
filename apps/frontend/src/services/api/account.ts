@@ -10,6 +10,8 @@ export interface ApiMe {
   timezone: string;
   photoUrl: string | null;
   profileVisibility: string;
+  /** #180: may open the moderation queue. */
+  isPlatformAdmin?: boolean;
   createdAt: string;
   streakType?: string;
   /** Live streak: 0 once a whole day was missed (F-READ-04). */

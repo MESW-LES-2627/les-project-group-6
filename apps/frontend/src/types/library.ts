@@ -99,4 +99,9 @@ export interface BookDetail {
   /** Up to 3 genres from the catalogue's subjects, the main one first (F-EXP-06). */
   genres: string[];
   club?: ReadingClubSummary;
+  /**
+   * #180: the reader's own added book while it is not public. The automatic checks' verdicts
+   * are for admins, so the reader only sees "in review" or an admin's rejection.
+   */
+  moderation?: { state: 'in-review' } | { state: 'rejected'; reason: string | null };
 }
