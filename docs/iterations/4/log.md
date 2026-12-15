@@ -258,3 +258,8 @@ Applied the opportunities found by the [`decoupling-patterns`](../../../.claude/
 ### 2026-12-15: Simpler text for the iteration 4 patterns and smells
 
 - [design.md §5.2](../../design.md#52-iteration-4) and [§6.2](../../design.md#62-iteration-4) were rewritten in plainer English (about B2 level): shorter sentences, the problems as lists, and a **Why it helps** paragraph in every pattern and smell, kept apart from what it costs and what we rejected. The headings, tables, links and facts did not change.
+
+### 2026-12-15: Group cover arrow removed from the component diagram
+
+- The `Group membership service → Image uploads` ("group cover") arrow was removed from the [iteration 4 component diagram](../../oop_assets/component_diagram_iteration_4.png) ([Mermaid source](../../oop_assets/component_diagram_iteration_4.md)). `GroupMembershipService` only handles joining and leaving; the cover goes through the separate `GroupCoverService`. The «event» MemberJoined arrow to the Chat service stays: the chat's `JoinAnnouncer` listens for it.
+- A `Group membership service → Book club service` «event» MemberJoined arrow was added. [`api-builder.ts`](../../../apps/backend/src/api/api-builder.ts) passes the same join listeners (`JoinAnnouncer` and `BookClubService`) to both the invite and the membership services, so a reader who joins a public club also gets the round's book in their library. The book challenge service is not a listener: standings are worked out from the current members each time they are asked for.

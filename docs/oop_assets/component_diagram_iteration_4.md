@@ -83,6 +83,7 @@ flowchart TB
     GI -. "«event» MemberJoined" .-> CH
     GI -. "«event» MemberJoined" .-> BC
     GMS -. "«event» MemberJoined" .-> CH
+    GMS -. "«event» MemberJoined" .-> BC
     BCH -. "«event» GroupEvent" .-> CH
     BC -. "«event» GroupEvent" .-> CH
     BCH -. "minutes and pages" .-> RS
@@ -91,7 +92,6 @@ flowchart TB
     BC -. "member progress" .-> RST
     BR -. "reader-added book" .-> BM
     CH -. "pictures" .-> IU
-    GMS -. "group cover" .-> IU
 
     SL -. "friend profiles" .-> UM
     FRN -. "friends" .-> SL
