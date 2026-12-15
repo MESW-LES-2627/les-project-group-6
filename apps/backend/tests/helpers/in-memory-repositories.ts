@@ -1,8 +1,5 @@
 import type { ImageBucket } from '../../src/features/image-upload/image.js';
-import {
-  foldTitle,
-  titleSimilarity,
-} from '../../src/features/book/moderation/title-similarity.js';
+import { foldTitle, titleSimilarity } from '../../src/features/book/moderation/title-similarity.js';
 import type { ModerationStatusType } from '../../src/features/book/moderation/moderation-state.js';
 import type { ImageStorage, UploadTicket } from '../../src/features/image-upload/image-storage.js';
 import { BusinessRuleViolationError } from '../../src/utils/errors.js';

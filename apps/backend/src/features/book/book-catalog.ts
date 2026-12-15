@@ -19,9 +19,7 @@ export interface CatalogBook {
  * asked (down, slow, an error), which is not the same as not knowing the ISBN.
  */
 export type IsbnLookup =
-  | { status: 'found'; book: CatalogBook }
-  | { status: 'not-found' }
-  | { status: 'unavailable' };
+  { status: 'found'; book: CatalogBook } | { status: 'not-found' } | { status: 'unavailable' };
 
 /**
  * Port to an outside book catalogue (Open Library today). Never throws: when the

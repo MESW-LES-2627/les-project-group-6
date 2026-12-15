@@ -3,11 +3,7 @@ import { test, describe, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { Book, type Isbn13 } from '../../src/features/book/book.js';
 import { BookService, IsbnTakenError } from '../../src/features/book/book-service.js';
-import type {
-  BookCatalog,
-  CatalogBook,
-  IsbnLookup,
-} from '../../src/features/book/book-catalog.js';
+import type { BookCatalog, CatalogBook, IsbnLookup } from '../../src/features/book/book-catalog.js';
 import type {
   BookAddedManually,
   BookAddedManuallyListener,

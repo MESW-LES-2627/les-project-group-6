@@ -14,11 +14,14 @@ const READER = UserId.of('c0eebc99-9c0b-4ef8-bb6d-6bb9bd380a51');
 
 // #181: the listener stores the verdict of the automatic checks; an admin still decides.
 describe('PreModerationListener', () => {
-  async function setup(result: CheckResult, book = Book.create({
-    title: 'The Lost Notebook',
-    isCommunityAdded: true,
-    createdBy: READER,
-  })) {
+  async function setup(
+    result: CheckResult,
+    book = Book.create({
+      title: 'The Lost Notebook',
+      isCommunityAdded: true,
+      createdBy: READER,
+    }),
+  ) {
     const books = new InMemoryBookRepository();
     await books.save(book);
     const chain = new ModerationChain([{ check: async () => result }]);

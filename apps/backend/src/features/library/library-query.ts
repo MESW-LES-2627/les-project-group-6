@@ -67,7 +67,10 @@ type Executor = Pick<NodePgDatabase, 'select'>;
 
 /** The same rule as `Book.isPublic`; a public book shows no moderation. */
 function moderationOf(
-  book: Pick<typeof books.$inferSelect, 'isCommunityAdded' | 'moderationStatus' | 'moderationReason'>,
+  book: Pick<
+    typeof books.$inferSelect,
+    'isCommunityAdded' | 'moderationStatus' | 'moderationReason'
+  >,
 ): Pick<LibraryBookView, 'isPublic' | 'moderationStatus' | 'moderationReason'> {
   const isPublic = !book.isCommunityAdded || book.moderationStatus === 'approved';
   return isPublic
@@ -75,7 +78,8 @@ function moderationOf(
     : {
         isPublic,
         moderationStatus: book.moderationStatus ?? 'pending-review',
-        moderationReason: book.moderationReason,
+        // The checks' reasons are for admins; the creator only reads an admin's rejection.
+        moderationReason: book.moderationStatus === 'rejected' ? book.moderationReason : null,
       };
 }
 

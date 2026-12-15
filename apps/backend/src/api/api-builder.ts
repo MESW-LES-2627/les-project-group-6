@@ -20,6 +20,9 @@ import {
   type ModerationCheck,
 } from '../features/book/moderation/moderation-chain.js';
 import { PreModerationListener } from '../features/book/moderation/pre-moderation-listener.js';
+import type { ModerationQueueQuery } from '../features/book/moderation/moderation-queue-query.js';
+import { moderationRoutes } from '../features/book/moderation/moderation-routes.js';
+import { ModerationService } from '../features/book/moderation/moderation-service.js';
 import type { LibraryQuery } from '../features/library/library-query.js';
 import { libraryRoutes } from '../features/library/library-routes.js';
 import type { IFolderRepository } from '../features/library/folders/folder-repository.js';
@@ -95,6 +98,8 @@ export interface ApiDependencies {
   authProvider?: AuthProvider;
   healthCheck?: DatabaseHealthCheck;
   bookRepository?: IBookRepository;
+  /** With bookRepository, serves the platform admins' moderation queue (#180). */
+  moderationQueueQuery?: ModerationQueueQuery;
   /** Outside catalogue asked when a search finds few local books; local only without it. */
   bookCatalog?: BookCatalog;
   /** Stores the subjects (genres, themes) of imported catalogue books (F-EXP-06). */
@@ -243,6 +248,12 @@ export class ApiBuilder {
         ),
       ),
     );
+    const { moderationQueueQuery } = this.deps;
+    if (moderationQueueQuery) {
+      this.protectedRoutes.use(
+        moderationRoutes(new ModerationService(bookRepository, moderationQueueQuery)),
+      );
+    }
     if (
       readingStatusRepository &&
       userRepository &&

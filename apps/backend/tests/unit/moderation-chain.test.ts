@@ -10,10 +10,7 @@ import {
   type CheckResult,
   type ModerationCheck,
 } from '../../src/features/book/moderation/moderation-chain.js';
-import {
-  foldTitle,
-  titleSimilarity,
-} from '../../src/features/book/moderation/title-similarity.js';
+import { foldTitle, titleSimilarity } from '../../src/features/book/moderation/title-similarity.js';
 
 const quiet = { warn: () => {} };
 const added = (title: string, isbn13?: string) =>

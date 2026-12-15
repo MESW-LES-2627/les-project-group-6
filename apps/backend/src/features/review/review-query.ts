@@ -153,12 +153,7 @@ export class DrizzleReviewQuery implements ReviewQuery {
       })
       .from(reviews)
       .innerJoin(books, eq(reviews.bookId, books.id))
-      .where(
-        and(
-          eq(reviews.userId, userId.value),
-          withPrivateBooks ? undefined : publicBook(),
-        ),
-      )
+      .where(and(eq(reviews.userId, userId.value), withPrivateBooks ? undefined : publicBook()))
       .orderBy(desc(reviews.updatedAt));
 
     return rows.map((row) => ({

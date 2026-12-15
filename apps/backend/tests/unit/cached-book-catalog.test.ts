@@ -2,11 +2,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { Isbn13 } from '../../src/features/book/book.js';
-import type {
-  BookCatalog,
-  CatalogBook,
-  IsbnLookup,
-} from '../../src/features/book/book-catalog.js';
+import type { BookCatalog, CatalogBook, IsbnLookup } from '../../src/features/book/book-catalog.js';
 import { CachedBookCatalog } from '../../src/features/book/cached-book-catalog.js';
 
 const DUNE: CatalogBook = {

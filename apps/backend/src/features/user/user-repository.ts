@@ -44,6 +44,8 @@ function toDomain(row: UserRow): User {
     bio: row.bio,
     timezone: row.timezone,
     profileVisibility: row.profileVisibility === 'public' ? 'public' : 'private',
+    // Read only: `toRow` never writes it, so only SQL grants or removes the role (#180).
+    isPlatformAdmin: row.isPlatformAdmin,
     createdAt: row.createdAt ? new Date(row.createdAt) : new Date(),
   });
 }
