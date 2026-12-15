@@ -197,6 +197,13 @@
       "when": 1797026400628,
       "tag": "0027_group_privacy",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1797331661580,
+      "tag": "0028_book_moderation",
+      "breakpoints": true
     }
   ]
 }
