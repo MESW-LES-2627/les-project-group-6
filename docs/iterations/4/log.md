@@ -28,7 +28,7 @@ A running record of project work and decisions for iteration 4, with the newest 
 - Apply migration `0022` to staging: [`backend-cd-stg.yml`](../../../.github/workflows/backend-cd-stg.yml) does not run migrations, only production CD does.
 - Update the component diagram for iteration 4 so its components match the bounded-context folders (Reading, Library, Groups, Social, Statistics).
 - #254: add `badge-earned` events to the friends' feed once badges exist (a third `union all` branch in `DrizzleActivityQuery` and a new `kind`).
-- #180, #181: review PR #269, add its before/after screenshots, apply migration `0028` to staging, and grant `is_platform_admin` to the team's accounts with SQL.
+- #180, #181: review PR #269, add its before/after screenshots, apply migrations `0028` and `0029` to staging, and grant `is_platform_admin` to the other team accounts that need it with SQL.
 
 ## Log
 
@@ -226,4 +226,4 @@ Applied the opportunities found by the [`decoupling-patterns`](../../../.claude/
   - The creator sees "Pending review" or "Rejected: reason" on the book page.
 - **Docs:** [ADR-0007](../../architecture/adr/0007-moderation-of-manually-added-books.md) accepted with an amendment (no AI). F-BOOK-02 rule 5, new rule 9, the scenarios, Q10 and `features_priority.md` updated.
 - **Tests:** backend 815 passing (new unit tests for states, chain, checks, listener and middleware; integration tests for visibility, the queue API and the repository). Frontend 825 passing (queue page, route guard, header link, book page badge).
-
+- **Admin account:** migration [`0029_grant_robert_platform_admin.sql`](../../../apps/backend/src/database/migrations/0029_grant_robert_platform_admin.sql) makes the user `robert` a platform admin (username matched ignoring case; databases without that user change nothing), so the queue has a reviewer without a manual SQL step on each environment.
