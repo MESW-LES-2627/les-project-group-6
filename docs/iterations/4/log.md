@@ -17,7 +17,7 @@ A running record of project work and decisions for iteration 4, with the newest 
 | Group privacy (F-GRP-01) | Built: the creator chooses Public or Invite only (default), migration `0027` stores it with `invite-only` for existing groups, public groups open to any signed-in reader and accept a join; the group page shows who can join and offers "Join this group" |
 | Book moderation (#180, #181, F-BOOK-02) | Implemented on `feat/book-moderation` (not merged): [ADR-0007](../../architecture/adr/0007-moderation-of-manually-added-books.md) accepted without the AI check. Moderation states, automatic checks (duplicate title, ISBN against Open Library), platform admin queue page and the creator's badge |
 | Monthly recap (#239, F-RET-01) | Built, PR #275 (not merged): `GET /me/recaps` and `/me/recaps/:period`, the profile card with real data, the grid of months at `/profile/recaps` and the story at `/profile/recaps/:period`. Badges stay empty until #219 |
-| Yearly recap (#245, F-RET-01) | Built on `feat/245-yearly-recap`, on top of #275 (not merged): `GET /me/recaps/2026`, `yearly` in the list, the year's tile in the grid, a yearly story with a 365-day grid, the challenges taken part in, and a second card on the profile |
+| Yearly recap (#245, F-RET-01) | PR #280 open, based on #275 (not merged): `GET /me/recaps/2026`, `yearly` in the list, the year's tile in the grid, a yearly story with a 365-day grid, the challenges taken part in, and a second card on the profile |
 
 ## Next steps
 
@@ -31,7 +31,7 @@ A running record of project work and decisions for iteration 4, with the newest 
 - #254: add `badge-earned` events to the friends' feed once badges exist (a third `union all` branch in `DrizzleActivityQuery` and a new `kind`).
 - #180, #181: review PR #269, add its before/after screenshots, apply migrations `0028` and `0029` to staging, and grant `is_platform_admin` to the other team accounts that need it with SQL.
 - #239: add before/after screenshots to PR #275, and try a closed month on staging with real sessions.
-- #245: open its PR against `feat/239-monthly-recap` (GitHub moves it to `main` once #275 merges), and add its screenshots.
+- #245 (PR #280): once #275 merges, check that the base moved to `main`, CI ran and #245 is linked; add its screenshots.
 - #219: when badges exist, implement the `EarnedBadges` port and pass it to `ApiBuilder` as `earnedBadges`, so the recap's badge plate fills in.
 
 ## Log
@@ -299,7 +299,7 @@ Applied the opportunities found by the [`decoupling-patterns`](../../../.claude/
 
 ### 2026-12-16: Yearly recap (#245, F-RET-01)
 
-- Built on the monthly recap's core, on `feat/245-yearly-recap` on top of PR #275.
+- Built on the monthly recap's core, on `feat/245-yearly-recap` on top of PR #275. PR #280; commits `38e44fa` (backend), `507d8a5` (frontend) and `93c8b32` (docs).
 - **Backend:**
   - `RecapPeriod` is now an abstract value object with two kinds, `MonthPeriod` (`2026-11`) and `YearPeriod` (`2026`). Each kind knows its key, its first and last days and its neighbours.
   - `ReadingRecap`, the query, the challenge results and badges only ask the period for its first and last days, so they serve both kinds.
