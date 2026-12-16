@@ -275,7 +275,7 @@ Applied the opportunities found by the [`decoupling-patterns`](../../../.claude/
 
 ### 2026-12-16: Monthly recap (#239, F-RET-01)
 
-- Planned #239 and #245 together and split them into two PRs: this one builds the shared core and the monthly recap, and the yearly recap (#245) comes next on the same core.
+- Planned #239 and #245 together and split them into two PRs: this one builds the shared core and the monthly recap, and the yearly recap (#245) comes next on the same core. Commits `83e4b6e` (backend), `dc64be6` (frontend) and `3d5e4ca` (docs).
 - **Backend:** a new `statistics/recap/` module.
   - `RecapPeriod` is a value object for one month.
   - `ReadingRecap` holds the rules: reading days, the longest run inside the month, the average rating and the favourite book.
