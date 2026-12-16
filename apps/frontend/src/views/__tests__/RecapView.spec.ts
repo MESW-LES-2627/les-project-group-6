@@ -43,8 +43,36 @@ const NOVEMBER: ApiRecap = {
   longestSessionMinutes: 70,
   averageRating: 4.5,
   topRatedBook: book('emma', 'Emma', '2026-11-09', 5),
+  challengesJoined: 3,
   challengesWon: 1,
   badges: [],
+};
+
+const YEAR: ApiRecap = {
+  ...NOVEMBER,
+  period: '2026',
+  kind: 'year',
+  firstDay: '2026-01-01',
+  lastDay: '2026-12-31',
+  booksFinished: Array.from({ length: 20 }, (_, i) =>
+    book(`b${i}`, `Book ${i}`, `2026-${String((i % 12) + 1).padStart(2, '0')}-10`, null),
+  ),
+  pagesRead: 6800,
+  countedMinutes: 4300,
+  readingDays: 6,
+  readingDates: [
+    '2026-03-01',
+    '2026-03-02',
+    '2026-03-03',
+    '2026-03-10',
+    '2026-07-04',
+    '2026-12-31',
+  ],
+  longestStreak: 3,
+  topRatedBook: book('emma', 'Emma', '2026-11-09', 5),
+  challengesJoined: 2,
+  challengesWon: 2,
+  badges: [{ id: 'bookworm', name: 'Bookworm', earnedOn: '2026-08-02' }],
 };
 
 function mountView(period = '2026-11') {
@@ -60,7 +88,7 @@ describe('RecapView', () => {
 
   it('opens on the month and steps through the story with the buttons and the keys', async () => {
     api.getRecap.mockResolvedValueOnce(NOVEMBER);
-    api.getRecaps.mockResolvedValueOnce({ monthly: [] });
+    api.getRecaps.mockResolvedValueOnce({ monthly: [], yearly: [] });
     const wrapper = mountView();
     await flushPromises();
 
@@ -92,7 +120,7 @@ describe('RecapView', () => {
 
   it('tells the pages, the reading days, the favourite and the wins', async () => {
     api.getRecap.mockResolvedValueOnce(NOVEMBER);
-    api.getRecaps.mockResolvedValueOnce({ monthly: [] });
+    api.getRecaps.mockResolvedValueOnce({ monthly: [], yearly: [] });
     const wrapper = mountView();
     await flushPromises();
     const segments = wrapper.findAll('.segment');
@@ -117,6 +145,27 @@ describe('RecapView', () => {
     await segments[6]!.trigger('click');
     expect(wrapper.text()).toContain('You won');
     expect(wrapper.text()).toContain('1 challenge');
+    expect(wrapper.text()).toContain('Out of the 3 you took part in.');
+
+    await segments[7]!.trigger('click');
+    expect(wrapper.text()).toContain('Challenges won');
+    expect(wrapper.text()).toContain('1 of 3');
+    wrapper.unmount();
+  });
+
+  it('counts the challenges taken part in when none was won', async () => {
+    api.getRecap.mockResolvedValueOnce({ ...NOVEMBER, challengesJoined: 2, challengesWon: 0 });
+    api.getRecaps.mockResolvedValueOnce({ monthly: [], yearly: [] });
+    const wrapper = mountView();
+    await flushPromises();
+
+    await wrapper.findAll('.segment')[6]!.trigger('click');
+    expect(wrapper.text()).toContain('You took part in');
+    expect(wrapper.text()).toContain('2 challenges');
+    expect(wrapper.text()).toContain('No win this time, but every page you read counted.');
+
+    await wrapper.findAll('.segment')[7]!.trigger('click');
+    expect(wrapper.text()).toContain('0 of 2');
     wrapper.unmount();
   });
 
@@ -139,6 +188,7 @@ describe('RecapView', () => {
           freshStart: false,
         },
       ],
+      yearly: [],
     });
     const wrapper = mountView();
     await flushPromises();
@@ -160,7 +210,7 @@ describe('RecapView', () => {
 
   it('a tap on the plate goes on, and Escape closes the story', async () => {
     api.getRecap.mockResolvedValueOnce(NOVEMBER);
-    api.getRecaps.mockResolvedValueOnce({ monthly: [] });
+    api.getRecaps.mockResolvedValueOnce({ monthly: [], yearly: [] });
     const push = vi.spyOn(router, 'push');
     const wrapper = mountView();
     await flushPromises();
@@ -187,7 +237,7 @@ describe('RecapView', () => {
       averageRating: null,
       challengesWon: 0,
     });
-    api.getRecaps.mockResolvedValueOnce({ monthly: [] });
+    api.getRecaps.mockResolvedValueOnce({ monthly: [], yearly: [] });
     const wrapper = mountView();
     await flushPromises();
 
@@ -202,7 +252,7 @@ describe('RecapView', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date(2026, 11, 16, 12));
     api.getRecap.mockRejectedValueOnce(new ApiError('Recap not found', 404));
-    api.getRecaps.mockResolvedValueOnce({ monthly: [] });
+    api.getRecaps.mockResolvedValueOnce({ monthly: [], yearly: [] });
     const wrapper = mountView('2026-12');
     await flushPromises();
 
@@ -216,7 +266,7 @@ describe('RecapView', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date(2026, 11, 16, 12));
     api.getRecap.mockRejectedValueOnce(new ApiError('Recap not found', 404));
-    api.getRecaps.mockResolvedValueOnce({ monthly: [] });
+    api.getRecaps.mockResolvedValueOnce({ monthly: [], yearly: [] });
     const wrapper = mountView('2026-08');
     await flushPromises();
 
@@ -229,7 +279,7 @@ describe('RecapView', () => {
 
   it('offers to try again when the recap cannot be loaded', async () => {
     api.getRecap.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(NOVEMBER);
-    api.getRecaps.mockResolvedValue({ monthly: [] });
+    api.getRecaps.mockResolvedValue({ monthly: [], yearly: [] });
     const wrapper = mountView();
     await flushPromises();
 
@@ -240,5 +290,98 @@ describe('RecapView', () => {
     expect(api.getRecap).toHaveBeenCalledTimes(2);
     expect(wrapper.text()).toContain('2026, your month in books.');
     wrapper.unmount();
+  });
+
+  it('tells a year: the wall of covers, the months, the book of the year and the badges', async () => {
+    api.getRecap.mockResolvedValueOnce(YEAR);
+    api.getRecaps.mockResolvedValueOnce({
+      monthly: [],
+      yearly: [
+        { period: '2025', kind: 'year', booksFinished: 3, countedMinutes: 600, freshStart: false },
+      ],
+    });
+    const wrapper = mountView('2026');
+    await flushPromises();
+    const segments = wrapper.findAll('.segment');
+
+    expect(api.getRecap).toHaveBeenCalledWith('2026');
+    expect(wrapper.get('h1').text()).toBe('2026 recap');
+    expect(wrapper.get('.year-display').text()).toBe('2026');
+    expect(wrapper.find('.fan').exists()).toBe(false);
+    expect(wrapper.text()).toContain('Your year in books.');
+
+    await segments[1]!.trigger('click');
+    expect(wrapper.text()).toContain('71 h 40 min');
+
+    await segments[2]!.trigger('click');
+    expect(wrapper.text()).toContain('20 books');
+    expect(wrapper.findAll('.wall li')).toHaveLength(18);
+    expect(wrapper.find('.shelf').exists()).toBe(false);
+    expect(wrapper.text()).toContain('And 2 more books.');
+
+    await segments[3]!.trigger('click');
+    expect(wrapper.text()).toContain('6,800 pages');
+
+    await segments[4]!.trigger('click');
+    expect(wrapper.find('.calendar').exists()).toBe(false);
+    // 2026 starts on a Thursday: 4 blank cells, 365 days and 2 blank cells after 31 December.
+    expect(wrapper.findAll('.strip .sq')).toHaveLength(371);
+    expect(wrapper.findAll('.strip .sq.blank')).toHaveLength(6);
+    expect(wrapper.findAll('.strip .sq.read')).toHaveLength(6);
+    expect(wrapper.findAll('.strip .sq.run')).toHaveLength(3);
+    expect(wrapper.findAll('.strip-months li').map((li) => li.text())).toHaveLength(12);
+    expect(wrapper.findAll('.mini-months li')).toHaveLength(12);
+    expect(wrapper.findAll('.mini-months .sq.read')).toHaveLength(6);
+    expect(wrapper.get('.year-grid .sr-only').text()).toContain('March: 4 reading days');
+    expect(wrapper.text()).toContain('March was your busiest month.');
+
+    await segments[5]!.trigger('click');
+    expect(wrapper.text()).toContain('Your book of the year');
+    expect(wrapper.get('.title-display').text()).toBe('Emma');
+
+    await segments[6]!.trigger('click');
+    expect(wrapper.text()).toContain('2 challenges');
+    expect(wrapper.text()).toContain('Every one of the 2 you took part in.');
+    expect(wrapper.get('.badges').text()).toContain('Bookworm');
+
+    await segments[7]!.trigger('click');
+    expect(wrapper.get('.summary-title').text()).toBe('2026');
+    expect(wrapper.get('a[href="/profile/recaps/2025"]').text()).toBe('← 2025');
+    expect(wrapper.find('a[href="/profile/recaps/2027"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('says when a year is not over yet, and calls a year without reading a fresh start', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2027, 5, 15, 12));
+    api.getRecap.mockRejectedValueOnce(new ApiError('Recap not found', 404));
+    api.getRecaps.mockResolvedValueOnce({ monthly: [], yearly: [] });
+    const notYet = mountView('2027');
+    await flushPromises();
+
+    expect(notYet.text()).toContain(
+      'The 2027 recap arrives on 1 January 2028, once the year is over.',
+    );
+    notYet.unmount();
+    vi.useRealTimers();
+
+    api.getRecap.mockResolvedValueOnce({
+      ...YEAR,
+      period: '2027',
+      freshStart: true,
+      booksFinished: [],
+      pagesRead: 0,
+      countedMinutes: 0,
+      readingDays: 0,
+      readingDates: [],
+      topRatedBook: null,
+    });
+    api.getRecaps.mockResolvedValueOnce({ monthly: [], yearly: [] });
+    const empty = mountView('2027');
+    await flushPromises();
+
+    expect(empty.text()).toContain('A fresh start');
+    expect(empty.text()).toContain('Nothing was read in 2027, and that is fine.');
+    empty.unmount();
   });
 });

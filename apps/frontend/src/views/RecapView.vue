@@ -6,19 +6,24 @@ import BookCover from '@/components/profile/BookCover.vue';
 import { ApiError, getRecap, getRecaps, type ApiRecap } from '@/services/api';
 import {
   adjacentPeriods,
+  arrivalDay,
   formatReadingTime,
-  isUpcomingMonth,
+  isUpcomingPeriod,
+  isYearPeriod,
   monthCalendar,
-  monthName,
+  monthsOfYear,
   parsePeriod,
   periodLabel,
+  periodName,
   recapBook,
   recapSlides,
+  yearGrid,
   type SlideKind,
 } from '@/utils/recap';
 
-// F-RET-01: one month told as a story of bookplates, one fact per plate. The reader steps
-// through with the arrows, the keys or a tap on either side; nothing advances on its own.
+// F-RET-01: one month or one year told as a story of bookplates, one fact per plate. The
+// reader steps through with the arrows, the keys or a tap on either side; nothing advances
+// on its own. A year swaps the month's calendar for all of its days and shows every cover.
 const props = defineProps<{ period: string }>();
 const router = useRouter();
 
@@ -49,20 +54,48 @@ const slide = computed<SlideKind>(() => slides.value[index.value] ?? 'intro');
 const tone = computed(() => (state.value === 'ready' ? TONES[slide.value] : 'burgundy'));
 const isLast = computed(() => index.value === slides.value.length - 1);
 
-const month = computed(() => monthName(props.period));
+const isYear = computed(() => isYearPeriod(props.period));
+/** "November" or "2026": how the story names its period. */
+const name = computed(() => periodName(props.period));
+const unit = computed(() => (isYear.value ? 'year' : 'month'));
 const year = computed(() => parsePeriod(props.period).year);
 const label = computed(() => periodLabel(props.period));
 
 const books = computed(() => recap.value?.booksFinished.map(recapBook) ?? []);
 const fanned = computed(() => books.value.slice(-3));
-const shelf = computed(() => books.value.slice(0, 5));
+/** A month shows its books with titles; a year shows a wall of covers. */
+const shown = computed(() => books.value.slice(0, isYear.value ? 18 : 5));
 const favourite = computed(() =>
   recap.value?.topRatedBook ? recapBook(recap.value.topRatedBook) : null,
 );
 const rated = computed(() => recap.value?.booksFinished.filter((b) => b.rating !== null) ?? []);
 const weeks = computed(() =>
-  recap.value ? monthCalendar(recap.value.period, recap.value.readingDates) : [],
+  recap.value && !isYear.value ? monthCalendar(recap.value.period, recap.value.readingDates) : [],
 );
+const months = computed(() =>
+  recap.value && isYear.value ? monthsOfYear(year.value, recap.value.readingDates) : [],
+);
+const busiestMonth = computed(() => months.value.find((m) => m.days > 0 && m.share === 1));
+/** The year's days: one strip of weeks on a wide screen, twelve small months on a phone. */
+const grid = computed(() =>
+  recap.value && isYear.value ? yearGrid(year.value, recap.value.readingDates) : null,
+);
+const miniMonths = computed(() =>
+  months.value.map((m) => ({
+    ...m,
+    short: m.name.slice(0, 3),
+    cells: monthCalendar(m.period, recap.value?.readingDates ?? []).flat(),
+  })),
+);
+/** How the challenges won compare with those the reader took part in. */
+const joinedNote = computed(() => {
+  if (!recap.value || recap.value.challengesJoined === 0) return '';
+  const { challengesJoined: joined, challengesWon: won } = recap.value;
+  if (joined > won) return `Out of the ${joined} you took part in.`;
+  return joined === 1
+    ? 'The only one you took part in.'
+    : `Every one of the ${joined} you took part in.`;
+});
 const pagesPerDay = computed(() =>
   recap.value && recap.value.readingDays > 0
     ? Math.round(recap.value.pagesRead / recap.value.readingDays)
@@ -75,8 +108,8 @@ const neighbours = computed(() => {
     next: available.value.has(next) ? next : null,
   };
 });
-/** The day the recap arrives: the 1st of the next month. */
-const arrival = computed(() => `1 ${monthName(adjacentPeriods(props.period).next)}`);
+/** The day the recap arrives: the 1st of the next month, or 1 January for a year. */
+const arrival = computed(() => arrivalDay(props.period));
 
 const count = (n: number) => n.toLocaleString('en-GB');
 const plural = (n: number, word: string) => `${count(n)} ${word}${n === 1 ? '' : 's'}`;
@@ -88,16 +121,16 @@ async function load() {
   try {
     const [found, list] = await Promise.all([
       getRecap(props.period),
-      getRecaps().catch(() => ({ monthly: [] })),
+      getRecaps().catch(() => ({ monthly: [], yearly: [] })),
     ]);
     recap.value = found;
-    available.value = new Set(list.monthly.map((m) => m.period));
+    available.value = new Set([...list.monthly, ...list.yearly].map((m) => m.period));
     state.value = 'ready';
   } catch (error) {
     const missing = error instanceof ApiError && (error.status === 404 || error.status === 400);
     // Only a month that is not over yet is "on its way"; any other missing recap says so.
     if (!missing) state.value = 'error';
-    else state.value = isUpcomingMonth(props.period) ? 'not-ready' : 'missing';
+    else state.value = isUpcomingPeriod(props.period) ? 'not-ready' : 'missing';
   }
 }
 
@@ -155,10 +188,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
             :aria-label="`${index + 1} of ${slides.length}`"
           >
             <div class="frame">
-              <!-- Intro: the month, and the last covers finished in it -->
-              <div v-if="slide === 'intro'" class="content split">
+              <!-- Intro: the month or year, and the last covers finished in it -->
+              <div v-if="slide === 'intro' && isYear" class="content year-intro">
+                <p class="year-display">{{ name }}</p>
+                <p class="lead">Your year in books.</p>
+              </div>
+
+              <div v-else-if="slide === 'intro'" class="content split">
                 <div class="words">
-                  <p class="display">{{ month }}</p>
+                  <p class="display">{{ name }}</p>
                   <p class="lead">{{ year }}, your month in books.</p>
                 </div>
                 <div v-if="fanned.length" class="fan" aria-hidden="true">
@@ -183,15 +221,21 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
               <div v-else-if="slide === 'books'" class="content">
                 <p class="lead">You finished</p>
                 <p class="display">{{ plural(recap.booksFinished.length, 'book') }}</p>
-                <ul class="shelf">
-                  <li v-for="book in shelf" :key="book.id">
+                <ul v-if="isYear" class="wall">
+                  <li v-for="book in shown" :key="book.id">
+                    <BookCover :book="book" />
+                    <span class="sr-only">{{ book.title }}</span>
+                  </li>
+                </ul>
+                <ul v-else class="shelf">
+                  <li v-for="book in shown" :key="book.id">
                     <div class="shelf-cover"><BookCover :book="book" /></div>
                     <span class="book-title">{{ book.title }}</span>
                     <span class="book-author">{{ book.author }}</span>
                   </li>
                 </ul>
-                <p v-if="books.length > shelf.length" class="note">
-                  And {{ plural(books.length - shelf.length, 'more book') }}.
+                <p v-if="books.length > shown.length" class="note">
+                  And {{ plural(books.length - shown.length, 'more book') }}.
                 </p>
               </div>
 
@@ -201,6 +245,69 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
                 <p v-if="pagesPerDay > 0" class="note">
                   About {{ count(pagesPerDay) }} on each reading day.
                 </p>
+              </div>
+
+              <div v-else-if="slide === 'days' && isYear && grid" class="content year-days">
+                <div class="words">
+                  <p class="lead">You read on</p>
+                  <p class="display">{{ plural(recap.readingDays, 'day') }}</p>
+                  <p class="note wide">
+                    <template v-if="recap.longestStreak > 1">
+                      Your longest streak was {{ recap.longestStreak }} days in a row.
+                    </template>
+                    <template v-else>One day at a time.</template>
+                    <template v-if="busiestMonth">
+                      {{ busiestMonth.name }} was your busiest month.
+                    </template>
+                  </p>
+                </div>
+                <figure class="year-grid">
+                  <div class="strip" aria-hidden="true" :style="{ '--weeks': grid.weeks.length }">
+                    <ol class="strip-months">
+                      <li
+                        v-for="label in grid.labels"
+                        :key="label.name"
+                        :style="{ gridColumnStart: label.week + 1 }"
+                      >
+                        {{ label.short }}
+                      </li>
+                    </ol>
+                    <div class="strip-days">
+                      <template v-for="(week, w) in grid.weeks" :key="w">
+                        <span
+                          v-for="(day, d) in week"
+                          :key="d"
+                          :class="['sq', day ? { read: day.read, run: day.inLongestRun } : 'blank']"
+                          :style="{ '--w': w }"
+                        ></span>
+                      </template>
+                    </div>
+                  </div>
+                  <ol class="mini-months" aria-hidden="true">
+                    <li v-for="(m, i) in miniMonths" :key="m.period">
+                      <span class="mini-name">{{ m.short }}</span>
+                      <span class="mini-days">
+                        <span
+                          v-for="(day, d) in m.cells"
+                          :key="d"
+                          :class="['sq', day ? { read: day.read, run: day.inLongestRun } : 'blank']"
+                          :style="{ '--w': i * 4 + Math.floor(d / 7) }"
+                        ></span>
+                      </span>
+                    </li>
+                  </ol>
+                  <ul class="sr-only">
+                    <li v-for="m in months" :key="m.period">
+                      {{ m.name }}: {{ plural(m.days, 'reading day') }}
+                    </li>
+                  </ul>
+                  <figcaption class="legend">
+                    <span class="swatch read" aria-hidden="true"></span> Read
+                    <template v-if="recap.longestStreak > 1">
+                      <span class="swatch" aria-hidden="true"></span> Longest streak
+                    </template>
+                  </figcaption>
+                </figure>
               </div>
 
               <div v-else-if="slide === 'days'" class="content split">
@@ -252,7 +359,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 
               <div v-else-if="slide === 'favourite' && favourite" class="content split">
                 <div class="words">
-                  <p class="lead">Your favourite</p>
+                  <p class="lead">{{ isYear ? 'Your book of the year' : 'Your favourite' }}</p>
                   <p class="title-display">{{ favourite.title }}</p>
                   <p v-if="favourite.author" class="note">{{ favourite.author }}</p>
                   <p
@@ -278,7 +385,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
                     </svg>
                   </p>
                   <p v-if="rated.length > 1 && recap.averageRating !== null" class="note">
-                    You rated {{ rated.length }} books this month, {{ recap.averageRating }} on
+                    You rated {{ rated.length }} books this {{ unit }}, {{ recap.averageRating }} on
                     average.
                   </p>
                 </div>
@@ -291,6 +398,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
                 <template v-if="recap.challengesWon > 0">
                   <p class="lead">You won</p>
                   <p class="display">{{ plural(recap.challengesWon, 'challenge') }}</p>
+                  <p v-if="joinedNote" class="note">{{ joinedNote }}</p>
+                </template>
+                <template v-else-if="recap.challengesJoined > 0">
+                  <p class="lead">You took part in</p>
+                  <p class="display">{{ plural(recap.challengesJoined, 'challenge') }}</p>
+                  <p class="note">No win this time, but every page you read counted.</p>
                 </template>
                 <template v-else>
                   <p class="lead">You earned</p>
@@ -328,9 +441,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
                     <dt>Average rating</dt>
                     <dd>{{ recap.averageRating }}</dd>
                   </div>
-                  <div v-if="recap.challengesWon > 0">
+                  <div v-if="recap.challengesJoined > 0 || recap.challengesWon > 0">
                     <dt>Challenges won</dt>
-                    <dd>{{ recap.challengesWon }}</dd>
+                    <dd>
+                      {{
+                        recap.challengesJoined > 0
+                          ? `${recap.challengesWon} of ${recap.challengesJoined}`
+                          : recap.challengesWon
+                      }}
+                    </dd>
                   </div>
                 </dl>
                 <ul v-if="books.length" class="mini-covers" aria-label="Books finished">
@@ -345,7 +464,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
                     class="month-link"
                     :to="{ name: 'recap', params: { period: neighbours.previous } }"
                   >
-                    ← {{ monthName(neighbours.previous) }}
+                    ← {{ periodName(neighbours.previous) }}
                   </RouterLink>
                   <RouterLink class="month-link all" :to="{ name: 'recaps' }"
                     >All recaps</RouterLink
@@ -355,7 +474,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
                     class="month-link"
                     :to="{ name: 'recap', params: { period: neighbours.next } }"
                   >
-                    {{ monthName(neighbours.next) }} →
+                    {{ periodName(neighbours.next) }} →
                   </RouterLink>
                 </nav>
               </div>
@@ -363,7 +482,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
               <div v-else-if="slide === 'fresh-start'" class="content">
                 <h2 class="display">A fresh start</h2>
                 <p class="note wide">
-                  Nothing was read in {{ month }}, and that is fine. Every streak starts with a
+                  Nothing was read in {{ name }}, and that is fine. Every streak starts with a
                   single page.
                 </p>
                 <div class="actions">
@@ -378,14 +497,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
                     class="month-link"
                     :to="{ name: 'recap', params: { period: neighbours.previous } }"
                   >
-                    ← {{ monthName(neighbours.previous) }}
+                    ← {{ periodName(neighbours.previous) }}
                   </RouterLink>
                   <RouterLink
                     v-if="neighbours.next"
                     class="month-link"
                     :to="{ name: 'recap', params: { period: neighbours.next } }"
                   >
-                    {{ monthName(neighbours.next) }} →
+                    {{ periodName(neighbours.next) }} →
                   </RouterLink>
                 </nav>
               </div>
@@ -470,12 +589,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
       <section :class="['plate', state === 'loading' ? 'plate-burgundy' : 'plate-cream']">
         <div class="frame">
           <div v-if="state === 'loading'" class="content" aria-live="polite">
-            <p class="lead">Opening your {{ month }} recap…</p>
+            <p class="lead">Opening your {{ label }} recap…</p>
           </div>
           <div v-else-if="state === 'not-ready'" class="content">
             <h1 class="display small">Not ready yet</h1>
             <p class="note wide">
-              The {{ label }} recap arrives on {{ arrival }}, once the month is over.
+              The {{ label }} recap arrives on {{ arrival }}, once the {{ unit }} is over.
             </p>
             <div class="actions">
               <RouterLink class="solid-link" :to="{ name: 'recaps' }">All recaps</RouterLink>
@@ -484,7 +603,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
           <div v-else-if="state === 'missing'" class="content">
             <h1 class="display small">No recap here</h1>
             <p class="note wide">
-              There is no recap for this month. The grid shows every month that has one.
+              There is no recap for this {{ unit }}. The grid shows every one there is.
             </p>
             <div class="actions">
               <RouterLink class="solid-link" :to="{ name: 'recaps' }">All recaps</RouterLink>
@@ -687,6 +806,22 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   margin-left: -28px;
 }
 
+/* A year opens on the year itself, as large as the plate allows */
+.year-display {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: clamp(6rem, min(34vw, 50dvh), 26rem);
+  font-weight: 700;
+  line-height: 0.8;
+  letter-spacing: -0.06em;
+  font-variant-numeric: tabular-nums;
+  margin-left: -0.04em;
+}
+
+.year-intro .lead {
+  margin: var(--space-6) 0 0;
+}
+
 /* Books: the month's shelf, titles set in Lora */
 .shelf {
   display: flex;
@@ -714,6 +849,115 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   display: block;
   margin-top: 2px;
   font-size: var(--font-size-xs);
+}
+
+/* Books in a year: a wall of covers */
+.wall {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 64px));
+  gap: 10px;
+  margin: var(--space-8) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Days in a year: every day as a square, a column per week (Sunday on top), read days in
+   ink and the longest run in the plate's mark colour, like the month's calendar */
+.year-days {
+  display: grid;
+  gap: clamp(var(--space-6), 4dvh, var(--space-10));
+}
+
+.year-days .display {
+  font-size: clamp(3rem, min(8vw, 13dvh), 6.5rem);
+}
+
+.year-grid {
+  margin: 0;
+}
+
+.strip {
+  width: min(100%, 96rem);
+}
+
+.strip-months,
+.strip-days {
+  display: grid;
+  grid-template-columns: repeat(var(--weeks), minmax(0, 1fr));
+  column-gap: 3px;
+}
+
+.strip-months {
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+}
+
+.strip-months li {
+  grid-column-end: span 4;
+  white-space: nowrap;
+}
+
+.strip-days {
+  grid-template-rows: repeat(7, auto);
+  grid-auto-flow: column;
+  row-gap: 3px;
+}
+
+.sq {
+  aspect-ratio: 1;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--tone-ink) 14%, transparent);
+}
+
+.sq.blank {
+  visibility: hidden;
+}
+
+.sq.read {
+  background: var(--tone-ink);
+  animation: fill-square 0.4s var(--ease-out) both;
+  animation-delay: calc(var(--w) * 12ms + 0.15s);
+}
+
+.sq.run {
+  background: var(--tone-mark);
+}
+
+@keyframes fill-square {
+  from {
+    opacity: 0;
+    scale: 0.4;
+  }
+}
+
+/* On a phone the strip would be too fine to read: the same days as twelve small months */
+.mini-months {
+  display: none;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mini-name {
+  display: block;
+  margin-bottom: 4px;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+}
+
+.mini-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.year-grid .legend {
+  padding-left: 0;
 }
 
 /* Days: the month's calendar, the longest run in the plate's mark colour */
@@ -785,6 +1029,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   height: 14px;
   border-radius: 3px;
   background: var(--tone-mark);
+}
+
+.swatch.read {
+  background: var(--tone-ink);
+}
+
+.legend .swatch:not(:first-child) {
+  margin-left: var(--space-3);
 }
 
 /* Favourite: the title in Lora at display size, the cover beside it */
@@ -1100,6 +1352,20 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
     order: -1;
   }
 
+  .wall {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: var(--space-6);
+  }
+
+  .strip {
+    display: none;
+  }
+
+  .mini-months {
+    display: grid;
+  }
+
   .shelf {
     flex-direction: column;
     gap: 10px;
@@ -1127,9 +1393,19 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   }
 }
 
+@media (min-width: 600px) and (max-width: 899px) {
+  .mini-months {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
 @media (max-height: 640px) and (min-width: 900px) {
   .fan-cover {
     width: 96px;
+  }
+
+  .strip {
+    width: min(100%, 56rem);
   }
 }
 
@@ -1148,7 +1424,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
     transition: none;
   }
 
-  .day.read {
+  .day.read,
+  .sq.read {
     animation: none;
   }
 }
