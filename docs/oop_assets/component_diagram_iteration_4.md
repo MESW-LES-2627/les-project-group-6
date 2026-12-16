@@ -81,9 +81,10 @@ flowchart TB
     GI -. "only friends" .-> SL
     GI -. "invitee profile" .-> UM
     GI -. "«event» MemberJoined" .-> CH
-    GI -. "«event» MemberJoined" .-> BC
+    GI -. "invite friends" .-> BCH
     GMS -. "«event» MemberJoined" .-> CH
     GMS -. "«event» MemberJoined" .-> BC
+    GMS -. "join and leave" .-> BCH
     BCH -. "«event» GroupEvent" .-> CH
     BC -. "«event» GroupEvent" .-> CH
     BCH -. "minutes and pages" .-> RS
