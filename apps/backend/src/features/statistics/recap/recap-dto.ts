@@ -4,9 +4,9 @@ import type { ReadingRecap, RecapBadge, RecapBook } from './reading-recap.js';
 export type RecapBookDto = RecapBook;
 export type RecapBadgeDto = RecapBadge;
 
-/** `GET /me/recaps/:period`: one recap (F-RET-01). */
+/** `GET /me/recaps/:period`: one monthly or yearly recap (F-RET-01). */
 export interface RecapDto {
-  /** `2026-11` */
+  /** `2026-11` for a month, `2026` for a year */
   period: string;
   kind: RecapKind;
   firstDay: string;
@@ -19,7 +19,7 @@ export interface RecapDto {
   countedMinutes: number;
   /** Days whose sessions add up to 5+ counted minutes, the streak's rule. */
   readingDays: number;
-  /** Those days (`YYYY-MM-DD`), oldest first, for the month's calendar. */
+  /** Those days (`YYYY-MM-DD`), oldest first, for the month's calendar or the year's months. */
   readingDates: string[];
   /** Longest run of consecutive reading days inside the period. */
   longestStreak: number;
@@ -27,6 +27,9 @@ export interface RecapDto {
   /** One decimal; null when no finished book was rated. */
   averageRating: number | null;
   topRatedBook: RecapBookDto | null;
+  /** Challenges that ended in the period with the reader in them. */
+  challengesJoined: number;
+  /** Of those, the ones the reader won (top score above 0, ties included). */
   challengesWon: number;
   badges: RecapBadgeDto[];
 }
@@ -43,6 +46,7 @@ export interface RecapSummaryDto {
 /** `GET /me/recaps`: the recaps that are ready, newest first. */
 export interface RecapListDto {
   monthly: RecapSummaryDto[];
+  yearly: RecapSummaryDto[];
 }
 
 export function toRecapDto(recap: ReadingRecap): RecapDto {
@@ -61,6 +65,7 @@ export function toRecapDto(recap: ReadingRecap): RecapDto {
     longestSessionMinutes: recap.longestSessionMinutes,
     averageRating: recap.averageRating,
     topRatedBook: recap.topRatedBook,
+    challengesJoined: recap.challengesJoined,
     challengesWon: recap.challengesWon,
     badges: [...recap.badges],
   };

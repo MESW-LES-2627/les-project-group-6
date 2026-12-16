@@ -79,7 +79,7 @@ import { DenyAllAuthProvider, type AuthProvider } from '../features/auth/auth-pr
 import { meRoutes } from '../features/user/me-routes.js';
 import type { IStreakRepository } from '../features/statistics/streak-repository.js';
 import { StreakService } from '../features/statistics/streak-service.js';
-import { ChallengeWinsQuery } from '../features/groups/challenge/challenge-wins-query.js';
+import { ChallengeResultsQuery } from '../features/groups/challenge/challenge-results-query.js';
 import type { EarnedBadges } from '../features/statistics/recap/recap-ports.js';
 import type { RecapQuery } from '../features/statistics/recap/recap-query.js';
 import { recapRoutes } from '../features/statistics/recap/recap-routes.js';
@@ -484,18 +484,18 @@ export class ApiBuilder {
   }
 
   /**
-   * Recaps: the reader's monthly recaps (F-RET-01). Challenges won come from the
+   * Recaps: the reader's monthly and yearly recaps (F-RET-01). Challenges come from the
    * challenge groups when they are wired; without them every recap shows none.
    */
   withRecaps(): this {
     const { recapQuery, challengeGroupRepository, standingsQuery, earnedBadges } = this.deps;
     if (!recapQuery) return this;
-    const challengeWins =
+    const challengeResults =
       challengeGroupRepository && standingsQuery
-        ? new ChallengeWinsQuery(challengeGroupRepository, standingsQuery)
+        ? new ChallengeResultsQuery(challengeGroupRepository, standingsQuery)
         : undefined;
     this.protectedRoutes.use(
-      recapRoutes(new RecapService(recapQuery, challengeWins, earnedBadges)),
+      recapRoutes(new RecapService(recapQuery, challengeResults, earnedBadges)),
     );
     return this;
   }

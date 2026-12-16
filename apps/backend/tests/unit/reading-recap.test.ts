@@ -5,7 +5,7 @@ import { RecapPeriod } from '../../src/features/statistics/recap/recap-period.js
 import {
   isFreshStart,
   longestRun,
-  monthlyTotals,
+  periodTotals,
   ReadingRecap,
   type RecapBook,
   type RecapFacts,
@@ -34,7 +34,7 @@ const facts = (overrides: Partial<RecapFacts> = {}): RecapFacts => ({
   timezone: 'Europe/Lisbon',
   sessions: [],
   booksFinished: [],
-  challengesWon: 0,
+  challenges: { joined: 0, won: 0 },
   badges: [],
   ...overrides,
 });
@@ -67,7 +67,7 @@ describe('ReadingRecap', () => {
           book('b', '2026-11-12', 5),
           book('c', '2026-11-22'),
         ],
-        challengesWon: 1,
+        challenges: { joined: 3, won: 1 },
         badges: [{ id: 'week-warrior', name: 'Week Warrior', earnedOn: '2026-11-07' }],
       }),
     );
@@ -80,6 +80,7 @@ describe('ReadingRecap', () => {
     assert.equal(recap.countedMinutes, 360);
     assert.equal(recap.longestSessionMinutes, 30);
     assert.equal(recap.topRatedBook?.id, 'b');
+    assert.equal(recap.challengesJoined, 3);
     assert.equal(recap.challengesWon, 1);
     assert.deepEqual(
       recap.badges.map((b) => b.name),
@@ -183,9 +184,9 @@ describe('ReadingRecap', () => {
   });
 });
 
-describe('monthlyTotals', () => {
+describe('periodTotals', () => {
   test('adds minutes, pages and finished books per month in the reader timezone', () => {
-    const totals = monthlyTotals(
+    const totals = periodTotals(
       [
         session('2026-11-10T10:00:00Z', 30, 20),
         session('2026-12-01T04:30:00Z', 15, 5), // 30 November in New York
@@ -210,6 +211,23 @@ describe('monthlyTotals', () => {
       countedMinutes: 0,
       pagesRead: 0,
     });
+  });
+
+  test('adds them per year too, with the new year starting in the reader timezone', () => {
+    const totals = periodTotals(
+      [
+        session('2026-03-10T10:00:00Z', 30, 20),
+        session('2027-01-01T04:30:00Z', 15, 5), // 31 December 2026 in New York
+        session('2027-02-02T10:00:00Z', 10, 3),
+      ],
+      ['2026-11-12', '2025-06-01'],
+      'America/New_York',
+      'year',
+    );
+
+    assert.deepEqual(totals.get('2026'), { booksFinished: 1, countedMinutes: 45, pagesRead: 25 });
+    assert.deepEqual(totals.get('2027'), { booksFinished: 0, countedMinutes: 10, pagesRead: 3 });
+    assert.deepEqual(totals.get('2025'), { booksFinished: 1, countedMinutes: 0, pagesRead: 0 });
   });
 
   test('is a fresh start only when nothing at all was read', () => {

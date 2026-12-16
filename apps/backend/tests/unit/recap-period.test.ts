@@ -17,12 +17,34 @@ describe('RecapPeriod', () => {
     assert.equal(RecapPeriod.month(2026, 12).lastDay, '2026-12-31');
   });
 
-  test('refuses anything that is not a month', () => {
-    for (const raw of ['2026', '2026-13', '2026-00', '2026-1', '26-11', 'november', 202611, null]) {
+  test('a year knows its key and its first and last days', () => {
+    const year = RecapPeriod.parse('2026');
+
+    assert.equal(year.kind, 'year');
+    assert.equal(year.key, '2026');
+    assert.equal(year.firstDay, '2026-01-01');
+    assert.equal(year.lastDay, '2026-12-31');
+    assert.equal(year.contains('2026-07-14'), true);
+    assert.equal(year.contains('2027-01-01'), false);
+  });
+
+  test('refuses anything that is not a month or a year', () => {
+    for (const raw of [
+      '2026-13',
+      '2026-00',
+      '2026-1',
+      '26-11',
+      '026',
+      '20266',
+      'november',
+      202611,
+      null,
+    ]) {
       assert.throws(() => RecapPeriod.parse(raw), InvalidValueError, String(raw));
     }
     assert.throws(() => RecapPeriod.month(2026, 1.5), InvalidValueError);
     assert.throws(() => RecapPeriod.month(999, 1), InvalidValueError);
+    assert.throws(() => RecapPeriod.year(10000), InvalidValueError);
     assert.throws(() => RecapPeriod.containing('30 November'), InvalidValueError);
   });
 
@@ -44,6 +66,24 @@ describe('RecapPeriod', () => {
     assert.equal(RecapPeriod.month(2026, 12).next().key, '2027-01');
     assert.equal(RecapPeriod.month(2027, 1).previous().key, '2026-12');
     assert.equal(RecapPeriod.month(2026, 5).next().key, '2026-06');
+  });
+
+  test('on 1 January the newest yearly recap is the year before', () => {
+    assert.equal(RecapPeriod.lastClosedOn('2027-01-01', 'year').key, '2026');
+    assert.equal(RecapPeriod.year(2026).isClosedOn('2026-12-31'), false);
+    assert.equal(RecapPeriod.year(2026).isClosedOn('2027-01-01'), true);
+  });
+
+  test('on 15 June 2027 the newest yearly recap is still 2026', () => {
+    assert.equal(RecapPeriod.lastClosedOn('2027-06-15', 'year').key, '2026');
+    assert.equal(RecapPeriod.containing('2027-06-15', 'year').key, '2027');
+    assert.equal(RecapPeriod.year(2026).next().key, '2027');
+    assert.equal(RecapPeriod.year(2026).previous().key, '2025');
+  });
+
+  test('a month and a year with the same digits are different periods', () => {
+    assert.equal(RecapPeriod.year(2026).equals(RecapPeriod.month(2026, 1)), false);
+    assert.equal(RecapPeriod.year(2025).isBefore(RecapPeriod.year(2026)), true);
   });
 
   test('contains only its own days and compares by date', () => {

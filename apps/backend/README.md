@@ -183,7 +183,7 @@ apps/backend/
 │   │   ├── social/        # Social context
 │   │   │   ├── friend/    # Friend requests (request, accept, decline, remove), friends list, friends reading now
 │   │   │   └── activity/  # F-SOC-03: friends' activity feed (query, service, routes)
-│   │   ├── statistics/    # ReadingStreak aggregate, its repository (streak columns of users), StreakService, streak rules; recap/ for the monthly recap (F-RET-01)
+│   │   ├── statistics/    # ReadingStreak aggregate, its repository (streak columns of users), StreakService, streak rules; recap/ for the monthly and yearly recaps (F-RET-01)
 │   │   ├── review/        # Review aggregate, repository, review query, service, DTO, routes
 │   │   ├── explore/       # Trending and most-read books; recommendation/ holds the For you recommender
 │   │   ├── user/          # User entity + value objects (UserId, Email, Username), CanViewProfile, repository, UserService, /me routes
