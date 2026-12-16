@@ -56,6 +56,9 @@ export class UnauthorizedFriendshipActionError extends NotFoundError {
   }
 }
 
+/** A friendship as one of its readers sees it. */
+export type FriendshipRelation = 'none' | 'friends' | 'pending_sent' | 'pending_received';
+
 export interface FriendshipState {
   id: FriendshipId;
   requesterId: UserId;
@@ -110,6 +113,26 @@ export class Friendship {
 
   get respondedAt(): Date | null {
     return this._respondedAt;
+  }
+
+  /** The two readers are friends. */
+  get isAccepted(): boolean {
+    return this._status === 'accepted';
+  }
+
+  /** Pending or accepted: a new request between the same readers changes nothing. */
+  get isOpen(): boolean {
+    return this._status === 'pending' || this._status === 'accepted';
+  }
+
+  /**
+   * How this friendship looks to one of its two readers (F-SOC-02): friends, a request
+   * they sent or received and can still answer, or nothing (a declined request).
+   */
+  relationTo(viewer: UserId): FriendshipRelation {
+    if (this._status === 'accepted') return 'friends';
+    if (this._status !== 'pending') return 'none';
+    return this.requesterId.equals(viewer) ? 'pending_sent' : 'pending_received';
   }
 
   /**

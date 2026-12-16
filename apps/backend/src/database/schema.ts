@@ -38,6 +38,8 @@ export const users = pgTable(
     longestStreak: integer('longest_streak').default(0).notNull(),
     // Last day (in the user's timezone) that counted for the streak (F-READ-04).
     lastReadDate: date('last_read_date', { mode: 'string' }),
+    // #180: may open the moderation queue. Granted with SQL only, never written by the app.
+    isPlatformAdmin: boolean('is_platform_admin').default(false).notNull(),
   },
   (table) => [
     unique('users_email_key').on(table.email),
@@ -127,9 +129,17 @@ export const books = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' })
       .default(sql`CURRENT_TIMESTAMP`)
       .notNull(),
+    // #180, #181: moderation of a reader-added book; null for catalogue books.
+    moderationStatus: varchar('moderation_status', { length: 20 }),
+    moderationReason: text('moderation_reason'),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
   },
   (table) => [
     unique('books_isbn13_key').on(table.isbn13),
+    check(
+      'books_moderation_status_check',
+      sql`${table.moderationStatus} IN ('pending-review', 'flagged', 'checks-passed', 'approved', 'rejected')`,
+    ),
     // F-EXP-01: fuzzy title search (pg_trgm), accent- and case-insensitive. Created in 0009.
     index('books_title_trgm_idx').using('gin', sql`f_unaccent(lower(${table.title})) gin_trgm_ops`),
   ],

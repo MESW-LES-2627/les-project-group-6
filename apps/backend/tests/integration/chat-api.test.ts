@@ -7,7 +7,6 @@ import { io as connect, type Socket } from 'socket.io-client';
 import { createApp } from '../../src/app.js';
 import { createDb } from '../../src/database/pool.js';
 import { DrizzleChallengeGroupRepository } from '../../src/features/groups/challenge/challenge-group-repository.js';
-import { StandingsQuery } from '../../src/features/groups/challenge/standings-query.js';
 import { DrizzleChatMessageRepository } from '../../src/features/groups/chat/chat-message-repository.js';
 import type { ChatMessageDto } from '../../src/features/groups/chat/chat-dto.js';
 import {
@@ -21,6 +20,7 @@ import { DrizzleGroupRosterRepository } from '../../src/features/groups/group/gr
 import { authHeader, FakeAuthProvider, tokenFor } from '../helpers/auth.js';
 import { InMemoryImageStorage } from '../helpers/in-memory-repositories.js';
 import { createTestPool, truncateTables } from '../helpers/test-db.js';
+import { drizzleStandingsQuery } from '../helpers/reading-queries.js';
 
 const ADMIN = 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11';
 const OUTSIDER = 'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12';
@@ -37,7 +37,7 @@ describe('Group chat API and socket', () => {
     authProvider,
     userRepository: users,
     challengeGroupRepository: new DrizzleChallengeGroupRepository(db),
-    standingsQuery: new StandingsQuery(db),
+    standingsQuery: drizzleStandingsQuery(db),
     chatMessageRepository: new DrizzleChatMessageRepository(db),
     groupMembership: new DrizzleGroupMembership(db),
     chatNotifier: new SocketIoChatNotifier(io),

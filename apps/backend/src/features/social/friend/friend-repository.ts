@@ -68,7 +68,7 @@ export class DrizzleFriendRepository implements IFriendRepository {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`friend:${pair}`}, 0))`);
       const friends = new DrizzleFriendRepository(tx);
       const existing = await friends.findBetween(friendship.requesterId, friendship.addresseeId);
-      if (existing && (existing.status === 'pending' || existing.status === 'accepted')) {
+      if (existing?.isOpen) {
         return { friendship: existing, created: false };
       }
       await friends.save(friendship);

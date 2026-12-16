@@ -9,12 +9,14 @@ import { NotFoundError } from '../../src/utils/errors.js';
 import {
   InMemoryChallengeGroupRepository,
   InMemoryUserRepository,
+  RecordingGroupEvents,
 } from '../helpers/in-memory-repositories.js';
 
 const USER_ID = 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11';
 
 describe('ChallengeGroupService', () => {
   let service: ChallengeGroupService;
+  let events: RecordingGroupEvents;
 
   const form = {
     userId: USER_ID,
@@ -34,10 +36,12 @@ describe('ChallengeGroupService', () => {
         displayName: 'Demo Reader',
       }),
     );
+    events = new RecordingGroupEvents();
     service = new ChallengeGroupService(
       new InMemoryChallengeGroupRepository(),
       users,
       () => new Date('2026-10-31T12:00:00Z'),
+      [events],
     );
   });
 
@@ -56,11 +60,20 @@ describe('ChallengeGroupService', () => {
     assert.ok((await service.get(group.id.value, USER_ID)).group.id.equals(group.id));
   });
 
+  test('publishes challenge-created for its listeners, without knowing the chat', async () => {
+    const { group } = await service.create(form);
+
+    assert.deepStrictEqual(events.events, [
+      { kind: 'challenge-created', groupId: group.id, by: UserId.of(USER_ID), at: group.createdAt },
+    ]);
+  });
+
   test('an unknown reader cannot create a group', async () => {
     await assert.rejects(
       service.create({ ...form, userId: 'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12' }),
       NotFoundError,
     );
+    assert.deepStrictEqual(events.events, []);
   });
 
   test('an invalid metric is rejected', async () => {

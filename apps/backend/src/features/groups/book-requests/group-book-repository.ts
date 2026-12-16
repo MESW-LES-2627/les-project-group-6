@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, ne, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { books, groupBooks, readingStatus } from '../../../database/schema.js';
+import { privateBook } from '../../book/book-visibility-query.js';
 import { authorNamesByBook } from '../../book/book-authors-query.js';
 import type { BookId } from '../../book/book.js';
 import type { GroupId } from '../group/group.js';
@@ -103,7 +104,7 @@ export class DrizzleGroupBookRepository implements IGroupBookRepository {
         and(
           eq(readingStatus.userId, userId.value),
           ne(readingStatus.status, 'finished'),
-          eq(books.isCommunityAdded, true),
+          privateBook(),
           sql`not exists (
             select 1 from ${groupBooks}
             where ${groupBooks.groupId} = ${groupId.value}

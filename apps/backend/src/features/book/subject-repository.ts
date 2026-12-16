@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, isNotNull, notExists, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { books, bookSubjects, subjects } from '../../database/schema.js';
+import { publicBook } from './book-visibility-query.js';
 import { pickSubjects } from './genre-map.js';
 
 /** A catalogue book that has no subjects yet. */
@@ -55,7 +56,7 @@ export class DrizzleSubjectRepository implements SubjectStore {
       .from(books)
       .where(
         and(
-          eq(books.isCommunityAdded, false),
+          publicBook(),
           isNotNull(books.isbn13),
           notExists(
             this.db

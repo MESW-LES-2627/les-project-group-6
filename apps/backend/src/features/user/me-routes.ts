@@ -15,6 +15,8 @@ export interface MeDto {
   timezone: string;
   photoUrl: string | null;
   profileVisibility: string;
+  /** #180: may open the moderation queue. */
+  isPlatformAdmin: boolean;
   createdAt: string;
   streakType: string;
   /** Live streak: 0 once a whole day was missed (F-READ-04). */
@@ -33,6 +35,7 @@ export const toMeDto = (user: User, streak: StreakStatusDto): MeDto => ({
   timezone: user.timezone,
   photoUrl: user.photoUrl,
   profileVisibility: user.profileVisibility,
+  isPlatformAdmin: user.isPlatformAdmin,
   createdAt: user.createdAt.toISOString(),
   streakType: streak.streakType,
   currentStreak: streak.currentStreak,

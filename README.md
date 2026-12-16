@@ -80,7 +80,7 @@ See [docs/architecture/](docs/architecture/) for the infrastructure, API routes 
 │       │   ├── components/
 │       │   ├── views/             # one component per page
 │       │   ├── router/            # routes and auth guard
-│       │   ├── services/          # API client, auth, chat socket, image uploads
+│       │   ├── services/          # API client (api.ts re-exports + api/ per feature), home.ts facade, auth, chat socket, image uploads
 │       │   ├── stores/            # session store
 │       │   ├── utils/
 │       │   ├── types/
@@ -94,7 +94,7 @@ See [docs/architecture/](docs/architecture/) for the infrastructure, API routes 
 │       └── stryker.config.mjs     # mutation testing
 ├── docs/
 │   ├── README.md                  # documentation index
-│   ├── architecture/              # includes password-recovery.md
+│   ├── architecture/              # includes password-recovery.md and adr/ (decision records)
 │   ├── requirements/
 │   ├── iterations/                # 0–4; active iteration 4
 │   ├── oop_assets/
@@ -108,7 +108,7 @@ See [docs/architecture/](docs/architecture/) for the infrastructure, API routes 
 ├── .claude/skills/            # project skills for Claude Code (e.g. oop-ddd-review)
 ├── AGENTS.md
 ├── Makefile
-│   ├── architecture/              # infrastructure, API routes, data model
+│   ├── architecture/              # infrastructure, API routes, data model, adr/ (decision records)
 │   ├── iterations/                # one folder per iteration: CLAIM, log, LLM_LOG, release notes
 │   │   ├── 0/ … 4/
 │   ├── requirements/              # requirements and feature priority
@@ -156,7 +156,7 @@ Per-app files stay in each app: `package.json`, `tsconfig.json`, ESLint config, 
 
 All project documentation. See [docs/README.md](docs/README.md) for an index that explains each folder and file.
 
-- `docs/architecture/`: API routes, infrastructure, table UML and the [password recovery guide](docs/architecture/password-recovery.md), including external Supabase setup and live verification steps.
+- `docs/architecture/`: API routes, infrastructure, table UML, architecture decision records (`adr/`) and the [password recovery guide](docs/architecture/password-recovery.md), including external Supabase setup and live verification steps.
 - `docs/requirements/`: [requirements](docs/requirements/requirements.md) and [feature priorities](docs/requirements/features_priority.md).
 - `docs/iterations/`: iteration deliverables and running project/AI logs (active iteration 4).
 - `docs/oop_assets/` and `docs/design.md`: diagrams, analysis and design references.
@@ -217,6 +217,7 @@ A pull request must be green before review. Run `make check` locally to run the 
 Configuration and instructions for AI coding agents working on this repository.
 
 - `.claude/skills/oop-ddd-review/SKILL.md`: reviews `apps/backend` for raw OOP, DDD and design-pattern usage (no ORM-driven design, rich domain model, value objects, aggregates, layering) and recommends which OOP/DDD/GoF pattern to add or substitute.
+- `.claude/skills/decoupling-patterns/SKILL.md`: measures coupling in `apps/backend` and `apps/frontend` (fan-in/fan-out, cross-context imports, concrete construction, growing `switch`es) and recommends the [refactoring.guru](https://refactoring.guru/design-patterns/catalog) design pattern that would loosen it, checked against the patterns already in `docs/design.md` §5.
 - `.claude/skills/before-and-after/`: adds before/after screenshots of a pull request's visual changes to its description (copied unchanged from [vercel-labs/before-and-after](https://github.com/vercel-labs/before-and-after) at `8306d34`, PolyForm Shield license in the folder). See "Show visual changes in the pull request" in `AGENTS.md`. Screenshots go to `captures/` (git-ignored).
 
 ## Getting started

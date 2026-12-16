@@ -9,7 +9,6 @@ import { io as connect, type Socket } from 'socket.io-client';
 import { createApp } from '../../src/app.js';
 import { createDb } from '../../src/database/pool.js';
 import { DrizzleChallengeGroupRepository } from '../../src/features/groups/challenge/challenge-group-repository.js';
-import { StandingsQuery } from '../../src/features/groups/challenge/standings-query.js';
 import { DrizzleChatMessageRepository } from '../../src/features/groups/chat/chat-message-repository.js';
 import {
   readersInChat,
@@ -26,6 +25,7 @@ import { NotificationService } from '../../src/features/social/notifications/not
 import { DrizzleUserRepository } from '../../src/features/user/user-repository.js';
 import { Email, User, UserId, Username } from '../../src/features/user/user.js';
 import { authHeader, FakeAuthProvider, tokenFor } from '../helpers/auth.js';
+import { drizzleStandingsQuery } from '../helpers/reading-queries.js';
 import { createTestPool, truncateTables } from '../helpers/test-db.js';
 
 const ANA = 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a31';
@@ -52,7 +52,7 @@ describe('Notification inbox', () => {
     groupInviteRepository: new DrizzleGroupInviteRepository(db, notifications),
     groupRosterRepository: new DrizzleGroupRosterRepository(db),
     challengeGroupRepository: new DrizzleChallengeGroupRepository(db),
-    standingsQuery: new StandingsQuery(db),
+    standingsQuery: drizzleStandingsQuery(db),
     chatMessageRepository: new DrizzleChatMessageRepository(db, notifications),
     groupMembership: new DrizzleGroupMembership(db),
     chatNotifier: new SocketIoChatNotifier(io),

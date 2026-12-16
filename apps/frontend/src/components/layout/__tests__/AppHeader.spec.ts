@@ -1,4 +1,4 @@
-// @req F-EXP-01 F-SOC-01
+// @req F-EXP-01 F-SOC-01 F-BOOK-02
 import { mount } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { describe, expect, it, vi } from 'vitest';
@@ -123,5 +123,23 @@ describe('AppHeader', () => {
       expect(remove).toHaveBeenCalledWith('keydown', expect.any(Function));
       remove.mockRestore();
     });
+  });
+
+  // #180: only platform admins see the moderation queue in the navigation.
+  it('adds a Moderation link for platform admins only', () => {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/:any(.*)*', component: { template: '<p />' } }],
+    });
+    const links = (showModeration: boolean) =>
+      mount(AppHeader, {
+        props: { initials: 'EW', showModeration },
+        global: { plugins: [router] },
+      })
+        .findAll('.nav-link')
+        .map((l) => l.text());
+
+    expect(links(true)).toEqual(['Home', 'Library', 'Groups', 'Explore', 'Profile', 'Moderation']);
+    expect(links(false)).not.toContain('Moderation');
   });
 });

@@ -24,6 +24,26 @@ export class ReadingStatusId extends Uuid {
   }
 }
 
+/** A reader's entry for one book, before or after a change. */
+export interface ReadingSnapshot {
+  status: ReadingStatusType;
+  page: number;
+}
+
+/** Domain event: a reader's entry for a book was saved with a new status or page. */
+export interface ProgressRecorded {
+  userId: UserId;
+  bookId: BookId;
+  before: ReadingSnapshot;
+  after: ReadingSnapshot;
+}
+
+// Observer: features that react to reading progress (the streak) subscribe here, so the
+// library does not need to know their rules.
+export interface ProgressRecordedListener {
+  progressRecorded(event: ProgressRecorded): Promise<void>;
+}
+
 export interface ReadingStatusState {
   id: ReadingStatusId;
   userId: UserId;
@@ -83,6 +103,11 @@ export class ReadingStatus {
 
   get progress(): PageProgress {
     return this._progress;
+  }
+
+  /** The status and page as they are now, to compare before and after a change. */
+  snapshot(): ReadingSnapshot {
+    return { status: this.status, page: this._progress.page };
   }
 
   get startedOn(): string | null {

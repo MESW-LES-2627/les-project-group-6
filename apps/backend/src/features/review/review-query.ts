@@ -1,6 +1,7 @@
 import { and, avg, count, desc, eq, inArray, notInArray, or } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { books, friendships, reviews, users } from '../../database/schema.js';
+import { publicBook } from '../book/book-visibility-query.js';
 import type { BookId } from '../book/book.js';
 import type { UserId } from '../user/user.js';
 
@@ -152,12 +153,7 @@ export class DrizzleReviewQuery implements ReviewQuery {
       })
       .from(reviews)
       .innerJoin(books, eq(reviews.bookId, books.id))
-      .where(
-        and(
-          eq(reviews.userId, userId.value),
-          withPrivateBooks ? undefined : eq(books.isCommunityAdded, false),
-        ),
-      )
+      .where(and(eq(reviews.userId, userId.value), withPrivateBooks ? undefined : publicBook()))
       .orderBy(desc(reviews.updatedAt));
 
     return rows.map((row) => ({

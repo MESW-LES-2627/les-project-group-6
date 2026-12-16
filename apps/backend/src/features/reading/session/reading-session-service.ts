@@ -5,7 +5,6 @@ import type { IBookRepository } from '../../book/book-repository.js';
 import type { PageProgress } from '../status/reading-state.js';
 import type { ReadingStatusService } from '../status/reading-status-service.js';
 import { UserId } from '../../user/user.js';
-import type { StreakService } from '../../statistics/streak-service.js';
 import { ReadingSession, ReadingSessionId } from './reading-session.js';
 import type { IReadingSessionRepository, ReadingStats } from './reading-session-repository.js';
 
@@ -40,10 +39,12 @@ export interface SessionCompleted {
   startedAt: Date;
   endedAt: Date;
   countedMinutes: number;
+  /** The page the reader stopped on, or null when they did not say. */
+  endPage: number | null;
 }
 
-// Observer: features that react to a finished session (badges, feed) subscribe here
-// instead of being called by this service.
+// Observer: features that react to a finished session (the library page, the streak,
+// badges) subscribe here instead of being called by this service.
 export interface SessionCompletedListener {
   sessionCompleted(event: SessionCompleted): Promise<void>;
 }
@@ -55,7 +56,6 @@ export class ReadingSessionService {
     private readonly books: IBookRepository,
     private readonly now: Clock = () => new Date(),
     private readonly readingStatuses?: ReadingStatusService,
-    private readonly streakService?: StreakService,
     private readonly listeners: SessionCompletedListener[] = [],
   ) {}
 
@@ -105,24 +105,8 @@ export class ReadingSessionService {
     session.finish(reader, this.now(), endPage);
     await this.sessions.save(session);
 
-    // The session is saved: what follows must not turn a committed finish into an
-    // error, or a retry would get 409. Each step is best-effort and logged.
-    if (endPage) {
-      await this.bestEffort('library page', () =>
-        this.readingStatuses?.recordPageReached(session.userId, session.bookId, endPage),
-      );
-    }
-    // F-READ-04: the day counts once the reader's sessions that day add up to 5+ minutes.
-    if (session.countedMinutes > 0) {
-      await this.bestEffort('streak', () =>
-        this.streakService?.recordSession(
-          session.userId,
-          session.endedAt ?? this.now(),
-          session.countedMinutes,
-        ),
-      );
-    }
-    // Published once, after the session is saved.
+    // Published once, after the session is saved. What follows must not turn a committed
+    // finish into an error, or a retry would get 409: each listener is best-effort and logged.
     const event: SessionCompleted = {
       sessionId: session.id.value,
       userId: session.userId.value,
@@ -130,6 +114,7 @@ export class ReadingSessionService {
       startedAt: session.startedAt,
       endedAt: session.endedAt ?? this.now(),
       countedMinutes: session.countedMinutes,
+      endPage: endPage?.page ?? null,
     };
     for (const listener of this.listeners) {
       await this.bestEffort('SessionCompleted listener', () => listener.sessionCompleted(event));

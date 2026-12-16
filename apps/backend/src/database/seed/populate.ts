@@ -144,6 +144,7 @@ export async function populate(db: Db, accounts: SeedAccounts, now = new Date())
         bio: reader.bio,
         timezone: 'Europe/Lisbon',
         profileVisibility: reader.visibility,
+        isPlatformAdmin: reader.platformAdmin ?? false,
         createdAt: clock.iso(180 - READERS.indexOf(reader) * 10, 10),
         ...streakFromSessions(reader, accounts[reader.key], clock),
       })),

@@ -1,16 +1,10 @@
-import type { ReadingStatusType } from '../reading/status/reading-state.js';
+import type { ReadingSnapshot } from '../reading/status/reading-status.js';
 
 /** A day counts for the streak once the reader's timed sessions that day add up to this many counted minutes. */
 export const MIN_STREAK_DAY_MINUTES = 5;
 
 /** Logging progress counts for the streak once the page moves forward by this many pages. */
 export const MIN_STREAK_PAGES = 5;
-
-/** A reader's entry for one book, before or after a change. */
-export interface ReadingSnapshot {
-  status: ReadingStatusType;
-  page: number;
-}
 
 /**
  * A day counts as reading when the counted minutes of the sessions that ended on it add up

@@ -12,7 +12,7 @@ The "Repository structure" section of `README.md` documents the folder layout. W
 
 ## Keep the iteration log up to date
 
-Each iteration has a running log at `docs/iterations/N/log.md` (currently [iteration 3](docs/iterations/3/log.md)). Whenever something new is added or decided in the project, update the log of the current iteration in the same change. This includes:
+Each iteration has a running log at `docs/iterations/N/log.md` (currently [iteration 4](docs/iterations/4/log.md)). Whenever something new is added or decided in the project, update the log of the current iteration in the same change. This includes:
 
 - a new document, requirement change, design or screen
 - a new ADR or any technical decision
@@ -24,7 +24,7 @@ How to write an entry:
 
 - Add it under the right date heading (`### YYYY-MM-DD: Topic`), newest at the bottom. Use the real date, never a guess.
 - Say what was done and, for decisions, why and what was rejected.
-- Link the evidence with relative links: the commit hash (and the PR or issue number when there is one), the files or ADRs, and the assets (screenshots, diagrams, Figma link). Example: `` `6120659` `` for a commit, `[ADR-0001](../../ADRs/0001-choose-tech-stack.md)` for a document.
+- Link the evidence with relative links: the commit hash (and the PR or issue number when there is one), the files or ADRs, and the assets (screenshots, diagrams, Figma link). Example: `` `6120659` `` for a commit, `[ADR-0007](../../architecture/adr/0007-moderation-of-manually-added-books.md)` for a document.
 - A commit hash is only known after committing, so add the entry in the commit itself without it, or add the hash in a follow-up `docs:` commit.
 - Keep the **Status** table and **Next steps** list of the log current: move finished items out of "Next steps" and update the state of each area.
 - Do not duplicate what the log links to. Summarise in a line or two and point to the source.
@@ -55,7 +55,7 @@ Needs [`agent-browser`](https://agentbrowser.dev) and GitHub CLI 2.99 or later (
 
 ## Keep the LLM log up to date
 
-Every major change in content and major code generation performed with AI must be logged in the current iteration's LLM log at `docs/iterations/N/LLM_LOG.md` (currently [iteration 3](docs/iterations/3/LLM_LOG.md)), determined by the context of the conversation.
+Every major change in content and major code generation performed with AI must be logged in the current iteration's LLM log at `docs/iterations/N/LLM_LOG.md` (currently [iteration 4](docs/iterations/4/LLM_LOG.md)), determined by the context of the conversation.
 
 Follow the template defined at the top of the respective `LLM_LOG.md` file:
 

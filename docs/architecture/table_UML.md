@@ -719,7 +719,7 @@ erDiagram
 ```
 
 Notes
-- Migration `0028` creates `notifications` with row-level security and a unique key on recipient, kind and source. Notification preferences remain a proposed table.
+- Migration `0030` creates `notifications` with row-level security and a unique key on recipient, kind and source. Notification preferences remain a proposed table.
 - `USER_BADGE` rows exist for visible badges from the start (to show progress, F-GAM-01 rule 2). Secret badges get a row only when earned. Badges are permanent.
 - Rarity percentage (F-GAM-02) is computed: `count(earned user_badge) / count(user)`.
 - `XP_LEDGER` is the audit trail. `USER.total_xp` and `USER.level` are its denormalized sum. Estimated (imported) minutes never write to it.

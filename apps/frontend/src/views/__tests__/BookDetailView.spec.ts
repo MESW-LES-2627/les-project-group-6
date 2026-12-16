@@ -1,4 +1,4 @@
-// @req F-BOOK-01 F-EXP-02 F-LIB-03 F-LIB-04 F-EXP-06
+// @req F-BOOK-01 F-EXP-02 F-LIB-03 F-LIB-04 F-EXP-06 F-BOOK-02
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -319,5 +319,35 @@ describe('BookDetailView', () => {
     });
     expect(wrapper.get('.status-badge').text()).toBe('DID NOT FINISH');
     expect(wrapper.get('.reading-panel').text()).toContain('Page 12 of 393');
+  });
+});
+
+// #180: the creator of an added book sees where its review stands; nobody else gets it.
+describe('BookDetailView moderation badge', () => {
+  function shelve(overrides: Partial<ApiBook>) {
+    api.getUserLibrary.mockResolvedValue([
+      { ...LIBRARY[0]!, book: { ...EMMA, isCommunityAdded: true, ...overrides } },
+    ]);
+  }
+
+  it('shows "Pending review" while the book waits for an admin, whatever the checks said', async () => {
+    for (const moderationStatus of ['pending-review', 'flagged', 'checks-passed'] as const) {
+      shelve({ moderationStatus, moderationReason: null });
+      const wrapper = await mountView();
+      expect(wrapper.get('.moderation-badge').text()).toContain('Pending review');
+      expect(wrapper.get('.moderation-badge').text()).not.toContain('Flagged');
+    }
+  });
+
+  it('shows the reason of a rejection', async () => {
+    shelve({ moderationStatus: 'rejected', moderationReason: 'Not a real book' });
+    const wrapper = await mountView();
+    expect(wrapper.get('.moderation-badge').text()).toBe('Rejected: Not a real book');
+  });
+
+  it('shows no badge on a public book', async () => {
+    shelve({ moderationStatus: null });
+    const wrapper = await mountView();
+    expect(wrapper.find('.moderation-badge').exists()).toBe(false);
   });
 });

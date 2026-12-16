@@ -1,4 +1,4 @@
-import { and, eq, exists, inArray, notExists, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, exists, inArray, ne, notExists, or, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import {
   authors,
@@ -9,12 +9,15 @@ import {
   readingStatus,
 } from '../../database/schema.js';
 import { bookMatch, folded, withWordSimilarityThreshold } from '../../database/text-search.js';
+import { privateBook, publicBook } from './book-visibility-query.js';
 import { authorNamesByBook } from './book-authors-query.js';
 import { subjectsByBook, type BookSubjectNames } from './book-subjects-query.js';
-import type { UserId } from '../user/user.js';
+import { UserId } from '../user/user.js';
+import type { SimilarBookFinder } from './moderation/duplicate-title-check.js';
+import { ModerationState, type ModerationStatusType } from './moderation/moderation-state.js';
 import { Book, BookId, BookTitle, Isbn13, PageCount } from './book.js';
 
-export interface IBookRepository {
+export interface IBookRepository extends SimilarBookFinder {
   findById(id: BookId): Promise<Book | null>;
   /**
    * #178: the book if `viewer` may see it: a catalogue book, or a reader-added book that is
@@ -41,6 +44,12 @@ export interface IBookRepository {
   /** Up to `limit` catalogue books picked at random; reader-added books are never picked (#178). */
   random(limit: number): Promise<Book[]>;
   save(book: Book): Promise<void>;
+  /**
+   * #180, #181: stores the moderation state of `book` only if the stored book is still in
+   * `expected` (compare and set), so a decision taken meanwhile is never overwritten and a
+   * deleted book is never written back. True when it was stored.
+   */
+  updateModeration(book: Book, expected: ModerationStatusType): Promise<boolean>;
   delete(id: BookId): Promise<boolean>;
   /**
    * #178: deletes a reader-added book once no reader has it in their library. A book a book
@@ -48,6 +57,9 @@ export interface IBookRepository {
    */
   deleteIfUnshelvedCommunityBook(id: BookId): Promise<boolean>;
 }
+
+/** F-BOOK-02 rule 8: titles at least this similar (pg_trgm, folded) may be the same book. */
+export const DUPLICATE_TITLE_SIMILARITY = 0.5;
 
 type BookRow = typeof books.$inferSelect;
 
@@ -66,6 +78,10 @@ function toDomain(
     coverUrl: row.coverUrl,
     publishedYear: row.publishedYear,
     isCommunityAdded: row.isCommunityAdded,
+    moderation: row.moderationStatus
+      ? ModerationState.from(row.moderationStatus, row.moderationReason)
+      : null,
+    createdBy: row.createdBy ? UserId.of(row.createdBy) : null,
     createdAt: row.createdAt ? new Date(row.createdAt) : new Date(),
     authors: authorNames,
     genres: names.genres,
@@ -95,6 +111,9 @@ function toRow(book: Book): typeof books.$inferInsert {
     coverUrl: book.coverUrl,
     publishedYear: book.publishedYear,
     isCommunityAdded: book.isCommunityAdded,
+    moderationStatus: book.moderation?.type ?? null,
+    moderationReason: book.moderation?.reason ?? null,
+    createdBy: book.createdBy?.value ?? null,
     createdAt: book.createdAt.toISOString(),
   };
 }
@@ -115,7 +134,7 @@ export class DrizzleBookRepository implements IBookRepository {
         and(
           eq(books.id, id.value),
           or(
-            eq(books.isCommunityAdded, false),
+            publicBook(),
             exists(
               this.db
                 .select({ one: sql`1` })
@@ -140,11 +159,47 @@ export class DrizzleBookRepository implements IBookRepository {
       const rows = await tx
         .select()
         .from(books)
-        .where(and(sql`${books.id} in (${ids})`, eq(books.isCommunityAdded, false)))
+        .where(and(sql`${books.id} in (${ids})`, publicBook()))
         .orderBy(...order)
         .limit(limit);
       return withAuthors(tx, rows);
     });
+  }
+
+  async findSimilarPublic(book: Book): Promise<Book | null> {
+    const title = folded(sql`${book.title.value}::text`);
+    const names = book.authors.map((name) => folded(sql`${name}::text`));
+    // Without authors only an equal title is a duplicate: "Notes" alone is too common.
+    const sameBook =
+      names.length === 0
+        ? sql`${folded(books.title)} = ${title}`
+        : exists(
+            this.db
+              .select({ one: sql`1` })
+              .from(bookAuthors)
+              .innerJoin(authors, eq(authors.id, bookAuthors.authorId))
+              .where(
+                and(
+                  eq(bookAuthors.bookId, books.id),
+                  sql`${folded(authors.name)} in (${sql.join(names, sql`, `)})`,
+                ),
+              ),
+          );
+    const similarity = sql`similarity(${folded(books.title)}, ${title})`;
+    const rows = await this.db
+      .select()
+      .from(books)
+      .where(
+        and(
+          publicBook(),
+          ne(books.id, book.id.value),
+          sql`${similarity} >= ${DUPLICATE_TITLE_SIMILARITY}`,
+          sameBook,
+        ),
+      )
+      .orderBy(desc(similarity), asc(books.title))
+      .limit(1);
+    return (await withAuthors(this.db, rows))[0] ?? null;
   }
 
   async findByIds(ids: readonly BookId[]): Promise<Book[]> {
@@ -232,7 +287,7 @@ export class DrizzleBookRepository implements IBookRepository {
     const rows = await this.db
       .select()
       .from(books)
-      .where(eq(books.isCommunityAdded, false))
+      .where(publicBook())
       .orderBy(sql`random()`)
       .limit(limit);
     return withAuthors(this.db, rows);
@@ -253,8 +308,22 @@ export class DrizzleBookRepository implements IBookRepository {
           coverUrl: row.coverUrl,
           publishedYear: row.publishedYear,
           isCommunityAdded: row.isCommunityAdded,
+          moderationStatus: row.moderationStatus,
+          moderationReason: row.moderationReason,
         },
       });
+  }
+
+  async updateModeration(book: Book, expected: ModerationStatusType): Promise<boolean> {
+    const updated = await this.db
+      .update(books)
+      .set({
+        moderationStatus: book.moderation?.type ?? null,
+        moderationReason: book.moderation?.reason ?? null,
+      })
+      .where(and(eq(books.id, book.id.value), eq(books.moderationStatus, expected)))
+      .returning({ id: books.id });
+    return updated.length > 0;
   }
 
   async delete(id: BookId): Promise<boolean> {
@@ -272,7 +341,8 @@ export class DrizzleBookRepository implements IBookRepository {
       .where(
         and(
           eq(books.id, id.value),
-          eq(books.isCommunityAdded, true),
+          // An approved book belongs to the catalogue now: it stays (#180).
+          privateBook(),
           notExists(
             this.db
               .select({ one: sql`1` })

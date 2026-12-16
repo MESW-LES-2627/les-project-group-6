@@ -3,14 +3,8 @@ import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { books, users } from '../../../database/schema.js';
 import { authorNamesByBook } from '../../book/book-authors-query.js';
 import { memberWindows } from '../group/member-window.js';
-import {
-  DrizzleReadingActivityQuery,
-  type ReadingActivityQuery,
-} from '../../reading/session/reading-activity-query.js';
-import {
-  DrizzleReadingProgressQuery,
-  type ReadingProgressQuery,
-} from '../../reading/status/reading-progress-query.js';
+import type { ReadingActivityQuery } from '../../reading/session/reading-activity-query.js';
+import type { ReadingProgressQuery } from '../../reading/status/reading-progress-query.js';
 import type { BookClub, Round } from './book-club.js';
 
 // Read side (CQRS): a round's progress joins members, users, reading sessions and
@@ -42,8 +36,8 @@ export interface ClubBookView {
 export class ClubProgressQuery {
   constructor(
     private readonly db: NodePgDatabase,
-    private readonly activity: ReadingActivityQuery = new DrizzleReadingActivityQuery(db),
-    private readonly progress: ReadingProgressQuery = new DrizzleReadingProgressQuery(db),
+    private readonly activity: ReadingActivityQuery,
+    private readonly progress: ReadingProgressQuery,
   ) {}
 
   /** Every member of the club on `round`, most counted minutes first. */

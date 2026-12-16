@@ -16,11 +16,14 @@ import {
   BooksFinishedScore,
   PagesReadScore,
   StandingsQuery,
+  createScoreStrategies,
 } from '../../src/features/groups/challenge/standings-query.js';
+import type { ReadingActivityQuery } from '../../src/features/reading/session/reading-activity-query.js';
 import { GroupId, GroupName } from '../../src/features/groups/group/group.js';
 import { DrizzleUserRepository } from '../../src/features/user/user-repository.js';
 import { Email, User, UserId, Username } from '../../src/features/user/user.js';
 import { createTestPool, truncateTables } from '../helpers/test-db.js';
+import { drizzleReadingSources, drizzleStandingsQuery } from '../helpers/reading-queries.js';
 
 const ANA = 'a1eebc99-9c0b-4ef8-bb6d-6bb9bd380a11';
 const BEN = 'b2eebc99-9c0b-4ef8-bb6d-6bb9bd380a22';
@@ -114,13 +117,46 @@ describe('Challenge standings per member window Integration', () => {
     await session(BEN, dune, '2026-11-06T08:00:00Z', 300); // before Ben joined
     await session(BEN, emma, '2026-11-07T10:00:00Z', 20);
 
-    const standings = await new StandingsQuery(db).forGroup(challenge('minutes'));
+    const standings = await drizzleStandingsQuery(db).forGroup(challenge('minutes'));
 
     assert.deepStrictEqual(
       standings.map((s) => [s.username, s.score, s.books]),
       [
         ['ana', 20, [{ bookId: dune.id.value, title: 'Dune', coverUrl: DUNE_COVER, minutes: 20 }]],
         ['ben', 20, [{ bookId: emma.id.value, title: 'Emma', coverUrl: null, minutes: 20 }]],
+      ],
+    );
+  });
+
+  test('the factory builds strategies that read only through the reading ports they get', async () => {
+    // No sessions in the database: every minute comes from the fake port.
+    const activity: ReadingActivityQuery = {
+      countedMinutes: async () => [{ userId: ANA, bookId: dune.id.value, minutes: 42 }],
+      pagesRead: async () => [{ userId: BEN, bookId: emma.id.value, pages: 7 }],
+      topBooks: async () => [],
+    };
+    const strategies = createScoreStrategies(db, {
+      activity,
+      progress: drizzleReadingSources(db).progress,
+    });
+    const query = new StandingsQuery(db, strategies);
+
+    const minutes = await query.forGroup(challenge('minutes'));
+    const pages = await query.forGroup(challenge('pages'));
+
+    assert.deepStrictEqual(Object.keys(strategies).sort(), ['books', 'minutes', 'pages']);
+    assert.deepStrictEqual(
+      minutes.map((s) => [s.username, s.score]),
+      [
+        ['ana', 42],
+        ['ben', 0],
+      ],
+    );
+    assert.deepStrictEqual(
+      pages.map((s) => [s.username, s.score]),
+      [
+        ['ben', 7],
+        ['ana', 0],
       ],
     );
   });
@@ -133,8 +169,8 @@ describe('Challenge standings per member window Integration', () => {
     await session(BEN, dune, '2026-11-08T10:00:00Z', 30, 70);
 
     const group = challenge('pages');
-    const byBook = await new PagesReadScore(db).byBook(group);
-    const standings = await new StandingsQuery(db).forGroup(group);
+    const byBook = await new PagesReadScore(db, drizzleReadingSources(db).activity).byBook(group);
+    const standings = await drizzleStandingsQuery(db).forGroup(group);
 
     assert.deepStrictEqual(byBook.get(ANA), [
       { bookId: dune.id.value, title: 'Dune', coverUrl: DUNE_COVER, minutes: 40 },
@@ -156,8 +192,10 @@ describe('Challenge standings per member window Integration', () => {
     await finished(BEN, emma, '2026-11-05'); // before Ben joined
 
     const group = challenge('books');
-    const byBook = await new BooksFinishedScore(db).byBook(group);
-    const standings = await new StandingsQuery(db).forGroup(group);
+    const byBook = await new BooksFinishedScore(db, drizzleReadingSources(db).progress).byBook(
+      group,
+    );
+    const standings = await drizzleStandingsQuery(db).forGroup(group);
 
     assert.deepStrictEqual(byBook.get(BEN), [
       { bookId: dune.id.value, title: 'Dune', coverUrl: DUNE_COVER, minutes: 1 },
@@ -172,7 +210,7 @@ describe('Challenge standings per member window Integration', () => {
   });
 
   test('a member with nothing counted scores 0 with an empty breakdown', async () => {
-    const standings = await new StandingsQuery(db).forGroup(challenge('books'));
+    const standings = await drizzleStandingsQuery(db).forGroup(challenge('books'));
     assert.deepStrictEqual(
       standings.map((s) => [s.username, s.score, s.books]),
       [
@@ -192,7 +230,7 @@ describe('Challenge standings per member window Integration', () => {
       ],
     });
 
-    const standings = await new StandingsQuery(db).forGroup(late);
+    const standings = await drizzleStandingsQuery(db).forGroup(late);
 
     assert.deepStrictEqual(
       standings.map((s) => [s.username, s.score, s.books]),
@@ -237,7 +275,7 @@ describe('Challenge standings per member window Integration', () => {
     const group = challenge('minutes');
     await storeMembers(group);
     const scores = async () =>
-      (await new StandingsQuery(db).forGroup(group)).map((s) => [s.username, s.score, s.books]);
+      (await drizzleStandingsQuery(db).forGroup(group)).map((s) => [s.username, s.score, s.books]);
     const catalogueOnly = [
       ['ana', 5, [{ bookId: dune.id.value, title: 'Dune', coverUrl: DUNE_COVER, minutes: 5 }]],
       ['ben', 0, []],
@@ -287,7 +325,7 @@ describe('Challenge standings per member window Integration', () => {
     await request(group, notebook, 'approved', '2026-11-07T12:00:00Z');
     await request(group, letters, 'approved', '2026-11-07T12:00:00Z');
 
-    const standings = await new StandingsQuery(db).forGroup(group);
+    const standings = await drizzleStandingsQuery(db).forGroup(group);
 
     assert.deepStrictEqual(standings[0]!.score, 2);
     assert.deepStrictEqual(

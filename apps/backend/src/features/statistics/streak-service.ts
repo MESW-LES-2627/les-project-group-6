@@ -1,7 +1,15 @@
 import type { Clock } from '../../utils/clock.js';
 import { DAY_MS, isoDayInTimezone, previousIsoDay } from '../../utils/calendar.js';
 import { NotFoundError } from '../../utils/errors.js';
-import { dayMinutesCountForStreak } from './streak-rules.js';
+import { dayMinutesCountForStreak, progressCountsForStreak } from './streak-rules.js';
+import type {
+  SessionCompleted,
+  SessionCompletedListener,
+} from '../reading/session/reading-session-service.js';
+import type {
+  ProgressRecorded,
+  ProgressRecordedListener,
+} from '../reading/status/reading-status.js';
 import { UserId, type User } from '../user/user.js';
 import type { IUserRepository } from '../user/user-repository.js';
 import { ReadingStreak } from './reading-streak.js';
@@ -57,16 +65,30 @@ const asUserId = (userId: UserId | string): UserId =>
   typeof userId === 'string' ? UserId.of(userId) : userId;
 
 // Application service for the daily reading streak (F-READ-04). The streak is the
-// `ReadingStreak` aggregate; the reader is only read for their timezone. Callers decide
-// what counts as reading (see streak-rules.ts) and then call `recordReadToday` or
-// `recordSession`.
-export class StreakService {
+// `ReadingStreak` aggregate; the reader is only read for their timezone. It observes the
+// reading events (a finished session, a change in the library) and applies the rules of
+// streak-rules.ts itself, so the reading features do not know them.
+export class StreakService implements SessionCompletedListener, ProgressRecordedListener {
   constructor(
     private readonly users: IUserRepository,
     private readonly streaks: IStreakRepository,
     private readonly sessions?: IStreakSessionReader,
     private readonly now: Clock = () => new Date(),
   ) {}
+
+  /** F-READ-04: a session counts once the reader's sessions that day add up to 5+ minutes. */
+  async sessionCompleted(event: SessionCompleted): Promise<void> {
+    if (event.countedMinutes > 0) {
+      await this.recordSession(event.userId, event.endedAt, event.countedMinutes);
+    }
+  }
+
+  /** Reading away from the app still counts: see `progressCountsForStreak` (F-READ-04). */
+  async progressRecorded(event: ProgressRecorded): Promise<void> {
+    if (progressCountsForStreak(event.before, event.after)) {
+      await this.recordReadToday(event.userId);
+    }
+  }
 
   /** Counts today, in the reader's timezone, as a reading day and saves the streak if it changed. */
   async recordReadToday(

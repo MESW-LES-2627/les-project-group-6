@@ -2,7 +2,7 @@ import { eq, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { users } from '../../database/schema.js';
 import { BusinessRuleViolationError } from '../../utils/errors.js';
-import { Email, User, UserId, Username, UsernameTakenError } from './user.js';
+import { Email, User, UserId, Username, UsernameTakenError, withoutHandle } from './user.js';
 
 export interface IUserRepository {
   findById(id: UserId): Promise<User | null>;
@@ -44,6 +44,8 @@ function toDomain(row: UserRow): User {
     bio: row.bio,
     timezone: row.timezone,
     profileVisibility: row.profileVisibility === 'public' ? 'public' : 'private',
+    // Read only: `toRow` never writes it, so only SQL grants or removes the role (#180).
+    isPlatformAdmin: row.isPlatformAdmin,
     createdAt: row.createdAt ? new Date(row.createdAt) : new Date(),
   });
 }
@@ -82,7 +84,7 @@ export class DrizzleUserRepository implements IUserRepository {
   }
 
   async search(query: string, limit: number): Promise<User[]> {
-    const trimmed = query.trim().replace(/^@/, '');
+    const trimmed = withoutHandle(query);
     if (!trimmed) return [];
     const pattern = `%${trimmed.toLowerCase()}%`;
     const rows = await this.db

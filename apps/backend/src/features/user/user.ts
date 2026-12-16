@@ -42,6 +42,11 @@ export class InvalidUsernameError extends InvalidValueError {
   }
 }
 
+/** Text as a reader types a username or a search for one: trimmed, without a leading `@`. */
+export function withoutHandle(raw: string): string {
+  return raw.trim().replace(/^@/, '');
+}
+
 export class Username {
   private constructor(readonly value: string) {}
 
@@ -50,6 +55,14 @@ export class Username {
       throw new InvalidUsernameError(raw);
     }
     return new Username(raw);
+  }
+
+  /**
+   * A username as a reader types it (`  @ana_reads `): the spaces around it and a
+   * leading `@` are ignored before it is validated.
+   */
+  static parse(raw: unknown): Username {
+    return Username.of(typeof raw === 'string' ? withoutHandle(raw) : raw);
   }
 
   equals(other: Username): boolean {
@@ -101,6 +114,8 @@ export interface UserState {
   bio: string | null;
   timezone: string;
   profileVisibility: ProfileVisibility;
+  /** #180: may moderate reader-added books. Granted with SQL, never by the app. */
+  isPlatformAdmin?: boolean;
   createdAt: Date;
 }
 
@@ -113,6 +128,7 @@ export class User {
   private _bio: string | null;
   private _timezone: string;
   private _profileVisibility: ProfileVisibility;
+  readonly isPlatformAdmin: boolean;
   readonly createdAt: Date;
 
   private constructor(state: UserState) {
@@ -124,6 +140,7 @@ export class User {
     this._bio = state.bio;
     this._timezone = state.timezone;
     this._profileVisibility = state.profileVisibility;
+    this.isPlatformAdmin = state.isPlatformAdmin ?? false;
     this.createdAt = state.createdAt;
   }
 

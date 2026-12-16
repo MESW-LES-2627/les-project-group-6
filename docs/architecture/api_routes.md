@@ -9,7 +9,7 @@ Every route the app has today: the backend REST API, the chat WebSocket, and the
 - Without a valid token the API answers `401 UNAUTHENTICATED`. With a token but no `users` row yet (profile not created) it answers `403 PROFILE_REQUIRED`. `POST /me` is the only protected route that works before the profile exists.
 - CORS and Socket.IO accept only the origins in the backend's `CORS_ORIGINS` (any origin when it is empty, for local development).
 
-Wiring: [`apps/backend/src/api/router.ts`](../../apps/backend/src/api/router.ts). Each feature's routes are in `apps/backend/src/features/<feature>/*-routes.ts`.
+Wiring: [`apps/backend/src/api/api-builder.ts`](../../apps/backend/src/api/api-builder.ts), one step per bounded context, called in order by [`router.ts`](../../apps/backend/src/api/router.ts). Each feature's routes are in `apps/backend/src/features/<feature>/*-routes.ts`.
 
 ## Backend REST API
 
@@ -25,7 +25,7 @@ Wiring: [`apps/backend/src/api/router.ts`](../../apps/backend/src/api/router.ts)
 |---|---|---|---|
 | GET | `/usernames/:username/availability` | Public | Tells the sign-up form whether a username is free (`{ available }`, case-insensitive). Limited to 20 checks a minute per IP, then `429 TOO_MANY_REQUESTS`. |
 | POST | `/me` | Token only | Creates the signed-in reader's `users` row (`username`, `displayName`, `timezone`); `409 USERNAME_TAKEN` if taken. |
-| GET | `/me` | Token + profile | Returns the signed-in reader's profile with the live streak (`streakType`, `currentStreak`, `longestStreak`, `readToday`). `currentStreak` is 0 once a whole day was missed (F-READ-04). |
+| GET | `/me` | Token + profile | Returns the signed-in reader's profile with the live streak (`streakType`, `currentStreak`, `longestStreak`, `readToday`) and `isPlatformAdmin` (#180). `currentStreak` is 0 once a whole day was missed (F-READ-04). |
 | GET | `/me/streak` | Token + profile | Returns the signed-in reader's live streak and the last 28 days (`current`, `longest`, `readToday`, `lastReadDate`, `streakType`, `freezesLeft`, `days`). A day is `read` when its sessions add up to 5+ counted minutes or it belongs to the current run of the streak. Every screen (Home, my profile, another reader's profile) gets this same shape. |
 | PATCH | `/me` | Token + profile | Updates the reader's `displayName`, `timezone`, `bio` (F-PROF-01: at most 160 characters, trimmed; empty or `null` clears it; longer is `400`) and/or `profileVisibility` (`public` or `private`, anything else is `400`; F-PROF-02), returning the updated profile with streak data. |
 | GET | `/users?q=` | Token + profile | Searches readers by username or display name (F-SOC-02, F-EXP-01). Strips `@`, matches case-insensitively, returns at most 20 matching reader cards (`id`, `username`, `displayName`, `photoUrl`, `bio`, `profileVisibility`). |
@@ -35,16 +35,30 @@ Wiring: [`apps/backend/src/api/router.ts`](../../apps/backend/src/api/router.ts)
 
 | Method | Path | Description |
 |---|---|---|
-| POST | `/book` | Registers a book in the catalog (title, description, ISBN-13, page count, cover, optional `publishedYear`). `publishedYear` must be a JSON number holding a whole year from 1000 to the current (UTC) year, or `null`/omitted; anything else, including a string such as `"1965"`, is `400`. The server marks it community-added (private to the reader, #178) and puts it on the reader's shelf as "Not started" (`201`). An ISBN already in the catalogue shelves that book instead; the ISBN of another reader's private book answers `409 ISBN_TAKEN` and shows nothing of it. |
+| POST | `/book` | Registers a book in the catalog (title, description, ISBN-13, page count, cover, optional `publishedYear`). `publishedYear` must be a JSON number holding a whole year from 1000 to the current (UTC) year, or `null`/omitted; anything else, including a string such as `"1965"`, is `400`. The server marks it community-added (private to the reader, #178), records the reader as its creator, sets it to `pending-review` and puts it on the reader's shelf as "Not started" (`201`). The automatic checks then run without delaying the answer (#181, see "Book moderation" below). An ISBN of a public book (catalogue or approved) shelves that book instead; the ISBN of another reader's private book answers `409 ISBN_TAKEN` and shows nothing of it. |
 | POST | `/book/cover-uploads` | #217: a signed upload ticket for the cover of a book the reader is adding (`contentType` JPG/PNG/WebP, `size` ≤ 5 MB). `201 { bucket: 'book-covers', path, token }`. Send the `path` as `coverPath` in `POST /book`, which stores its public URL; a `coverPath` outside the reader's folder is `400`, one never uploaded `404`. |
-| GET | `/book?q=` | Searches the catalog by title, author or ISBN (F-EXP-01). Tolerates small typos and missing accents (`pg_trgm` + `unaccent`); 6 to 13 digits (hyphens and spaces ignored) also match an ISBN-13 prefix. Best match first, at most 20. Reader-added books are left out (#178). An empty `q` returns `[]`. When fewer than 5 books match, Open Library is searched too; its books (with an ISBN-13) are added to the catalog and returned after the local ones. |
-| GET | `/book/:id` | Returns one book by id. A reader-added book answers `404` to everyone who does not have it in their library (#178); the same applies wherever a book is reached by id (library, reading status, sessions, reviews, book clubs). |
+| GET | `/book?q=` | Searches the catalog by title, author or ISBN (F-EXP-01). Tolerates small typos and missing accents (`pg_trgm` + `unaccent`); 6 to 13 digits (hyphens and spaces ignored) also match an ISBN-13 prefix. Best match first, at most 20. Reader-added books are left out until a platform admin approves them (#178, #180). An empty `q` returns `[]`. When fewer than 5 books match, Open Library is searched too; its books (with an ISBN-13) are added to the catalog and returned after the local ones. |
+| GET | `/book/:id` | Returns one book by id. A reader-added book that is not approved answers `404` to everyone who does not have it in their library (#178, #180); the same applies wherever a book is reached by id (library, reading status, sessions, reviews, book clubs). |
 
 Every book in a response (`BookDto`, also the `book` of library items and of the Explore lists) carries `publishedYear`: the year of first publication, or `null` when unknown. It comes from Open Library's `first_publish_year` on import, from `POST /book`, or from the one-off `db:backfill-years` script (#197).
 
 Every `BookDto` also carries `genres` (F-EXP-06): the genres of the book's Open Library subjects, the genre most subjects map to first, `[]` when unknown, and `subjects`: the book's themes (subjects with no genre, such as `dragons`), rarest first, at most 10. Subjects are stored when a catalogue book is imported, or by the one-off `db:backfill-subjects` script.
 
-There is no `DELETE /book/:id`: other readers' statuses, reviews and sessions depend on a book, and no reader owns the shared catalog. A reader-added book is deleted when its last reader removes it from their library (#178).
+Every `BookDto` also carries `moderationStatus` and `moderationReason` (#180). Both are `null` for a public book (catalogue or approved). For a private reader-added book, which only its creator can open, `moderationStatus` is `pending-review`, `flagged`, `checks-passed` or `rejected`, and `moderationReason` is the admin's reason when `rejected` (the checks' reasons are only shown to admins). Library items carry the same fields plus `isPublic`.
+
+There is no `DELETE /book/:id`: other readers' statuses, reviews and sessions depend on a book, and no reader owns the shared catalog. A reader-added book that is not approved is deleted when its last reader removes it from their library (#178); an approved one stays in the catalogue (#180).
+
+### Book moderation (`features/book/moderation/moderation-routes.ts`, #180, #181)
+
+Platform admins only (`users.is_platform_admin`, granted with SQL). Anyone else gets `403 PLATFORM_ADMIN_REQUIRED`. See [ADR-0007](adr/0007-moderation-of-manually-added-books.md).
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/admin/books/moderation` | The reader-added books waiting for a decision: `flagged` first, then `checks-passed`, then `pending-review`, oldest first in each. Each item has `id`, `title`, `authors`, `description`, `isbn13`, `pageCount`, `publishedYear`, `coverUrl`, `status`, `reason` (why a check flagged it), `createdAt` and `addedBy` (`{ id, username, displayName }`, or `null` for a deleted account). |
+| POST | `/admin/books/:id/approve` | Makes the book public for every reader (`200 { id, status: 'approved', reason: null }`). |
+| POST | `/admin/books/:id/reject` | Body `{ reason }` (1 to 500 characters after trimming, else `400`). Keeps the book private to its creator, who sees the reason (`200 { id, status: 'rejected', reason }`). |
+
+Both decisions answer `404` for an unknown id or a catalogue book, and `409 INVALID_MODERATION_TRANSITION` for a book already approved or rejected (or changed by someone else meanwhile).
 
 ### Reading status (`features/reading/status/reading-status-routes.ts`)
 
@@ -286,4 +300,5 @@ Defined in [`apps/frontend/src/router/index.ts`](../../apps/frontend/src/router/
 | `/groups/:groupId` | `group-detail` | Signed in | A challenge or book club page, with standings, chat, voting and admin. |
 | `/profile` | `profile` | Signed in | The reader's profile: bookplate, books, folders, reading stats, reviews and friends (with a link to each friend's profile and a remove action; an empty state points to Explore). |
 | `/users/:username` | `user-profile` | Signed in | Another reader's profile, reading activity, and friendship actions. |
+| `/admin/moderation` | `moderation` | Platform admin | #180, #181: the moderation queue of reader-added books, with approve and reject. Other readers are sent to `/home`; a "Moderation" link shows in the header for admins only. |
 | `/:pathMatch(.*)*` | `not-found` | Signed in | Not-found page for unknown paths. |

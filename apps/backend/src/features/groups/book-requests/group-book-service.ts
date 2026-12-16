@@ -2,7 +2,7 @@ import type { Clock } from '../../../utils/clock.js';
 import { NotFoundError } from '../../../utils/errors.js';
 import { BookId } from '../../book/book.js';
 import type { IGroupRosterRepository } from '../group/group-roster-repository.js';
-import { GroupId, NotGroupAdminError, type GroupRoster } from '../group/group.js';
+import { GroupId, type GroupRoster } from '../group/group.js';
 import { UserId } from '../../user/user.js';
 import { BookRequestRuleError, GroupBookRequest } from './group-book.js';
 import type {
@@ -54,7 +54,7 @@ export class GroupBookService {
   /** The requests waiting for the admin's answer; only the admin may read them. */
   async pending(groupId: unknown, userId: unknown): Promise<RequestedBookView[]> {
     const group = await this.group(groupId);
-    if (!group.isAdmin(UserId.of(userId))) throw new NotGroupAdminError('see book requests');
+    group.requireAdmin(UserId.of(userId), 'see book requests');
     return this.requests.pending(group.groupId);
   }
 
@@ -66,7 +66,7 @@ export class GroupBookService {
   ): Promise<GroupBookRequest> {
     const group = await this.group(groupId);
     const by = UserId.of(userId);
-    if (!group.isAdmin(by)) throw new NotGroupAdminError('answer book requests');
+    group.requireAdmin(by, 'answer book requests');
     const request = await this.requests.find(group.groupId, BookId.of(bookId));
     if (!request) throw new NotFoundError('Book request');
     request.answer(group, by, approve, this.now());

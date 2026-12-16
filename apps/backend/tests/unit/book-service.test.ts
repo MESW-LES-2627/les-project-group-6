@@ -3,7 +3,11 @@ import { test, describe, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { Book, type Isbn13 } from '../../src/features/book/book.js';
 import { BookService, IsbnTakenError } from '../../src/features/book/book-service.js';
-import type { BookCatalog, CatalogBook } from '../../src/features/book/book-catalog.js';
+import type { BookCatalog, CatalogBook, IsbnLookup } from '../../src/features/book/book-catalog.js';
+import type {
+  BookAddedManually,
+  BookAddedManuallyListener,
+} from '../../src/features/book/book-events.js';
 import type { SubjectStore } from '../../src/features/book/subject-repository.js';
 import { UserId } from '../../src/features/user/user.js';
 import { InvalidValueError } from '../../src/utils/errors.js';
@@ -76,6 +80,10 @@ class FakeCatalog implements BookCatalog {
   async search(query: string): Promise<CatalogBook[]> {
     this.calls.push(query);
     return this.found;
+  }
+
+  async lookupIsbn(): Promise<IsbnLookup> {
+    return { status: 'not-found' };
   }
 }
 
@@ -397,5 +405,79 @@ describe('BookService cover upload (#217)', () => {
   test('without image storage, cover uploads are refused', async () => {
     const service = new BookService(new InMemoryBookRepository());
     await assert.rejects(service.coverUploadTicket(READER, 'image/png', 10), InvalidValueError);
+  });
+});
+
+// #181: Observer; adding a book by hand tells the listeners without waiting for them.
+describe('BookService.addMissingBook announces books added by hand', () => {
+  const READER = 'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a31';
+  const quiet = { warn: () => {} };
+
+  function setup(listener: BookAddedManuallyListener) {
+    const books = new InMemoryBookRepository();
+    const statuses = new InMemoryReadingStatusRepository();
+    const service = new BookService(
+      books,
+      undefined,
+      statuses,
+      undefined,
+      undefined,
+      [listener],
+      quiet,
+    );
+    return { books, service };
+  }
+
+  test('a created book is announced with its id and its creator', async () => {
+    const events: BookAddedManually[] = [];
+    const { service } = setup({ bookAddedManually: async (event) => void events.push(event) });
+
+    const book = await service.addMissingBook(READER, { title: 'The Lost Notebook' });
+
+    assert.equal(events.length, 1);
+    assert.ok(events[0]!.bookId.equals(book.id));
+    assert.equal(events[0]!.addedBy.value, READER);
+    assert.ok(book.createdBy?.equals(UserId.of(READER)));
+  });
+
+  test('the reader gets the book before a slow listener finishes', async () => {
+    let finished = false;
+    const { service } = setup({
+      bookAddedManually: () =>
+        new Promise<void>((resolve) =>
+          setTimeout(() => {
+            finished = true;
+            resolve();
+          }, 50),
+        ),
+    });
+
+    const book = await service.addMissingBook(READER, { title: 'The Lost Notebook' });
+
+    assert.ok(book);
+    assert.equal(finished, false);
+  });
+
+  test('a failing listener does not fail adding the book', async () => {
+    const { books, service } = setup({
+      bookAddedManually: async () => {
+        throw new Error('checks are down');
+      },
+    });
+
+    const book = await service.addMissingBook(READER, { title: 'The Lost Notebook' });
+    await new Promise((resolve) => setImmediate(resolve));
+
+    assert.ok(await books.findById(book.id));
+  });
+
+  test('an existing book that is only shelved is not announced again', async () => {
+    const events: BookAddedManually[] = [];
+    const { books, service } = setup({ bookAddedManually: async (e) => void events.push(e) });
+    await books.save(Book.create({ title: 'Dune', isbn13: '9780441172719' }));
+
+    await service.addMissingBook(READER, { title: 'Dun', isbn13: '9780441172719' });
+
+    assert.equal(events.length, 0);
   });
 });

@@ -1,4 +1,6 @@
 import type { ImageBucket } from '../../src/features/image-upload/image.js';
+import { foldTitle, titleSimilarity } from '../../src/features/book/moderation/title-similarity.js';
+import type { ModerationStatusType } from '../../src/features/book/moderation/moderation-state.js';
 import type { ImageStorage, UploadTicket } from '../../src/features/image-upload/image-storage.js';
 import { BusinessRuleViolationError } from '../../src/utils/errors.js';
 import { ReadingStreak } from '../../src/features/statistics/reading-streak.js';
@@ -47,6 +49,10 @@ import type {
 } from '../../src/features/groups/chat/chat-message-repository.js';
 import type { GroupMembership } from '../../src/features/groups/chat/group-membership-query.js';
 import type { SystemMessages } from '../../src/features/groups/chat/chat-service.js';
+import type {
+  GroupEvent,
+  GroupEventListener,
+} from '../../src/features/groups/group/group-events.js';
 import type { IChallengeGroupRepository } from '../../src/features/groups/challenge/challenge-group-repository.js';
 import type { IUserRepository } from '../../src/features/user/user-repository.js';
 import type { Review } from '../../src/features/review/review.js';
@@ -81,7 +87,7 @@ export class InMemoryBookRepository implements IBookRepository {
   async findVisibleTo(id: BookId, viewer: UserId): Promise<Book | null> {
     const book = this.books.get(id.value);
     if (!book) return null;
-    return !book.isCommunityAdded || this.shelvedBy?.hasEntry(viewer, id) ? book : null;
+    return book.isPublic || this.shelvedBy?.hasEntry(viewer, id) ? book : null;
   }
 
   // Not fuzzy and title-only: the integration tests cover real (author) matching.
@@ -100,7 +106,7 @@ export class InMemoryBookRepository implements IBookRepository {
     };
     // Reader-added books are private (#178) and never match.
     return [...this.books.values()]
-      .filter((book) => !book.isCommunityAdded)
+      .filter((book) => book.isPublic)
       .map((book) => ({ book, rank: rank(book) }))
       .filter((r) => r.rank >= 0)
       .sort((a, b) => a.rank - b.rank || a.book.title.value.localeCompare(b.book.title.value))
@@ -130,9 +136,32 @@ export class InMemoryBookRepository implements IBookRepository {
     return book;
   }
 
+  async updateModeration(book: Book, expected: ModerationStatusType): Promise<boolean> {
+    const stored = this.books.get(book.id.value);
+    if (stored?.moderation?.type !== expected) return false;
+    this.books.set(book.id.value, book);
+    return true;
+  }
+
+  /** Same rule as the Drizzle repository, with the in-memory title similarity. */
+  async findSimilarPublic(book: Book): Promise<Book | null> {
+    const names = new Set(book.authors.map(foldTitle));
+    return (
+      [...this.books.values()].find(
+        (other) =>
+          other.isPublic &&
+          !other.id.equals(book.id) &&
+          titleSimilarity(other.title.value, book.title.value) >= 0.5 &&
+          (names.size === 0
+            ? foldTitle(other.title.value) === foldTitle(book.title.value)
+            : other.authors.some((name) => names.has(foldTitle(name)))),
+      ) ?? null
+    );
+  }
+
   async random(limit: number): Promise<Book[]> {
     return [...this.books.values()]
-      .filter((book) => !book.isCommunityAdded)
+      .filter((book) => book.isPublic)
       .map((book) => ({ book, key: Math.random() }))
       .sort((a, b) => a.key - b.key)
       .slice(0, Math.max(limit, 0))
@@ -152,7 +181,7 @@ export class InMemoryBookRepository implements IBookRepository {
 
   async deleteIfUnshelvedCommunityBook(id: BookId): Promise<boolean> {
     const book = this.books.get(id.value);
-    if (!book?.isCommunityAdded || this.shelvedBy?.hasBook(id)) return false;
+    if (!book || book.isPublic || this.shelvedBy?.hasBook(id)) return false;
     return this.books.delete(id.value);
   }
 }
@@ -365,7 +394,7 @@ export class InMemoryFriendRepository implements IFriendRepository {
     friendship: Friendship,
   ): Promise<{ friendship: Friendship; created: boolean }> {
     const existing = await this.findBetween(friendship.requesterId, friendship.addresseeId);
-    if (existing && (existing.status === 'pending' || existing.status === 'accepted')) {
+    if (existing?.isOpen) {
       return { friendship: existing, created: false };
     }
     await this.save(friendship);
@@ -675,6 +704,19 @@ export class RecordingSystemMessages implements SystemMessages {
 
   get texts(): string[] {
     return this.posts.map((p) => p.text);
+  }
+}
+
+/** Records the group events a use case publishes, instead of reacting to them. */
+export class RecordingGroupEvents implements GroupEventListener {
+  readonly events: GroupEvent[] = [];
+
+  async groupChanged(event: GroupEvent): Promise<void> {
+    this.events.push(event);
+  }
+
+  get kinds(): GroupEvent['kind'][] {
+    return this.events.map((e) => e.kind);
   }
 }
 

@@ -28,6 +28,7 @@ async function signOut() {
       :initials="initials"
       :photo-url="session.state.me?.photoUrl ?? null"
       :notification-recipient-id="session.state.me?.id"
+      :show-moderation="session.state.me?.isPlatformAdmin ?? false"
       @sign-out="signOut"
     />
     <RouterView class="app-main" />

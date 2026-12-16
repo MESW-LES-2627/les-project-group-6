@@ -5,10 +5,7 @@ import { createApp } from '../../src/app.js';
 import { createDb } from '../../src/database/pool.js';
 import { DrizzleBookRepository } from '../../src/features/book/book-repository.js';
 import { DrizzleChallengeGroupRepository } from '../../src/features/groups/challenge/challenge-group-repository.js';
-import {
-  StandingsQuery,
-  type StandingView,
-} from '../../src/features/groups/challenge/standings-query.js';
+import type { StandingView } from '../../src/features/groups/challenge/standings-query.js';
 import { DrizzleGroupBookRepository } from '../../src/features/groups/book-requests/group-book-repository.js';
 import { DrizzleGroupRosterRepository } from '../../src/features/groups/group/group-roster-repository.js';
 import { DrizzleReadingStatusRepository } from '../../src/features/reading/status/reading-status-repository.js';
@@ -17,6 +14,7 @@ import { Email, User, UserId, Username } from '../../src/features/user/user.js';
 import { authHeader, FakeAuthProvider } from '../helpers/auth.js';
 import { withApp } from '../helpers/http.js';
 import { createTestPool, truncateTables } from '../helpers/test-db.js';
+import { drizzleStandingsQuery } from '../helpers/reading-queries.js';
 
 // #178: a member asks the admin of a challenge to let one of their reader-added books count;
 // the admin sees only what the reader typed in (title, authors, description) and answers.
@@ -38,7 +36,7 @@ describe('Asking for a reader-added book to count in a challenge', () => {
     bookRepository: new DrizzleBookRepository(db),
     readingStatusRepository: new DrizzleReadingStatusRepository(db),
     challengeGroupRepository: new DrizzleChallengeGroupRepository(db),
-    standingsQuery: new StandingsQuery(db),
+    standingsQuery: drizzleStandingsQuery(db),
     groupRosterRepository: new DrizzleGroupRosterRepository(db),
     groupBookRepository: new DrizzleGroupBookRepository(db),
   });

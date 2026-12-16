@@ -2,15 +2,11 @@ import { and, eq, inArray } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { books, groupBooks, users } from '../../../database/schema.js';
 import { memberWindows } from '../group/member-window.js';
-import {
-  DrizzleReadingActivityQuery,
-  type ReaderWindow,
-  type ReadingActivityQuery,
+import type {
+  ReaderWindow,
+  ReadingActivityQuery,
 } from '../../reading/session/reading-activity-query.js';
-import {
-  DrizzleReadingProgressQuery,
-  type ReadingProgressQuery,
-} from '../../reading/status/reading-progress-query.js';
+import type { ReadingProgressQuery } from '../../reading/status/reading-progress-query.js';
 import type { ChallengeGroup, WinMetricType } from './challenge-group.js';
 
 // Read side (CQRS): the leaderboard joins members, users, reading sessions and
@@ -49,18 +45,11 @@ export interface ScoreStrategy {
 }
 
 export class StandingsQuery {
-  private readonly strategies: Record<WinMetricType, ScoreStrategy>;
-
+  /** `strategies` comes from `createScoreStrategies`: one scoring strategy per win metric. */
   constructor(
     private readonly db: NodePgDatabase,
-    strategies?: Record<WinMetricType, ScoreStrategy>,
-  ) {
-    this.strategies = strategies ?? {
-      minutes: new CountedMinutesScore(db),
-      pages: new PagesReadScore(db),
-      books: new BooksFinishedScore(db),
-    };
-  }
+    private readonly strategies: Readonly<Record<WinMetricType, ScoreStrategy>>,
+  ) {}
 
   async forGroup(group: ChallengeGroup): Promise<StandingView[]> {
     const ids = group.members.map((m) => m.userId.value);
@@ -147,13 +136,20 @@ export abstract class PerBookScore implements ScoreStrategy {
               title: books.title,
               coverUrl: books.coverUrl,
               isCommunityAdded: books.isCommunityAdded,
+              moderationStatus: books.moderationStatus,
             })
             .from(books)
             .where(inArray(books.id, bookIds));
-    const booksById = new Map(bookRows.map((book) => [book.id, book]));
-    // Reader-added books come only from their approval windows.
+    const booksById = new Map(
+      bookRows.map((book) => [
+        book.id,
+        // Same rule as `Book.isPublic`: an approved reader-added book counts for everyone (#180).
+        { ...book, isPublic: !book.isCommunityAdded || book.moderationStatus === 'approved' },
+      ]),
+    );
+    // Private reader-added books come only from their approval windows.
     const rows = [
-      ...anyBook.filter((row) => !booksById.get(row.bookId)?.isCommunityAdded),
+      ...anyBook.filter((row) => booksById.get(row.bookId)?.isPublic),
       ...approvedBooks,
     ];
 
@@ -164,7 +160,7 @@ export abstract class PerBookScore implements ScoreStrategy {
       list.push({
         bookId: row.bookId,
         title: book?.title ?? 'Unknown book',
-        coverUrl: book?.isCommunityAdded ? null : (book?.coverUrl ?? null),
+        coverUrl: book?.isPublic ? book.coverUrl : null,
         minutes: row.value,
       });
       byUser.set(row.userId, list);
@@ -180,7 +176,7 @@ export abstract class PerBookScore implements ScoreStrategy {
 export class CountedMinutesScore extends PerBookScore {
   constructor(
     db: NodePgDatabase,
-    private readonly activity: ReadingActivityQuery = new DrizzleReadingActivityQuery(db),
+    private readonly activity: ReadingActivityQuery,
   ) {
     super(db);
   }
@@ -198,7 +194,7 @@ export class CountedMinutesScore extends PerBookScore {
 export class PagesReadScore extends PerBookScore {
   constructor(
     db: NodePgDatabase,
-    private readonly activity: ReadingActivityQuery = new DrizzleReadingActivityQuery(db),
+    private readonly activity: ReadingActivityQuery,
   ) {
     super(db);
   }
@@ -216,7 +212,7 @@ export class PagesReadScore extends PerBookScore {
 export class BooksFinishedScore extends PerBookScore {
   constructor(
     db: NodePgDatabase,
-    private readonly progress: ReadingProgressQuery = new DrizzleReadingProgressQuery(db),
+    private readonly progress: ReadingProgressQuery,
   ) {
     super(db);
   }
@@ -231,4 +227,27 @@ export class BooksFinishedScore extends PerBookScore {
     });
     return finished.map((f) => ({ userId: f.userId, bookId: f.bookId, value: 1 }));
   }
+}
+
+/** What the scoring strategies read: the Reading context's ports, never its tables. */
+export interface ReadingSources {
+  activity: ReadingActivityQuery;
+  progress: ReadingProgressQuery;
+}
+
+/**
+ * Factory: builds one scoring strategy per win metric. The composition root chooses the
+ * reading implementations and passes them in, so the Groups context never creates a
+ * Reading class itself. A new metric is one new strategy class and one line here; the
+ * `Record` type makes the compiler ask for it.
+ */
+export function createScoreStrategies(
+  db: NodePgDatabase,
+  { activity, progress }: ReadingSources,
+): Record<WinMetricType, ScoreStrategy> {
+  return {
+    minutes: new CountedMinutesScore(db, activity),
+    pages: new PagesReadScore(db, activity),
+    books: new BooksFinishedScore(db, progress),
+  };
 }

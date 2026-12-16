@@ -124,7 +124,7 @@ export class FriendService {
     }
 
     const existing = await this.friends.findBetween(current, friend);
-    if (!existing || existing.status !== 'accepted') {
+    if (!existing?.isAccepted) {
       throw new FriendshipNotFoundError();
     }
 

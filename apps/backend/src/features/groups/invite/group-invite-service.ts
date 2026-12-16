@@ -2,7 +2,7 @@ import type { Clock } from '../../../utils/clock.js';
 import { NotFoundError } from '../../../utils/errors.js';
 import type { IFriendRepository } from '../../social/friend/friend-repository.js';
 import type { IGroupRosterRepository } from '../group/group-roster-repository.js';
-import { GroupId, NotGroupAdminError, type MemberJoinedListener } from '../group/group.js';
+import { GroupId, type MemberJoinedListener } from '../group/group.js';
 import type { IUserRepository } from '../../user/user-repository.js';
 import { UserId } from '../../user/user.js';
 import { GroupInvite, InviteId, InviteRuleError } from './group-invite.js';
@@ -45,7 +45,7 @@ export class GroupInviteService {
   async pendingForGroup(groupId: unknown, userId: unknown): Promise<GroupInvite[]> {
     const group = await this.rosters.findById(GroupId.of(groupId));
     if (!group) throw new NotFoundError('Group');
-    if (!group.isAdmin(UserId.of(userId))) throw new NotGroupAdminError('see pending invites');
+    group.requireAdmin(UserId.of(userId), 'see pending invites');
     return this.invites.pendingForGroup(group.groupId);
   }
 

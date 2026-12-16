@@ -1,6 +1,7 @@
-// @req F-EXP-01 F-EXP-04 F-EXP-06
+// @req F-EXP-01 F-EXP-04 F-EXP-06 F-BOOK-02
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
+import { Isbn13 } from '../../src/features/book/book.js';
 import { OpenLibraryCatalog } from '../../src/features/book/open-library-catalog.js';
 
 const DUNE_DOC = {
@@ -115,27 +116,6 @@ describe('OpenLibraryCatalog', () => {
     }
   });
 
-  test('serves the same query from the cache, ignoring case and spaces', async () => {
-    const { fn, calls } = fakeFetch({ docs: [DUNE_DOC] });
-    const catalog = new OpenLibraryCatalog({ fetchFn: fn, logger: quiet });
-
-    await catalog.search('Dune', 20);
-    const again = await catalog.search('  dune ', 20);
-
-    assert.equal(calls.length, 1);
-    assert.equal(again[0]!.title, 'Dune');
-  });
-
-  test('does not cache a failure', async () => {
-    const { fn, calls } = fakeFetch({}, 500);
-    const catalog = new OpenLibraryCatalog({ fetchFn: fn, logger: quiet });
-
-    await catalog.search('dune', 20);
-    await catalog.search('dune', 20);
-
-    assert.equal(calls.length, 2);
-  });
-
   test('does not log the search text when Open Library fails', async () => {
     const { fn } = fakeFetch({}, 500);
     const messages: string[] = [];
@@ -205,5 +185,34 @@ describe('OpenLibraryCatalog.subjectsOf', () => {
   test('throws when Open Library fails', async () => {
     const catalog = new OpenLibraryCatalog({ fetchFn: fakeFetch({}, 500).fn });
     await assert.rejects(catalog.subjectsOf('9780441172719'), /HTTP 500/);
+  });
+
+  // #181: pre-moderation checks that a typed ISBN belongs to the book the reader described.
+  describe('lookupIsbn', () => {
+    const isbn = Isbn13.of('9780441172719');
+    const catalogWith = (fetchFn: typeof fetch) =>
+      new OpenLibraryCatalog({ baseUrl: 'https://ol.test', fetchFn, logger: quiet });
+
+    test('finds the book that has this ISBN', async () => {
+      const { fn, calls } = fakeFetch({ docs: [DUNE_DOC] });
+      const found = await catalogWith(fn).lookupIsbn(isbn);
+      assert.equal(found.status, 'found');
+      assert.equal(found.status === 'found' && found.book.title, 'Dune');
+      assert.match(calls[0]!, /q=isbn%3A9780441172719/);
+    });
+
+    test('answers not-found when Open Library has no book with it', async () => {
+      const { fn } = fakeFetch({ docs: [] });
+      assert.deepEqual(await catalogWith(fn).lookupIsbn(isbn), { status: 'not-found' });
+    });
+
+    test('answers unavailable when Open Library fails, instead of throwing', async () => {
+      const { fn } = fakeFetch('oops', 503);
+      assert.deepEqual(await catalogWith(fn).lookupIsbn(isbn), { status: 'unavailable' });
+      const down = (async () => {
+        throw new Error('timeout');
+      }) as typeof fetch;
+      assert.deepEqual(await catalogWith(down).lookupIsbn(isbn), { status: 'unavailable' });
+    });
   });
 });

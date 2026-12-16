@@ -12,6 +12,14 @@ export interface BookDto {
   /** Year of first publication, when known. */
   publishedYear: number | null;
   isCommunityAdded: boolean;
+  /**
+   * #180: where a private reader-added book stands (pending-review, flagged, checks-passed,
+   * rejected). Null for public books. Only the creator can open a private book, so only
+   * they ever receive it.
+   */
+  moderationStatus: string | null;
+  /** Why an admin rejected the book; null otherwise (the checks' reasons are for admins). */
+  moderationReason: string | null;
   createdAt: string;
   /** Genres from the catalogue's subjects, most frequent first; empty when unknown (F-EXP-06). */
   genres: string[];
@@ -30,6 +38,8 @@ export function toBookDto(book: Book): BookDto {
     coverUrl: book.coverUrl,
     publishedYear: book.publishedYear,
     isCommunityAdded: book.isCommunityAdded,
+    moderationStatus: book.isPublic ? null : (book.moderation?.type ?? null),
+    moderationReason: book.moderation?.type === 'rejected' ? book.moderation.reason : null,
     createdAt: book.createdAt.toISOString(),
     genres: [...book.genres],
     subjects: [...book.subjects],
