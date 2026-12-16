@@ -67,6 +67,7 @@ See [docs/architecture/](docs/architecture/) for the infrastructure, API routes 
 │   │   │   ├── database/          # Drizzle schema, migrations, seed, backfill scripts, pool
 │   │   │   │   └── migrations/    # includes the reading badge awards and backfill
 │   │   │   ├── features/          # bounded contexts (reading, library, groups, social, ...): routes, service, repository, domain
+│   │   │   │   └── social/notifications/  # signed-in reader's inbox and notification delivery
 │   │   │   │   └── statistics/    # reading streaks and the badge catalogue
 │   │   │   ├── middleware/        # auth (Supabase JWT), CORS, error handling
 │   │   │   ├── utils/

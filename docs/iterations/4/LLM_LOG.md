@@ -399,6 +399,60 @@ Remove the Friends tab from the app and move the friends list and its implementa
 
 Extracted the friends list from `FriendsView.vue` into the new `FriendsList.vue` profile section and embedded it in `ProfileView.vue`; removed the **Friends** navigation item and the `/friends` route and deleted the old view. Moved its spec to the profile components, added a profile embedding test, and updated the header, router and deterministic e2e checks. Updated the frontend route table, the frontend and e2e guides, and the iteration log. [Iteration log](log.md#2026-12-14-friends-list-moves-onto-the-profile-185-f-soc-01)
 
+### 2026-12-14: Implement the in-app notification inbox (#200)
+
+- **Date:** 2026-12-14
+- **Author:** Segun Israel Adesanya
+- **Model:** GPT-6
+- **Tool:** Codex
+- **Domain:** database, backend, frontend, testing
+
+#### Prompt
+
+```text
+Implement GitHub issue #200 (F-NOT-01) in Bookmarked. Read AGENTS.md first
+and inspect the current frontend, backend, and test conventions. Work on
+feat/200-in-app-notifications from up-to-date main. Leave the changes
+local for my review.
+
+Acceptance criteria
+- A new friend request creates an in-app notification for the recipient
+  and increases their unread count.
+- A group invite creates a notification that opens the specific invite,
+  including when the group is invite-only.
+- A new group chat message notifies group members who do not have that
+  specific chat open. Opening it takes them to the chat.
+- Opening a notification marks it as read and decreases the unread
+  count. Read state persists after refresh.
+
+Implement in this order
+1. Add a migration and recipient-scoped endpoints for listing
+   notifications, getting the unread count, and marking one as read.
+2. Connect new friend requests to the notification service. Replace the
+   mocked badge in App.vue with real data and make the AppHeader bell
+   open an accessible notification list. Show new notifications while
+   the recipient is signed in, without requiring a manual refresh.
+3. Connect group invites. Reuse existing request and invite views and
+   actions. Handle items that have already been answered or removed.
+4. Connect newly saved user chat messages. Inspect the authenticated
+   Socket.IO room lifecycle and confirm it represents the target chat
+   being open. Handle multiple tabs and disconnects. Exclude the sender,
+   system messages, edits, and duplicate sends.
+5. Add targeted tests for the four acceptance scenarios, recipient
+   isolation, duplicate events, and marking the same item read twice.
+   Run the relevant backend and frontend checks and update the
+   applicable project docs and iteration logs.
+
+Keep the scope to the three event types in #200. Leave email, browser
+push, notification preferences, and the Friends page redesign out of
+this PR. Summarize the changes, tests run, and remaining staging checks.
+Do not commit, push, deploy, or open a PR.
+```
+
+#### Explanation of Changes
+
+Added migration 0030 and a recipient-scoped REST inbox. Connected friend requests, invites, and saved chat messages to transactional notification delivery. Reused the chat room lifecycle to suppress delivery across a reader's open tabs and reused the Home and Groups actions for the notification destinations. Replaced the header mock with an accessible bell and foreground polling. Added backend and frontend regression tests and left the changes local. [Iteration log](log.md#2026-12-14-in-app-notifications-for-requests-invitations-and-chat-200-f-not-01)
+
 ### 2026-12-15: ADR for moderating manually added books (#180, #181, F-BOOK-02)
 
 - **Date:** 2026-12-15
@@ -602,6 +656,41 @@ I want to use like gof
 #### Explanation of Changes
 
 Turned `ModerationCheck` into an abstract handler with a `next` link, `setNext()` and `handle()`, removed `ModerationChain`, made `DuplicateTitleCheck` and `IsbnCatalogCheck` extend it, and linked them with `setNext` in `ApiBuilder`. Rewrote the chain and listener unit tests for the linked form, and updated design.md §5.2.4, the ADR-0007 amendment and the iteration 4 class diagram source.
+
+### 2026-12-16: Reconcile notifications with main (#200)
+
+- **Date:** 2026-12-16
+- **Author:** Segun Israel Adesanya
+- **Model:** GPT-6
+- **Tool:** Codex
+- **Domain:** database, backend, frontend, testing
+
+#### Prompt
+
+```text
+Resolve the merge already in progress on feat/200-in-app-notifications.
+Preserve the changes from origin/main and keep all #200 notification behavior.
+
+- Keep main's ApiBuilder and wire the notification routes and dependencies
+  into it. Preserve notification delivery for friend requests, group
+  invitations, and chat messages.
+- Keep main's modular frontend API. Move the notification API calls into
+  a module and export them through services/api.ts. Preserve the bell
+  and the links to the existing request, invite, and chat views.
+- Preserve main's Drizzle journal and snapshots through 0029. Remove the
+  superseded feature-branch migration 0028_in_app_notifications.sql from
+  this merge and regenerate the notification migration from the merged
+  schema. The generated SQL should only add the notification schema.
+  Verify its timestamp is greater than 1797333407378.
+- Resolve the documentation conflicts, preserving both branches' entries
+  and updating the notification migration references.
+- Run the relevant checks with a local test database. Leave the merge
+  resolved for my review before committing, pushing, or touching staging.
+```
+
+#### Explanation of Changes
+
+Wired the inbox into the protected social routes in `ApiBuilder`. Moved the notification calls into a module that uses the shared HTTP client and kept the deep links through main's Home facade. Regenerated the inbox migration as `0030` from the main snapshots and verified the upgrade on disposable PostgreSQL. [Iteration log](log.md#2026-12-16-merge-main-into-the-notification-branch-200-f-not-01)
 
 ### 2026-12-16: Reading badge backend and backfill (#219)
 

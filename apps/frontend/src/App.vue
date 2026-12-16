@@ -4,7 +4,6 @@ import { RouterView, useRoute, useRouter } from 'vue-router';
 
 import AppFooter from '@/components/layout/AppFooter.vue';
 import AppHeader from '@/components/layout/AppHeader.vue';
-import { mockProfile } from '@/mocks/profile';
 import { session } from '@/stores/session';
 import { initialsOf } from '@/utils/groups';
 
@@ -12,8 +11,6 @@ const route = useRoute();
 const router = useRouter();
 
 const initials = computed(() => (session.state.me ? initialsOf(session.state.me.displayName) : ''));
-// Notifications are not stored yet (F-NOTIF), so the count stays a mock.
-const unreadNotifications = mockProfile.unreadNotifications;
 
 async function signOut() {
   try {
@@ -30,7 +27,7 @@ async function signOut() {
       v-if="!route.meta.hideAppChrome"
       :initials="initials"
       :photo-url="session.state.me?.photoUrl ?? null"
-      :unread-notifications="unreadNotifications"
+      :notification-recipient-id="session.state.me?.id"
       :show-moderation="session.state.me?.isPlatformAdmin ?? false"
       @sign-out="signOut"
     />

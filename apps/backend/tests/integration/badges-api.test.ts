@@ -260,7 +260,7 @@ describe('Reading badges (F-GAM-01)', () => {
 
   test('the migration awards existing readers from saved records, including expired streaks', async () => {
     const migration = await readFile(
-      new URL('../../src/database/migrations/0030_reading_badges.sql', import.meta.url),
+      new URL('../../src/database/migrations/0031_reading_badges.sql', import.meta.url),
       'utf8',
     );
     const books = await addBooks(12);

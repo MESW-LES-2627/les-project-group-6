@@ -70,7 +70,7 @@ export const badgeAwards = pgTable(
       name: 'badge_awards_user_id_fkey',
     }).onDelete('cascade'),
   ],
-);
+).enableRLS();
 
 // Defined in the SQL migration so the award triggers and API read the same counters.
 export const readerBadgeEligibility = pgView('reader_badge_eligibility', {
@@ -105,6 +105,40 @@ export const friendships = pgTable(
     }).onDelete('cascade'),
   ],
 );
+
+export const notifications = pgTable(
+  'notifications',
+  {
+    id: uuid().defaultRandom().primaryKey(),
+    recipientId: uuid('recipient_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    actorId: uuid('actor_id').references(() => users.id, { onDelete: 'set null' }),
+    kind: varchar({ length: 20 })
+      .$type<'friend-request' | 'group-invite' | 'chat-message'>()
+      .notNull(),
+    sourceId: uuid('source_id').notNull(),
+    groupId: uuid('group_id').references(() => groups.id, { onDelete: 'set null' }),
+    groupName: text('group_name'),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull(),
+    readAt: timestamp('read_at', { withTimezone: true, mode: 'string' }),
+  },
+  (table) => [
+    unique('notifications_recipient_event_key').on(table.recipientId, table.kind, table.sourceId),
+    index('notifications_recipient_created_idx').on(
+      table.recipientId,
+      table.createdAt.desc(),
+      table.id.desc(),
+    ),
+    index('notifications_recipient_unread_idx')
+      .on(table.recipientId)
+      .where(sql`${table.readAt} IS NULL`),
+    check(
+      'notifications_kind_check',
+      sql`${table.kind} IN ('friend-request', 'group-invite', 'chat-message')`,
+    ),
+  ],
+).enableRLS();
 
 export const books = pgTable(
   'books',

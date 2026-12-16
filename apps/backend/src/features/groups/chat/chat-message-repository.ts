@@ -3,6 +3,8 @@ import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { groupMessages } from '../../../database/schema.js';
 import { GroupId } from '../group/group.js';
 import { UserId } from '../../user/user.js';
+import { NotificationRepository } from '../../social/notifications/notification-repository.js';
+import type { NotificationService } from '../../social/notifications/notification-service.js';
 import {
   ChatMessage,
   ClientMessageId,
@@ -49,9 +51,22 @@ function toDomain(row: MessageRow): ChatMessage {
 }
 
 export class DrizzleChatMessageRepository implements IChatMessageRepository {
-  constructor(private readonly db: NodePgDatabase) {}
+  constructor(
+    private readonly db: NodePgDatabase,
+    private readonly notifications?: NotificationService,
+  ) {}
 
   async append(message: ChatMessage): Promise<{ message: ChatMessage; created: boolean }> {
+    const notifications = this.notifications;
+    if (notifications && message.kind === 'text') {
+      return this.db.transaction(async (tx) => {
+        const result = await new DrizzleChatMessageRepository(tx).append(message);
+        if (result.created)
+          await notifications.chatMessageCreated(new NotificationRepository(tx), result.message);
+        return result;
+      });
+    }
+
     const inserted = await this.db
       .insert(groupMessages)
       .values({

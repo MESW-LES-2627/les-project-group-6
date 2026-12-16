@@ -5,9 +5,8 @@ CREATE TABLE "badge_awards" (
 	CONSTRAINT "badge_awards_pkey" PRIMARY KEY("user_id","badge_id")
 );
 --> statement-breakpoint
+ALTER TABLE "badge_awards" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "badge_awards" ADD CONSTRAINT "badge_awards_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;
---> statement-breakpoint
-ALTER TABLE public.badge_awards ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
 -- The catalogue, live awards and backfill all use the same counters and thresholds.
 -- Streak eligibility uses the saved personal best. The API displays the live streak.
