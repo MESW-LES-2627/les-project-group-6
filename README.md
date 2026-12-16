@@ -66,6 +66,7 @@ See [docs/architecture/](docs/architecture/) for the infrastructure, API routes 
 │   │   │   ├── config/            # environment variables
 │   │   │   ├── database/          # Drizzle schema, migrations, seed, backfill scripts, pool
 │   │   │   ├── features/          # bounded contexts (reading, library, groups, social, ...): routes, service, repository, domain
+│   │   │   │   └── social/notifications/  # signed-in reader's inbox and notification delivery
 │   │   │   ├── middleware/        # auth (Supabase JWT), CORS, error handling
 │   │   │   ├── utils/
 │   │   │   ├── app.ts             # Express app

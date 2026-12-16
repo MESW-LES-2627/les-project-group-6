@@ -11,7 +11,7 @@ describe('AppHeader', () => {
       routes: [{ path: '/:any(.*)*', component: { template: '<p />' } }],
     });
     const wrapper = mount(AppHeader, {
-      props: { initials: 'EW', unreadNotifications: 0 },
+      props: { initials: 'EW' },
       global: { plugins: [router] },
     });
 
@@ -31,7 +31,7 @@ describe('AppHeader', () => {
       routes: [{ path: '/:any(.*)*', component: { template: '<p />' } }],
     });
     const wrapper = mount(AppHeader, {
-      props: { initials: 'EW', unreadNotifications: 0 },
+      props: { initials: 'EW' },
       global: { plugins: [router] },
     });
 
@@ -50,7 +50,7 @@ describe('AppHeader', () => {
       routes: [{ path: '/:any(.*)*', component: { template: '<p />' } }],
     });
     const wrapper = mount(AppHeader, {
-      props: { initials: 'EW', unreadNotifications: 0 },
+      props: { initials: 'EW' },
       global: { plugins: [router] },
     });
 
@@ -61,13 +61,13 @@ describe('AppHeader', () => {
   });
 
   describe('account menu', () => {
-    function mountHeader(unreadNotifications = 0) {
+    function mountHeader() {
       const router = createRouter({
         history: createMemoryHistory(),
         routes: [{ path: '/:any(.*)*', component: { template: '<p />' } }],
       });
       return mount(AppHeader, {
-        props: { initials: 'EW', unreadNotifications },
+        props: { initials: 'EW' },
         global: { plugins: [router] },
         attachTo: document.body,
       });
@@ -123,14 +123,6 @@ describe('AppHeader', () => {
       expect(remove).toHaveBeenCalledWith('keydown', expect.any(Function));
       remove.mockRestore();
     });
-
-    it('announces the unread notification count', () => {
-      const wrapper = mountHeader(3);
-
-      expect(wrapper.find('[aria-label="Notifications, 3 unread"]').exists()).toBe(true);
-      expect(wrapper.get('.badge').text()).toBe('3');
-      wrapper.unmount();
-    });
   });
 
   // #180: only platform admins see the moderation queue in the navigation.
@@ -141,7 +133,7 @@ describe('AppHeader', () => {
     });
     const links = (showModeration: boolean) =>
       mount(AppHeader, {
-        props: { initials: 'EW', unreadNotifications: 0, showModeration },
+        props: { initials: 'EW', showModeration },
         global: { plugins: [router] },
       })
         .findAll('.nav-link')

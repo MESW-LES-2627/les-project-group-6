@@ -6,13 +6,19 @@ import type { ChatNotifier } from './chat-notifier.js';
 // Socket.IO adapter for the chat (ADR-0006). Clients only listen: they join the
 // rooms of their groups and receive message:new / message:edited / message:deleted.
 
-export const roomOf = (groupId: string) => `group:${groupId}`;
+export const roomOf = (groupId: string) => `group:${groupId.toLowerCase()}`;
 const userRoomOf = (userId: string) => `user:${userId}`;
 
 /** Checks whether a user may listen to a group (ChatService.canListen). */
 export type CanListen = (groupId: unknown, userId: unknown) => Promise<boolean>;
 
 type JoinAck = (result: { ok: boolean; error?: string }) => void;
+
+/** A reader is in the chat if any authenticated tab still occupies its room. */
+export async function readersInChat(io: Server, groupId: string): Promise<ReadonlySet<string>> {
+  const sockets = await io.in(roomOf(groupId)).fetchSockets();
+  return new Set(sockets.map((socket) => socket.data.userId as string));
+}
 
 export class SocketIoChatNotifier implements ChatNotifier {
   constructor(private readonly io: Server) {}
@@ -70,11 +76,12 @@ export function registerChatSocket(io: Server, auth: AuthProvider, canListen: Ca
 
     socket.on('group:join', async (groupId: unknown, ack?: JoinAck) => {
       try {
-        if (!(await canListen(groupId, userId))) {
+        if (typeof groupId !== 'string' || !(await canListen(groupId, userId))) {
           ack?.({ ok: false, error: 'forbidden' });
           return;
         }
-        await socket.join(roomOf(groupId as string));
+        if (!socket.connected) return;
+        await socket.join(roomOf(groupId));
         ack?.({ ok: true });
       } catch (error) {
         console.error(error);

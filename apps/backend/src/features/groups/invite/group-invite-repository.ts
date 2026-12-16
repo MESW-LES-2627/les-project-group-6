@@ -3,7 +3,9 @@ import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { groupInvites, groups, users } from '../../../database/schema.js';
 import { GroupId, groupKindOf, type GroupKind } from '../group/group.js';
 import { UserId } from '../../user/user.js';
-import { GroupInvite, InviteId, inviteStatusOf } from './group-invite.js';
+import { GroupInvite, InviteId, InviteRuleError, inviteStatusOf } from './group-invite.js';
+import { NotificationRepository } from '../../social/notifications/notification-repository.js';
+import type { NotificationService } from '../../social/notifications/notification-service.js';
 
 /** A pending invite with what the invitee needs to decide. */
 export interface PendingInvite {
@@ -14,6 +16,7 @@ export interface PendingInvite {
 }
 
 export interface IGroupInviteRepository {
+  createInvite(invite: GroupInvite, groupName: string): Promise<void>;
   findById(id: InviteId): Promise<GroupInvite | null>;
   hasPending(groupId: GroupId, inviteeId: UserId): Promise<boolean>;
   pendingFor(inviteeId: UserId): Promise<PendingInvite[]>;
@@ -23,6 +26,18 @@ export interface IGroupInviteRepository {
 }
 
 type InviteRow = typeof groupInvites.$inferSelect;
+
+function toRow(invite: GroupInvite): typeof groupInvites.$inferInsert {
+  return {
+    id: invite.id.value,
+    groupId: invite.groupId.value,
+    inviteeId: invite.inviteeId.value,
+    inviterId: invite.inviterId.value,
+    status: invite.status,
+    createdAt: invite.createdAt.toISOString(),
+    respondedAt: invite.respondedAt?.toISOString() ?? null,
+  };
+}
 
 function toDomain(row: InviteRow): GroupInvite {
   return GroupInvite.reconstitute({
@@ -37,7 +52,22 @@ function toDomain(row: InviteRow): GroupInvite {
 }
 
 export class DrizzleGroupInviteRepository implements IGroupInviteRepository {
-  constructor(private readonly db: NodePgDatabase) {}
+  constructor(
+    private readonly db: NodePgDatabase,
+    private readonly notifications?: NotificationService,
+  ) {}
+
+  async createInvite(invite: GroupInvite, groupName: string): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      const [created] = await tx
+        .insert(groupInvites)
+        .values(toRow(invite))
+        .onConflictDoNothing()
+        .returning({ id: groupInvites.id });
+      if (!created) throw new InviteRuleError('This reader already has a pending invite');
+      await this.notifications?.groupInvited(new NotificationRepository(tx), invite, groupName);
+    });
+  }
 
   async findById(id: InviteId): Promise<GroupInvite | null> {
     const rows = await this.db.select().from(groupInvites).where(eq(groupInvites.id, id.value));
@@ -91,20 +121,13 @@ export class DrizzleGroupInviteRepository implements IGroupInviteRepository {
   }
 
   async save(invite: GroupInvite): Promise<void> {
+    const row = toRow(invite);
     await this.db
       .insert(groupInvites)
-      .values({
-        id: invite.id.value,
-        groupId: invite.groupId.value,
-        inviteeId: invite.inviteeId.value,
-        inviterId: invite.inviterId.value,
-        status: invite.status,
-        createdAt: invite.createdAt.toISOString(),
-        respondedAt: invite.respondedAt?.toISOString() ?? null,
-      })
+      .values(row)
       .onConflictDoUpdate({
         target: groupInvites.id,
-        set: { status: invite.status, respondedAt: invite.respondedAt?.toISOString() ?? null },
+        set: { status: row.status, respondedAt: row.respondedAt },
       });
   }
 }

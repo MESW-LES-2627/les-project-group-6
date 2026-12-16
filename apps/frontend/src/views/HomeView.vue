@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
-import { RouterLink } from 'vue-router';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { RouterLink, useRoute } from 'vue-router';
 
 import FriendActivity from '@/components/home/FriendActivity.vue';
 import FriendsReadingNow from '@/components/home/FriendsReadingNow.vue';
@@ -8,7 +8,7 @@ import PageSkeleton from '@/components/layout/PageSkeleton.vue';
 import BookCoverImage from '@/components/library/BookCoverImage.vue';
 import SessionCard from '@/components/session/SessionCard.vue';
 import { mockHome } from '@/mocks/home';
-import type { ApiReadingSession, ApiStreak } from '@/services/api';
+import { ApiError, type ApiReadingSession, type ApiStreak } from '@/services/api';
 import { home } from '@/services/home';
 import { session } from '@/stores/session';
 import type {
@@ -57,6 +57,12 @@ const groupsState = ref<Load>('loading');
 const friendRequests = ref<HomeFriendRequest[]>([]);
 const invitations = ref<HomeInvitation[]>([]);
 const message = ref('');
+const route = useRoute();
+const requestTarget = computed(() => {
+  const id = route.query.friendRequest;
+  return typeof id === 'string' ? id : null;
+});
+const requestsState = ref<Load>('loading');
 
 const trending = ref<TrendingBook[]>([]);
 const trendingState = ref<Load>('loading');
@@ -85,10 +91,39 @@ async function loadGroups() {
   }
 }
 
-async function loadRequests() {
-  const result = await home.requests();
-  friendRequests.value = result.friendRequests;
-  invitations.value = result.invitations;
+watch(
+  requestTarget,
+  async (id, _previous, onCleanup) => {
+    let current = true;
+    onCleanup(() => {
+      current = false;
+    });
+    requestsState.value = 'loading';
+    message.value = '';
+    try {
+      const requests = await home.friendRequests();
+      if (!current) return;
+      friendRequests.value = requests;
+      requestsState.value = 'ready';
+    } catch {
+      if (!current) return;
+      friendRequests.value = [];
+      requestsState.value = 'error';
+    }
+    if (id) {
+      await nextTick();
+      if (current)
+        (
+          document.getElementById(`friend-request-${id}`) ??
+          document.getElementById('friend-request-status')
+        )?.focus();
+    }
+  },
+  { immediate: true },
+);
+
+async function loadInvitations() {
+  invitations.value = await home.invitations().catch(() => []);
 }
 
 async function loadStreak() {
@@ -112,7 +147,7 @@ async function loadTrending() {
 onMounted(() => {
   void loadBedside();
   void loadGroups();
-  void loadRequests();
+  void loadInvitations();
   void loadTrending();
   void loadStreak();
 });
@@ -170,7 +205,12 @@ async function respondToFriend(request: HomeFriendRequest, accept: boolean) {
       ? `You and ${request.name} are now friends.`
       : `You declined ${request.name}'s request.`;
   } catch (error) {
-    message.value = (error as Error).message;
+    if (error instanceof ApiError && [404, 409].includes(error.status)) {
+      friendRequests.value = friendRequests.value.filter(({ id }) => id !== request.id);
+      message.value = 'This friend request is no longer pending.';
+    } else {
+      message.value = (error as Error).message;
+    }
   }
 }
 
@@ -414,12 +454,34 @@ async function respondToInvite(invite: HomeInvitation, accept: boolean) {
           <FriendsReadingNow />
         </section>
 
-        <section v-if="hasRequests" class="section" aria-labelledby="waiting-title">
+        <section
+          v-if="hasRequests || requestTarget"
+          class="section"
+          aria-labelledby="waiting-title"
+        >
           <h2 id="waiting-title" class="section-title heading-gap">Waiting for you</h2>
+          <p
+            v-if="
+              requestTarget && !message && !friendRequests.some(({ id }) => id === requestTarget)
+            "
+            id="friend-request-status"
+            tabindex="-1"
+            role="status"
+          >
+            {{
+              requestsState === 'loading'
+                ? 'Loading the friend request…'
+                : requestsState === 'error'
+                  ? 'Could not load the friend request.'
+                  : 'This friend request is no longer pending.'
+            }}
+          </p>
           <div class="requests">
             <div
               v-for="request in friendRequests"
               :key="request.id"
+              :id="`friend-request-${request.id}`"
+              tabindex="-1"
               :class="['request', { 'clickable-card clickable-row': request.username }]"
             >
               <p class="request-line">

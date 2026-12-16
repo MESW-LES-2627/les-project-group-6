@@ -390,6 +390,17 @@ export class InMemoryFriendRepository implements IFriendRepository {
   private readonly pairs = new Set<string>();
   private readonly friendships = new Map<string, Friendship>();
 
+  async createRequest(
+    friendship: Friendship,
+  ): Promise<{ friendship: Friendship; created: boolean }> {
+    const existing = await this.findBetween(friendship.requesterId, friendship.addresseeId);
+    if (existing?.isOpen) {
+      return { friendship: existing, created: false };
+    }
+    await this.save(friendship);
+    return { friendship, created: true };
+  }
+
   befriend(a: UserId, b: UserId): void {
     this.pairs.add(`${a.value}:${b.value}`);
     this.pairs.add(`${b.value}:${a.value}`);
@@ -447,6 +458,10 @@ export class InMemoryFriendRepository implements IFriendRepository {
 
 export class InMemoryGroupInviteRepository implements IGroupInviteRepository {
   private readonly invites = new Map<string, GroupInvite>();
+
+  async createInvite(invite: GroupInvite): Promise<void> {
+    await this.save(invite);
+  }
 
   async findById(id: InviteId): Promise<GroupInvite | null> {
     return this.invites.get(id.value) ?? null;
