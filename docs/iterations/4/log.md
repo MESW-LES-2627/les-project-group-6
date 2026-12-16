@@ -16,7 +16,8 @@ A running record of project work and decisions for iteration 4, with the newest 
 | Friends list (#185, F-SOC-01) | A section on `/profile` lists the reader's accepted friends with name and username, opens each profile and removes a friend; an empty state points to Explore. The Friends tab and `/friends` route are gone. Deterministic Playwright checks cover all four scenarios |
 | Group privacy (F-GRP-01) | Built: the creator chooses Public or Invite only (default), migration `0027` stores it with `invite-only` for existing groups, public groups open to any signed-in reader and accept a join; the group page shows who can join and offers "Join this group" |
 | Book moderation (#180, #181, F-BOOK-02) | Implemented on `feat/book-moderation` (not merged): [ADR-0007](../../architecture/adr/0007-moderation-of-manually-added-books.md) accepted without the AI check. Moderation states, automatic checks (duplicate title, ISBN against Open Library), platform admin queue page and the creator's badge |
-| Monthly recap (#239, F-RET-01) | Built on `feat/239-monthly-recap` (not merged): `GET /me/recaps` and `/me/recaps/:period`, the profile card with real data, the grid of months at `/profile/recaps` and the story at `/profile/recaps/:period`. Badges stay empty until #219. The yearly recap (#245) is the next PR |
+| Monthly recap (#239, F-RET-01) | Built, PR #275 (not merged): `GET /me/recaps` and `/me/recaps/:period`, the profile card with real data, the grid of months at `/profile/recaps` and the story at `/profile/recaps/:period`. Badges stay empty until #219 |
+| Yearly recap (#245, F-RET-01) | Built on `feat/245-yearly-recap`, on top of #275 (not merged): `GET /me/recaps/2026`, `yearly` in the list, the year's tile in the grid, a yearly story with a 365-day grid, the challenges taken part in, and a second card on the profile |
 
 ## Next steps
 
@@ -29,8 +30,8 @@ A running record of project work and decisions for iteration 4, with the newest 
 - Apply migration `0022` to staging: [`backend-cd-stg.yml`](../../../.github/workflows/backend-cd-stg.yml) does not run migrations, only production CD does.
 - #254: add `badge-earned` events to the friends' feed once badges exist (a third `union all` branch in `DrizzleActivityQuery` and a new `kind`).
 - #180, #181: review PR #269, add its before/after screenshots, apply migrations `0028` and `0029` to staging, and grant `is_platform_admin` to the other team accounts that need it with SQL.
-- #239: open the PR, add before/after screenshots of the profile, `/profile/recaps` and one story, and try a closed month on staging with real sessions.
-- #245: the yearly recap on the same core (`RecapPeriod.year`, `list()` returning `yearly`, a "Yearly" row in the grid).
+- #239: add before/after screenshots to PR #275, and try a closed month on staging with real sessions.
+- #245: open its PR against `feat/239-monthly-recap` (GitHub moves it to `main` once #275 merges), and add its screenshots.
 - #219: when badges exist, implement the `EarnedBadges` port and pass it to `ApiBuilder` as `earnedBadges`, so the recap's badge plate fills in.
 
 ## Log
@@ -295,3 +296,21 @@ Applied the opportunities found by the [`decoupling-patterns`](../../../.claude/
 - **Tests:**
   - Backend: 846 passing, 97.75% line coverage. New unit tests for the period, the recap rules, the service and challenge wins, plus an API integration test in `America/New_York`.
   - Frontend: 862 passing (utils, card, grid, story, router, API client).
+
+### 2026-12-16: Yearly recap (#245, F-RET-01)
+
+- Built on the monthly recap's core, on `feat/245-yearly-recap` on top of PR #275.
+- **Backend:**
+  - `RecapPeriod` is now an abstract value object with two kinds, `MonthPeriod` (`2026-11`) and `YearPeriod` (`2026`). Each kind knows its key, its first and last days and its neighbours.
+  - `ReadingRecap`, the query, the challenge results and badges only ask the period for its first and last days, so they serve both kinds.
+  - The `ChallengeWins` port became `ChallengeResults`: `tally()` returns the finished challenges the reader took part in and those they won, so a recap now has `challengesJoined` next to `challengesWon`. `ChallengeWinsQuery` became `ChallengeResultsQuery`.
+  - `periodTotals` replaces `monthlyTotals` and adds up by month or by year. `RecapService.list()` returns `{ monthly, yearly }`, and `get()` accepts `YYYY`. A year is ready on 1 January in the reader's timezone.
+  - See [api_routes.md](../../architecture/api_routes.md).
+- **Frontend:**
+  - The story opens on the year itself at full plate size ("2026. Your year in books."), without the covers the month shows. It then shows a wall of up to 18 covers, every day of the year as a square (read days filled, the longest streak in the plate's mark colour), the busiest month, and "Your book of the year".
+  - The challenges plate and the summary say how many challenges the reader took part in: "You won 2 challenges. Out of the 5 you took part in.", or "You took part in 2 challenges" when none was won. The summary shows "2 of 5".
+  - The grid puts each finished year's recap above its months, and the current year says when its recap arrives.
+  - The profile shows the newest yearly recap under the monthly one. The card is now `RecapCard`, because it shows both kinds.
+- **Decision:** the year's days were first drawn as twelve monthly bars. After seeing them, the reader preferred all 365 days as squares, with only the days read filled. On a wide screen they are one strip of 53 weeks; on a phone that strip would make squares of about 5 px, so below 900 px the same days become twelve small month calendars. A separate yearly service was rejected: the period is the only thing that differs, so the period carries the difference.
+- **Tests:** backend 855 passing, 97.74% line coverage. New tests cover the year period, totals per year, the challenges taken part in, the four scenarios of #245 in the service, and a yearly API test in `America/New_York`. Frontend 875 passing, including the year's grid (53 weeks, 365 or 366 days) and the challenge copy.
+

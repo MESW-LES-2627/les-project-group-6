@@ -628,3 +628,44 @@ Planned #239 and #245, then built the monthly part.
 - **Tests:** unit and integration tests for both apps.
 - **Docs:** the API routes and this iteration's log.
 
+### 2026-12-16: Yearly recap (#245)
+
+- **Date:** 2026-12-16
+- **Author:** João Taveira
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** backend, frontend, testing, docs
+
+#### Prompt
+
+```text
+agora faz o anual recapped
+```
+
+#### Explanation of Changes
+
+Built the yearly recap on top of the monthly one.
+
+- **Backend:** `RecapPeriod` became an abstract value object with `MonthPeriod` and `YearPeriod`. `periodTotals` adds up by either kind, `list()` returns the yearly recaps and `get()` accepts a year.
+- **Frontend:** the story got its year plates (a wall of covers, a bar per month, book of the year). The grid shows each year's recap above its months, and the profile shows the newest yearly recap. The card was renamed to `RecapCard`.
+- **Tests and docs:** new and updated tests in both apps. The API routes, the READMEs and the iteration log were updated.
+
+### 2026-12-16: Yearly recap, challenges taken part in and the 365-day grid (#245)
+
+- **Date:** 2026-12-16
+- **Author:** João Taveira
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** backend, frontend, testing, docs
+
+#### Prompt
+
+```text
+ok mete as seguintes coisas, quando houver dados sobre ou seja, caso tenha participado, mete em quantos challenges participei. na zona de dias que li por mês era fixe ver tipo os 365 dias em quadrdos e so ter os que li pintados, nao sei o quão viavel seria pela questao de ser uma pwa mas em full scren no pc talvez de para fazer
+```
+
+#### Explanation of Changes
+
+- **Backend:** the `ChallengeWins` port became `ChallengeResults`, whose `tally()` returns the challenges taken part in and those won. Recaps now carry `challengesJoined`.
+- **Frontend:** the challenges plate and the summary show the challenges taken part in when there are any. The yearly days plate replaced its twelve bars with every day of the year as a square: a strip of 53 weeks on a wide screen and twelve small months below 900 px. A screen-reader list gives each month's reading days. A follow-up prompt ("na cover do recap anual nao metas os livros, mete tipo o ano em destaque") made the yearly opening plate show only the year, at full plate size, without covers.
+- **Tests and docs:** tests for `yearGrid`, the challenge copy and the tally. The API routes and the iteration log were updated.
