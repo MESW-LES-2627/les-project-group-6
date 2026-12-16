@@ -66,6 +66,7 @@ async function setup(page: Page, initialFriends = [ANA, JOAO]) {
         },
       });
     if (path === '/me/friends' && method === 'GET') return route.fulfill({ json: friends });
+    if (path === '/me/badges') return route.fulfill({ json: [] });
 
     const removed = path.match(/^\/friends\/([^/]+)$/);
     if (removed && method === 'DELETE') {
@@ -101,6 +102,7 @@ async function setup(page: Page, initialFriends = [ANA, JOAO]) {
             days: [],
           },
           books: [],
+          badges: [],
           totalMinutes: 0,
           sessionsCount: 0,
         },

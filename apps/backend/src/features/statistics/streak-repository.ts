@@ -11,8 +11,8 @@ export interface IStreakRepository {
 }
 
 // The streak is its own aggregate but is stored in the streak columns of `users`, one row
-// per reader, so no table or data migration was needed. Only this repository reads or
-// writes those columns; `DrizzleUserRepository` leaves them alone.
+// per reader. This repository saves the streak, and `DrizzleUserRepository` leaves those
+// columns alone. Badge eligibility reads the saved longest streak.
 export class DrizzleStreakRepository implements IStreakRepository {
   constructor(private readonly db: NodePgDatabase) {}
 

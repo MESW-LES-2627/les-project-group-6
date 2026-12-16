@@ -1,5 +1,6 @@
 import {
   pgTable,
+  pgView,
   unique,
   uuid,
   varchar,
@@ -53,6 +54,31 @@ export const users = pgTable(
     ),
   ],
 );
+
+export const badgeAwards = pgTable(
+  'badge_awards',
+  {
+    userId: uuid('user_id').notNull(),
+    badgeId: text('badge_id').notNull(),
+    earnedAt: timestamp('earned_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.badgeId], name: 'badge_awards_pkey' }),
+    foreignKey({
+      columns: [table.userId],
+      foreignColumns: [users.id],
+      name: 'badge_awards_user_id_fkey',
+    }).onDelete('cascade'),
+  ],
+);
+
+// Defined in the SQL migration so the award triggers and API read the same counters.
+export const readerBadgeEligibility = pgView('reader_badge_eligibility', {
+  userId: uuid('user_id').notNull(),
+  badgeId: text('badge_id').notNull(),
+  progress: integer().notNull(),
+  target: integer().notNull(),
+}).existing();
 
 export const friendships = pgTable(
   'friendships',

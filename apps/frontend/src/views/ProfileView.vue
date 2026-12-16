@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue';
 
 import PageSkeleton from '@/components/layout/PageSkeleton.vue';
+import BadgeAchievements from '@/components/profile/BadgeAchievements.vue';
 import ProfileBookplate from '@/components/profile/ProfileBookplate.vue';
 import ProfileEditor from '@/components/profile/ProfileEditor.vue';
 import ChallengesSummary from '@/components/profile/ChallengesSummary.vue';
@@ -17,6 +18,7 @@ import ReviewList from '@/components/profile/ReviewList.vue';
 import ReadingStreak from '@/components/profile/ReadingStreak.vue';
 import { mockProfile } from '@/mocks/profile';
 import {
+  getBadges,
   getChallengeGroup,
   getLibraryFolders,
   getMe,
@@ -27,6 +29,7 @@ import {
   getUserProfile,
   getUserReviews,
   updateMe,
+  type ApiBadgeProgress,
   type ApiLibraryItem,
   type ApiProfileReview,
   type ApiReadingStats,
@@ -70,6 +73,7 @@ const library = ref<ApiLibraryItem[]>([]);
 const folderSummaries = ref<FolderSummary[]>([]);
 const streakData = ref<ApiStreak | null>(null);
 const readingStats = ref<ApiReadingStats | null>(null);
+const badges = ref<ApiBadgeProgress[] | null>(null);
 // F-LIB-02: my rated books. `null` (hidden) when the API cannot be reached or refuses.
 const reviews = ref<ApiProfileReview[] | null>(null);
 // #124: finished challenges where the reader holds the top score (ties count for everyone).
@@ -176,6 +180,10 @@ async function loadReadingTime() {
   }
 }
 
+async function loadBadges() {
+  badges.value = await getBadges().catch(() => null);
+}
+
 // The library and folders keep their empty states when their requests fail.
 async function loadLibrary() {
   const [items, folderList] = await Promise.all([
@@ -188,7 +196,7 @@ async function loadLibrary() {
 
 onMounted(async () => {
   try {
-    await Promise.all([loadUser(), loadStreak(), loadReadingTime(), loadLibrary()]);
+    await Promise.all([loadUser(), loadStreak(), loadReadingTime(), loadLibrary(), loadBadges()]);
   } finally {
     loading.value = false;
   }
@@ -235,6 +243,7 @@ onMounted(async () => {
           </div>
         </div>
 
+        <BadgeAchievements :badges="badges" />
         <FolderList class="top-rule" :folders="folders" />
         <ReviewList v-if="reviews" class="top-rule" :reviews="reviews" />
         <FriendsList class="top-rule" />

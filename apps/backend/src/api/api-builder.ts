@@ -77,6 +77,8 @@ import { JoinAnnouncer } from '../features/groups/chat/join-announcer.js';
 import { GroupAnnouncer } from '../features/groups/chat/group-announcer.js';
 import { DenyAllAuthProvider, type AuthProvider } from '../features/auth/auth-provider.js';
 import { meRoutes } from '../features/user/me-routes.js';
+import type { BadgeQuery } from '../features/statistics/badge-query.js';
+import { badgeRoutes } from '../features/statistics/badge-routes.js';
 import type { IStreakRepository } from '../features/statistics/streak-repository.js';
 import { StreakService } from '../features/statistics/streak-service.js';
 import { UserService } from '../features/user/user-service.js';
@@ -117,6 +119,7 @@ export interface ApiDependencies {
   userRepository?: IUserRepository;
   /** The readers' reading streaks (F-READ-04); without it every streak shows 0. */
   streakRepository?: IStreakRepository;
+  badgeQuery?: BadgeQuery;
   challengeGroupRepository?: IChallengeGroupRepository;
   standingsQuery?: StandingsQuery;
   groupRosterRepository?: IGroupRosterRepository;
@@ -195,7 +198,8 @@ export class ApiBuilder {
    * itself), then the profile photo behind the guard.
    */
   withAccount(): this {
-    const { userRepository, friendRepository, readingSessionRepository, libraryQuery } = this.deps;
+    const { userRepository, friendRepository, readingSessionRepository, libraryQuery, badgeQuery } =
+      this.deps;
     if (!userRepository) return this;
     const users = new UserService(
       userRepository,
@@ -204,8 +208,10 @@ export class ApiBuilder {
       undefined,
       this.streaks,
       libraryQuery,
+      badgeQuery,
     );
     this.publicRoutes.use(meRoutes(users, this.authenticated, this.withUser, this.streaks));
+    if (badgeQuery) this.protectedRoutes.use(badgeRoutes(badgeQuery, this.streaks));
     if (this.images) {
       this.protectedRoutes.use(
         profilePhotoRoutes(new ProfilePhotoService(userRepository, this.images)),

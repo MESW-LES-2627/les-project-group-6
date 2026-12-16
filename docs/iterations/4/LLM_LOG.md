@@ -602,3 +602,71 @@ I want to use like gof
 #### Explanation of Changes
 
 Turned `ModerationCheck` into an abstract handler with a `next` link, `setNext()` and `handle()`, removed `ModerationChain`, made `DuplicateTitleCheck` and `IsbnCatalogCheck` extend it, and linked them with `setNext` in `ApiBuilder`. Rewrote the chain and listener unit tests for the linked form, and updated design.md §5.2.4, the ADR-0007 amendment and the iteration 4 class diagram source.
+
+### 2026-12-16: Reading badge backend and backfill (#219)
+
+- **Date:** 2026-12-16
+- **Author:** raindas
+- **Model:** GPT-6
+- **Tool:** Codex
+- **Domain:** backend, database, testing, docs
+
+#### Prompt
+
+```text
+Work on issue #219 in the current branch, feat/219-badges-achievements.
+Read AGENTS.md first. For this pass, implement the backend and migration.
+
+Use the existing records for finished books, reading streaks, counted
+minutes, completed sessions, and club rounds. Implement the seven badges
+in #219: First Book, Ten Books, Week Warrior, Month Master, Thousand
+Minutes, Marathon, and Group Reader. Champion depends on saved challenge
+winners and is outside this pass.
+
+Award badges automatically when the qualifying reading activity is saved.
+Store one award per reader and badge with an earned date. Keep the
+original award and date when progress falls or a write is retried.
+Backfill badges for eligible existing readers in the migration.
+
+Add an authenticated endpoint for the signed-in reader's badge catalogue
+and current progress. Use the existing profile visibility rule to expose
+only earned badges on profiles the viewer may see. Add tests for the
+tenth book, backfill, streak reset, and private profile access.
+
+Generate the migration against this branch's Drizzle journal. Flag any
+migration collision with the open #200 PR. Leave changes local for review.
+```
+
+#### Explanation of Changes
+
+Added transactional badge awards and backfilled eligible readers. Added the authenticated catalogue and the earned badge list on visible profiles. Added integration tests for award persistence, live streak progress, profile access, timed sessions, club reading and backfill. Verified the notifications branch also uses Drizzle index `0030`.
+
+### 2026-12-16: Badges and achievements on reader profiles (#219)
+
+- **Date:** 2026-12-16
+- **Author:** raindas
+- **Model:** GPT-6
+- **Tool:** Codex
+- **Domain:** frontend, testing, docs
+
+#### Prompt
+
+```text
+Continue #219 by adding a Badges and achievements section to the reader's
+own profile and to visible reader profiles. Follow the existing profile
+layout and styles.
+
+On my profile, show earned badges with their earned date. Show unearned
+badges with their unlock condition and progress, such as Week Warrior
+with 4/7 days. On another visible profile, show their earned badges only.
+A private profile hidden by the existing visibility rules should show
+no badge section.
+
+Add frontend tests for earned dates, unearned progress, and the hidden
+profile case. Update the API docs and Iteration 4 logs as AGENTS.md
+requires. Leave changes local for review.
+```
+
+#### Explanation of Changes
+
+Built a shared profile badge section using the profile styles and the existing API responses. The owner's catalogue shows conditions and progress for unearned badges. Visible reader profiles show earned awards only. Tests exercise date display, live progress and the visibility gate. The API docs explain how each profile uses the badge data.

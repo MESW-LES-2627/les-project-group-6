@@ -9,7 +9,8 @@ A running record of project work and decisions for iteration 4, with the newest 
 | For you recommendations (#218, F-EXP-06) | Built: TF-IDF recommender, `GET /api/explore/for-you` and the For you row (#238), on top of the book genres (#248). Run `db:backfill-subjects` on each environment after the migration |
 | Profile picture and bio (#251, F-PROF-01) | Built: `avatars` bucket (migration `0025`), `/me/photo` routes, `bio` on `PATCH /me`, the profile editor and pictures on the profile, header, friends list and leaderboards. Not yet tried against a real Supabase project |
 | Friends reading now (#253, F-SOC-04) | Built: `GET /me/friends/reading-now` and the Home "Reading now" list with an empty state; the mock is gone |
-| Friends' activity (#254, F-SOC-03) | Built: `GET /me/activity` (reviews and finished books of friends, cursor pages of 10) and the "From your circle" feed on Home with load more and an empty state. Badges are not built, so badge events are not in the feed yet |
+| Friends' activity (#254, F-SOC-03) | Built: `GET /me/activity` (reviews and finished books of friends, cursor pages of 10) and the "From your circle" feed on Home with load more and an empty state |
+| Reading badges (#219, F-GAM-01) | Backend, backfill, and profile sections implemented on `feat/219-badges-achievements`. Readers see their awards and live progress. Visible reader profiles show earned badges. |
 | Backend structure | Features grouped by bounded context (`reading/`, `library/`, `groups/`, `social/`, `statistics/`); the streak is its own `ReadingStreak` aggregate. Iteration 4 class and component diagrams drawn ([design.md §2.2.5](../../design.md#225-iteration-4), [§3.5](../../design.md#35-iteration-4)) |
 | Code smells ([design.md §6](../../design.md#6-existing-code-smells-and-possible-refactorings)) | 6.1 to 6.6 fixed: streak as an observer, `DatePeriod`, `MembershipList`, `Friendship.relationTo`, `Username.parse`. Still open: long constructor parameter lists in the services and the router |
 | Image uploads (#217, F-GRP-01, F-BOOK-02, F-GRP-02) | Buckets (migration `0022`), signed-upload endpoints, the `ImageStorage` port, migration `0023` (`groups.cover_url`, `group_messages.image_path`) and the UI (chat pictures, group covers, manual book cover) are built. Not yet tried against a real Supabase project |
@@ -26,7 +27,8 @@ A running record of project work and decisions for iteration 4, with the newest 
 - #251: apply migration `0025` to staging and production, then try a picture upload end to end.
 - Group privacy: apply migration `0027` to staging and production, and decide whether public groups need a discovery list (the current change only opens a group the reader already has the link to).
 - Apply migration `0022` to staging: [`backend-cd-stg.yml`](../../../.github/workflows/backend-cd-stg.yml) does not run migrations, only production CD does.
-- #254: add `badge-earned` events to the friends' feed once badges exist (a third `union all` branch in `DrizzleActivityQuery` and a new `kind`).
+- #219: reconcile the Drizzle journal with the notifications migration at merge time.
+- #254: add `badge-earned` events to the friends' feed (a third `union all` branch in `DrizzleActivityQuery` and a new `kind`).
 - #180, #181: review PR #269, add its before/after screenshots, apply migrations `0028` and `0029` to staging, and grant `is_platform_admin` to the other team accounts that need it with SQL.
 
 ## Log
@@ -268,3 +270,17 @@ Applied the opportunities found by the [`decoupling-patterns`](../../../.claude/
 
 - The moderation checks now link to each other, as in the GoF book ([design.md §5.2.4](../../design.md#524-checking-books-added-by-hand--chain-of-responsibility), [ADR-0007 amendment](../../architecture/adr/0007-moderation-of-manually-added-books.md)). [`ModerationCheck`](../../../apps/backend/src/features/book/moderation/moderation-chain.ts) is an abstract class with a `next` link: `handle(book)` runs the check and calls `next.handle(book)` only when the book passes. `ModerationChain` was removed; [`ApiBuilder`](../../../apps/backend/src/api/api-builder.ts) links `DuplicateTitleCheck` to `IsbnCatalogCheck` with `setNext`. Behaviour is unchanged: the first check that does not pass ends the chain, and a check that throws still counts as `unknown`. The [class diagram source](../../oop_assets/class_diagram_iteration_4.md) was updated.
 - **Why:** the presentation explains the textbook pattern, where each handler passes the request on. **Rejected:** keeping the list-based chain object (fine, but a variant that needed explaining).
+
+### 2026-12-16: Reading badge backend and backfill (#219, F-GAM-01)
+
+- Seven badges use the saved reading status, streak, session and club data. Group Reader uses the recorded finish day within the round and on or after the member's join day. Marathon uses the longest completed session's counted minutes. The migration timestamps historical awards because the records cannot establish every original unlock date. [Badge migration](../../../apps/backend/src/database/migrations/0030_reading_badges.sql)
+- The badge check runs in the same PostgreSQL transaction as the qualifying save. The planned post-save observer could lose an award if its write failed after the activity committed. The reader-and-badge key preserves the original award and timestamp across retries and progress drops. [Migration](../../../apps/backend/src/database/migrations/0030_reading_badges.sql)
+- `GET /me/badges` uses the same live streak as `/me/streak`. The profile's existing visibility rule guards earned awards. Champion depends on persisted challenge winners and is deferred. [API routes](../../architecture/api_routes.md) · [Integration tests](../../../apps/backend/tests/integration/badges-api.test.ts) · [Issue #219](https://github.com/MESW-LES-2627/les-project-group-6/issues/219)
+- The backend suite passed on PostgreSQL 17 with 820 tests and 97.74% line coverage. The traceability report counted five badge tests and still flagged the existing `F-SOC-02` tag.
+- Both branches use Drizzle index `0030` and `meta/0030_snapshot.json`. The notifications migration for issue #200 is in [PR #268](https://github.com/MESW-LES-2627/les-project-group-6/pull/268).
+
+### 2026-12-16: Badges and achievements on reader profiles (#219, F-GAM-01)
+
+- Added a shared section below the reading stats on both profiles. The owner's catalogue shows earned dates and live progress toward unearned badges. Another visible profile shows the earned awards from its profile response. The existing hidden profile branch keeps the section out of the page. A separate public badge request would duplicate the visibility decision already made by the profile endpoint. [Profile section](../../../apps/frontend/src/components/profile/BadgeAchievements.vue) · [API routes](../../architecture/api_routes.md#profile-badges-219-f-gam-01) · [Issue #219](https://github.com/MESW-LES-2627/les-project-group-6/issues/219)
+- Added tests for earned dates, unlock conditions, progress and visible and hidden profile cases. [Own profile tests](../../../apps/frontend/src/views/__tests__/ProfileView.spec.ts) · [Reader profile tests](../../../apps/frontend/src/views/__tests__/UserView.spec.ts)
+- All 837 frontend tests and eight friends-profile Playwright tests passed. Checked badge rendering and visibility in Chromium at desktop and mobile widths with synthetic profile data.

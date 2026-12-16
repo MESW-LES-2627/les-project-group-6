@@ -21,6 +21,7 @@ import { registerChatSocket, SocketIoChatNotifier } from './features/groups/chat
 import { DrizzleGroupMembership } from './features/groups/chat/group-membership-query.js';
 import { SupabaseImageStorage } from './features/image-upload/image-storage.js';
 import { DrizzleUserRepository } from './features/user/user-repository.js';
+import { DrizzleBadgeQuery } from './features/statistics/badge-query.js';
 import { DrizzleStreakRepository } from './features/statistics/streak-repository.js';
 import { DrizzleBookClubRepository } from './features/groups/book-club/book-club-repository.js';
 import { DrizzleBookPollRepository } from './features/groups/book-club/book-poll-repository.js';
@@ -93,6 +94,7 @@ const server = createApp({
   activityQuery: new DrizzleActivityQuery(db),
   userRepository: new DrizzleUserRepository(db),
   streakRepository: new DrizzleStreakRepository(db),
+  badgeQuery: new DrizzleBadgeQuery(db),
   challengeGroupRepository: new DrizzleChallengeGroupRepository(db),
   standingsQuery: new StandingsQuery(
     db,

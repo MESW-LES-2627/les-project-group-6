@@ -65,7 +65,9 @@ See [docs/architecture/](docs/architecture/) for the infrastructure, API routes 
 │   │   │   ├── api/               # router and health route
 │   │   │   ├── config/            # environment variables
 │   │   │   ├── database/          # Drizzle schema, migrations, seed, backfill scripts, pool
+│   │   │   │   └── migrations/    # includes the reading badge awards and backfill
 │   │   │   ├── features/          # bounded contexts (reading, library, groups, social, ...): routes, service, repository, domain
+│   │   │   │   └── statistics/    # reading streaks and the badge catalogue
 │   │   │   ├── middleware/        # auth (Supabase JWT), CORS, error handling
 │   │   │   ├── utils/
 │   │   │   ├── app.ts             # Express app
@@ -77,6 +79,7 @@ See [docs/architecture/](docs/architecture/) for the infrastructure, API routes 
 │   └── frontend/                  # Vue 3 SPA (Vite)
 │       ├── src/
 │       │   ├── components/
+│       │   │   └── profile/       # shared profile sections, including badge achievements
 │       │   ├── views/             # one component per page
 │       │   ├── router/            # routes and auth guard
 │       │   ├── services/          # API client (api.ts re-exports + api/ per feature), home.ts facade, auth, chat socket, image uploads

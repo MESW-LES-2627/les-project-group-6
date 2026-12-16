@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
 
 import PageSkeleton from '@/components/layout/PageSkeleton.vue';
+import BadgeAchievements from '@/components/profile/BadgeAchievements.vue';
 import BookShelf from '@/components/profile/BookShelf.vue';
 import CurrentlyReading from '@/components/profile/CurrentlyReading.vue';
 import ProfileBookplate from '@/components/profile/ProfileBookplate.vue';
@@ -365,6 +366,7 @@ onMounted(() => void loadProfile());
             />
           </div>
         </div>
+        <BadgeAchievements v-if="profile.badges" :badges="profile.badges" />
       </div>
     </template>
   </main>
