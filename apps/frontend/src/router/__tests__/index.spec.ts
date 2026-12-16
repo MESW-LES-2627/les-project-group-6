@@ -1,4 +1,4 @@
-// @req F-AUTH-01 F-AUTH-02 F-BOOK-02
+// @req F-AUTH-01 F-AUTH-02 F-BOOK-02 F-RET-01
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { describe, expect, it, vi } from 'vitest';
 import { createSession } from '@/stores/session';
@@ -56,6 +56,17 @@ describe('router', () => {
     await router.push('/profile');
 
     expect(router.currentRoute.value.name).toBe('profile');
+  });
+
+  it('routes to the recaps and to one month told without the app chrome (F-RET-01)', async () => {
+    await router.push('/profile/recaps');
+    expect(router.currentRoute.value.name).toBe('recaps');
+    expect(router.currentRoute.value.meta.hideAppChrome).toBeUndefined();
+
+    await router.push('/profile/recaps/2026-11');
+    expect(router.currentRoute.value.name).toBe('recap');
+    expect(router.currentRoute.value.params.period).toBe('2026-11');
+    expect(router.currentRoute.value.meta.hideAppChrome).toBe(true);
   });
 
   it('routes to another reader profile page with username', async () => {

@@ -1,4 +1,4 @@
-// @req F-AUTH-01 F-GRP-03 F-PROF-01
+// @req F-AUTH-01 F-GRP-03 F-PROF-01 F-RET-01
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const auth = vi.hoisted(() => ({
@@ -139,6 +139,26 @@ describe('profile endpoints', () => {
 
     respondWith(jsonResponse({ available: 'yes' }));
     await expect(api.isUsernameAvailable('x')).resolves.toBe(false);
+  });
+});
+
+describe('recap endpoints (F-RET-01)', () => {
+  it('getRecaps reads the list of recaps that are ready', async () => {
+    respondWith(jsonResponse({ monthly: [] }));
+    await expect(api.getRecaps()).resolves.toEqual({ monthly: [] });
+    expect(lastCall().url).toBe('/api/me/recaps');
+  });
+
+  it('getRecap reads one month and rejects while it is not ready', async () => {
+    respondWith(jsonResponse({ period: '2026-11' }));
+    await expect(api.getRecap('2026-11')).resolves.toEqual({ period: '2026-11' });
+    expect(lastCall().url).toBe('/api/me/recaps/2026-11');
+
+    respondWith(jsonResponse({ error: 'This recap is not ready yet' }, 404));
+    await expect(api.getRecap('2026-12')).rejects.toMatchObject({
+      status: 404,
+      message: 'This recap is not ready yet',
+    });
   });
 });
 

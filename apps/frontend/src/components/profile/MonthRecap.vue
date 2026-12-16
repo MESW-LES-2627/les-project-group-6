@@ -1,55 +1,43 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import { RouterLink } from 'vue-router';
 
 import BookCover from './BookCover.vue';
-import type { MonthRecap } from '@/types/profile';
-import { formatMonth } from '@/utils/date';
+import type { ApiRecap } from '@/services/api';
+import { monthName, recapBook, recapSummaryLine } from '@/utils/recap';
 
-const props = defineProps<{ recap: MonthRecap | null }>();
+// F-RET-01: the newest recap on the profile, a month that is over. Null before the reader
+// has one (they joined this month) or when it could not be loaded.
+const props = defineProps<{ recap: ApiRecap | null }>();
 
-function plural(count: number, word: string): string {
-  return `${count} ${count === 1 ? word : `${word}s`}`;
-}
+const covers = computed(() => (props.recap?.booksFinished ?? []).slice(-3).map(recapBook));
 
-const summary = computed(() => {
-  if (!props.recap) return '';
-  const { books, hours, challengesWon } = props.recap;
-  const parts = [plural(books.length, 'book'), plural(hours, 'hour')];
-  if (challengesWon > 0) parts.push(`${plural(challengesWon, 'group challenge')} won`);
-  return parts.join(', ');
-});
+const summary = computed(() =>
+  props.recap
+    ? recapSummaryLine({ ...props.recap, booksFinished: props.recap.booksFinished.length })
+    : '',
+);
 </script>
 
 <template>
   <section class="recap" aria-labelledby="recap-title">
-    <template v-if="recap">
-      <div class="covers" aria-hidden="true">
-        <div v-for="book in recap.books.slice(0, 3)" :key="book.id" class="cover">
+    <!-- The whole row opens the recap, like the other cards; "All recaps" sits above it. -->
+    <div v-if="recap" class="card clickable-card clickable-row">
+      <div v-if="covers.length" class="covers card-lift" aria-hidden="true">
+        <div v-for="book in covers" :key="book.id" class="cover">
           <BookCover :book="book" />
         </div>
       </div>
       <div class="text">
-        <h2 id="recap-title" class="title">{{ formatMonth(recap.month) }} recap</h2>
+        <h2 id="recap-title" class="title">
+          <RouterLink class="card-link" :to="{ name: 'recap', params: { period: recap.period } }">
+            {{ monthName(recap.period) }} recap
+          </RouterLink>
+        </h2>
         <p class="muted line">{{ summary }}</p>
       </div>
-      <a href="#" class="text-link open">
-        Open recap
-        <svg
-          width="15"
-          height="15"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M5 12h14" />
-          <path d="m13 6 6 6-6 6" />
-        </svg>
-      </a>
-    </template>
+      <RouterLink class="text-link card-action all" :to="{ name: 'recaps' }">All recaps</RouterLink>
+    </div>
 
     <div v-else class="text">
       <h2 id="recap-title" class="title">Monthly recap</h2>
@@ -60,11 +48,17 @@ const summary = computed(() => {
 
 <style scoped>
 .recap {
+  padding: var(--space-6) 0;
+}
+
+/* The hover tint reaches a little past the text, which stays aligned with the sections around it */
+.card {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-6);
   align-items: center;
-  padding: var(--space-6) 0;
+  margin: calc(-1 * var(--space-3));
+  padding: var(--space-3);
 }
 
 .covers {
@@ -95,9 +89,8 @@ const summary = computed(() => {
   margin: 2px 0 0;
 }
 
-.open {
+.all {
   display: inline-flex;
-  gap: 6px;
   align-items: center;
   min-height: var(--control-height);
   font-size: var(--font-size-base);
