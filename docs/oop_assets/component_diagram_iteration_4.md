@@ -1,6 +1,6 @@
 # Component diagram (iteration 4)
 
-Mermaid source of [`component_diagram_iteration_4.png`](component_diagram_iteration_4.png). Each box is a bounded context (a folder in [`apps/backend/src/features/`](../../apps/backend/src/features/)). Every HTTP request passes through the auth middleware, so all contexts are drawn inside it instead of an arrow to each one. All links are UML dependencies (dashed arrows); the ones labelled «event» are domain events. Green components are new or changed. Every service stores its data in the Supabase Postgres database; those arrows are left out so the diagram stays readable. The changes from iteration 3 are listed in [`design.md`](../design.md#35-iteration-4).
+Mermaid source of [`component_diagram_iteration_4.png`](component_diagram_iteration_4.png). Each box is a bounded context (a folder in [`apps/backend/src/features/`](../../apps/backend/src/features/)). Every HTTP request passes through the auth middleware, so all contexts are drawn inside it instead of an arrow to each one. All links are UML dependencies (dashed arrows); the ones labelled «event» are domain events. Green components are new or changed. The group invite and group membership services work on any group, so they point to both the book club and the book challenge services with the same labels; when a reader joins, the book club also listens for the «event» MemberJoined to add the round's book to their library. Every service stores its data in the Supabase Postgres database; those arrows are left out so the diagram stays readable. The changes from iteration 3 are listed in [`design.md`](../design.md#35-iteration-4).
 
 ```mermaid
 ---
@@ -81,9 +81,10 @@ flowchart TB
     GI -. "only friends" .-> SL
     GI -. "invitee profile" .-> UM
     GI -. "«event» MemberJoined" .-> CH
+    GI -. "invite friends" .-> BC
     GI -. "invite friends" .-> BCH
     GMS -. "«event» MemberJoined" .-> CH
-    GMS -. "«event» MemberJoined" .-> BC
+    GMS -. "join and leave" .-> BC
     GMS -. "join and leave" .-> BCH
     BCH -. "«event» GroupEvent" .-> CH
     BC -. "«event» GroupEvent" .-> CH
