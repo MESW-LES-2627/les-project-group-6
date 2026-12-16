@@ -602,3 +602,29 @@ I want to use like gof
 #### Explanation of Changes
 
 Turned `ModerationCheck` into an abstract handler with a `next` link, `setNext()` and `handle()`, removed `ModerationChain`, made `DuplicateTitleCheck` and `IsbnCatalogCheck` extend it, and linked them with `setNext` in `ApiBuilder`. Rewrote the chain and listener unit tests for the linked form, and updated design.md §5.2.4, the ADR-0007 amendment and the iteration 4 class diagram source.
+
+### 2026-12-16: Monthly recap (#239)
+
+- **Date:** 2026-12-16
+- **Author:** João Taveira
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** backend, frontend, testing, docs
+
+#### Prompt
+
+```text
+quero que planeies a implementaçao das issues 239 e 245
+```
+
+Follow-up choices: badges through an empty port until #219, challenge winners computed in the backend, reading days derived from sessions, two PRs. For the UI: "like Spotify Wrapped, but in our app's style", with a grid where each month opens its own wrapped.
+
+#### Explanation of Changes
+
+Planned #239 and #245, then built the monthly part.
+
+- **Backend:** the `statistics/recap/` module (`RecapPeriod`, `ReadingRecap`, `DrizzleRecapQuery`, `RecapService`, the routes), the `ChallengeWinsQuery` adapter with `isWinner`, and the `withRecaps()` builder step.
+- **Frontend:** the profile card with real data, the `/profile/recaps` grid and the `/profile/recaps/:period` story.
+- **Tests:** unit and integration tests for both apps.
+- **Docs:** the API routes and this iteration's log.
+

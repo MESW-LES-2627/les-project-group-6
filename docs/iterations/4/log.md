@@ -16,6 +16,7 @@ A running record of project work and decisions for iteration 4, with the newest 
 | Friends list (#185, F-SOC-01) | A section on `/profile` lists the reader's accepted friends with name and username, opens each profile and removes a friend; an empty state points to Explore. The Friends tab and `/friends` route are gone. Deterministic Playwright checks cover all four scenarios |
 | Group privacy (F-GRP-01) | Built: the creator chooses Public or Invite only (default), migration `0027` stores it with `invite-only` for existing groups, public groups open to any signed-in reader and accept a join; the group page shows who can join and offers "Join this group" |
 | Book moderation (#180, #181, F-BOOK-02) | Implemented on `feat/book-moderation` (not merged): [ADR-0007](../../architecture/adr/0007-moderation-of-manually-added-books.md) accepted without the AI check. Moderation states, automatic checks (duplicate title, ISBN against Open Library), platform admin queue page and the creator's badge |
+| Monthly recap (#239, F-RET-01) | Built on `feat/239-monthly-recap` (not merged): `GET /me/recaps` and `/me/recaps/:period`, the profile card with real data, the grid of months at `/profile/recaps` and the story at `/profile/recaps/:period`. Badges stay empty until #219. The yearly recap (#245) is the next PR |
 
 ## Next steps
 
@@ -28,6 +29,9 @@ A running record of project work and decisions for iteration 4, with the newest 
 - Apply migration `0022` to staging: [`backend-cd-stg.yml`](../../../.github/workflows/backend-cd-stg.yml) does not run migrations, only production CD does.
 - #254: add `badge-earned` events to the friends' feed once badges exist (a third `union all` branch in `DrizzleActivityQuery` and a new `kind`).
 - #180, #181: review PR #269, add its before/after screenshots, apply migrations `0028` and `0029` to staging, and grant `is_platform_admin` to the other team accounts that need it with SQL.
+- #239: open the PR, add before/after screenshots of the profile, `/profile/recaps` and one story, and try a closed month on staging with real sessions.
+- #245: the yearly recap on the same core (`RecapPeriod.year`, `list()` returning `yearly`, a "Yearly" row in the grid).
+- #219: when badges exist, implement the `EarnedBadges` port and pass it to `ApiBuilder` as `earnedBadges`, so the recap's badge plate fills in.
 
 ## Log
 
@@ -268,3 +272,26 @@ Applied the opportunities found by the [`decoupling-patterns`](../../../.claude/
 
 - The moderation checks now link to each other, as in the GoF book ([design.md §5.2.4](../../design.md#524-checking-books-added-by-hand--chain-of-responsibility), [ADR-0007 amendment](../../architecture/adr/0007-moderation-of-manually-added-books.md)). [`ModerationCheck`](../../../apps/backend/src/features/book/moderation/moderation-chain.ts) is an abstract class with a `next` link: `handle(book)` runs the check and calls `next.handle(book)` only when the book passes. `ModerationChain` was removed; [`ApiBuilder`](../../../apps/backend/src/api/api-builder.ts) links `DuplicateTitleCheck` to `IsbnCatalogCheck` with `setNext`. Behaviour is unchanged: the first check that does not pass ends the chain, and a check that throws still counts as `unknown`. The [class diagram source](../../oop_assets/class_diagram_iteration_4.md) was updated.
 - **Why:** the presentation explains the textbook pattern, where each handler passes the request on. **Rejected:** keeping the list-based chain object (fine, but a variant that needed explaining).
+
+### 2026-12-16: Monthly recap (#239, F-RET-01)
+
+- Planned #239 and #245 together and split them into two PRs: this one builds the shared core and the monthly recap, and the yearly recap (#245) comes next on the same core.
+- **Backend:** a new `statistics/recap/` module.
+  - `RecapPeriod` is a value object for one month.
+  - `ReadingRecap` holds the rules: reading days, the longest run inside the month, the average rating and the favourite book.
+  - `DrizzleRecapQuery` reads sessions, finished books and ratings. `RecapService` decides which months are ready in the reader's timezone.
+  - `GET /me/recaps` and `GET /me/recaps/:period` are mounted by a new `withRecaps()` builder step. See [api_routes.md](../../architecture/api_routes.md).
+- **Decisions:**
+  - The recap is computed on each request and nothing is stored. A table filled by a job was rejected: there is no scheduler, and old recaps would go stale when a reader edits past data.
+  - Reading days come from the sessions that ended that day in the reader's timezone, at 5+ counted minutes, the streak's rule. A `reading_days` table was rejected because it needs a migration and a change to the streak. The cost: progress saved outside sessions does not count.
+  - Challenges won are computed with `StandingsQuery`. `isWinner` moved from the frontend into the challenge domain: the top score must be above 0, and ties count for everyone. A `challenge_winners` table was rejected. Groups implements the `ChallengeWins` port that Statistics owns, so the dependency points from Groups to Statistics.
+  - Badges go through an `EarnedBadges` port. Its default is a Null Object that returns no badges until #219.
+  - A month is ready once it is over in the reader's timezone. A month that is still open returns `404`.
+- **Frontend:**
+  - The profile card shows the newest recap and the whole card opens it (`.clickable-card`, as the other cards), with "All recaps" as its only separate link; the mock is gone from `mocks/profile.ts`.
+  - `/profile/recaps` is a grid of months per year, each coloured by how much was read.
+  - `/profile/recaps/:period` tells the month as full-screen plates in the palette, Spotify Wrapped style as asked: time, books, pages, a calendar with the longest run, favourite, wins and a summary that links to the months around it. A month without reading gets a single "fresh start" plate.
+  - The direction is recorded in `apps/frontend/.impeccable/surfaces/`.
+- **Tests:**
+  - Backend: 846 passing, 97.75% line coverage. New unit tests for the period, the recap rules, the service and challenge wins, plus an API integration test in `America/New_York`.
+  - Frontend: 862 passing (utils, card, grid, story, router, API client).
