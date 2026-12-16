@@ -602,3 +602,21 @@ I want to use like gof
 #### Explanation of Changes
 
 Turned `ModerationCheck` into an abstract handler with a `next` link, `setNext()` and `handle()`, removed `ModerationChain`, made `DuplicateTitleCheck` and `IsbnCatalogCheck` extend it, and linked them with `setNext` in `ApiBuilder`. Rewrote the chain and listener unit tests for the linked form, and updated design.md §5.2.4, the ADR-0007 amendment and the iteration 4 class diagram source.
+
+### 2026-12-16: Public group discovery and joining (#241, F-GRP-01)
+
+- **Date:** 2026-12-16
+- **Author:** Nimot Imran
+- **Model:** DeepSeek V4.1 Flash
+- **Tool:** OpenCode
+- **Domain:** backend, frontend, testing, docs
+
+#### Prompt
+
+```text
+Implement public group discovery and joining so readers can find public clubs and challenges beyond friend invites. The Groups page must list public groups the reader is not a member of with kind, member count and dates; joining must make them a member and open chat and leaderboard; the leaderboard must count only reading on or after the join date; invite-only groups stay hidden and unjoinable; completed public challenges must not appear; discovery must support search by group name. Fix edge cases before finishing; do not commit or push.
+```
+
+#### Explanation of Changes
+
+Added `GET /groups/discover` with `findDiscoverable` queries on both group repositories, a discovery service that hides completed public challenges, and escaped case-insensitive name search. Added the discovery section, search box, join flow and card to `GroupsView.vue`, plus frontend API mapping. Added unit, integration, frontend view and API client tests. Updated the API route docs and the iteration 4 log. [Iteration log](log.md#2026-12-16-public-group-discovery-and-joining-241-f-grp-01)

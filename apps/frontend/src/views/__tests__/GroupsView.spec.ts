@@ -1,11 +1,12 @@
 // @req F-GRP-01
 import { flushPromises, mount } from '@vue/test-utils';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import router from '@/router';
 import type {
   ApiBookClub,
   ApiChallengeGroup,
+  ApiDiscoverableGroup,
   ApiGroupInvite,
   ApiPendingInvite,
 } from '@/services/api';
@@ -16,11 +17,15 @@ const answerInvite = vi.hoisted(() =>
 );
 const getUserBookClubs = vi.hoisted(() => vi.fn<() => Promise<ApiBookClub[]>>());
 const getUserGroups = vi.hoisted(() => vi.fn<() => Promise<ApiChallengeGroup[]>>());
+const getDiscoverableGroups = vi.hoisted(() => vi.fn<() => Promise<ApiDiscoverableGroup[]>>());
+const joinGroup = vi.hoisted(() => vi.fn<(groupId: string) => Promise<void>>());
 
 vi.mock('@/services/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/api')>()),
   getPendingInvites,
   answerInvite,
+  getDiscoverableGroups,
+  joinGroup,
   getUserBookClubs,
   getUserGroups,
 }));
@@ -74,6 +79,36 @@ const challenge: ApiChallengeGroup = {
   ],
   createdAt: '2026-11-01T10:00:00Z',
 };
+
+const discoverableChallenge: ApiDiscoverableGroup = {
+  id: 'public-challenge-1',
+  name: 'Morning Pages',
+  description: '',
+  kind: 'challenge',
+  coverUrl: null,
+  memberCount: 2,
+  createdAt: '2026-11-02T10:00:00Z',
+  challenge: {
+    startDate: '2026-11-01',
+    endDate: '2026-11-30',
+    winMetric: 'minutes',
+    metricGoal: 0,
+    status: 'active',
+  },
+  round: null,
+};
+
+const discoverableClub: ApiDiscoverableGroup = {
+  id: 'public-club-1',
+  name: 'Sunday Classics',
+  description: '',
+  kind: 'book-club',
+  coverUrl: null,
+  memberCount: 3,
+  createdAt: '2026-11-03T10:00:00Z',
+  challenge: null,
+  round: { number: 2, startDate: '2026-11-10', deadline: '2026-12-10' },
+};
 import GroupsView from '../GroupsView.vue';
 
 function mountView() {
@@ -106,6 +141,10 @@ function useGroups() {
 }
 
 describe('GroupsView', () => {
+  beforeEach(() => {
+    getDiscoverableGroups.mockResolvedValue([]);
+  });
+
   afterEach(() => {
     vi.resetAllMocks();
   });
@@ -234,6 +273,93 @@ describe('GroupsView', () => {
     expect(getUserBookClubs).toHaveBeenCalledOnce();
     expect(wrapper.text()).not.toContain('Maya Laurent invited you to a book club');
     expect(wrapper.get('[role="status"]').text()).toBe('You declined Sunday Classics.');
+  });
+
+  it('lists public groups the reader can join with kind, member count and dates', async () => {
+    getUserGroups.mockResolvedValue([]);
+    getUserBookClubs.mockResolvedValue([]);
+    getPendingInvites.mockResolvedValue([]);
+    getDiscoverableGroups.mockResolvedValue([discoverableChallenge, discoverableClub]);
+    const wrapper = await mountLoaded();
+
+    const cards = wrapper.findAll('.discover-card');
+    expect(cards).toHaveLength(2);
+    expect(cards[0]!.text()).toContain('Morning Pages');
+    expect(cards[0]!.text()).toContain('Challenge · 2 members');
+    expect(cards[0]!.text()).toContain('1–30 November 2026');
+    expect(cards[0]!.text()).toContain('minutes challenge');
+    expect(cards[1]!.text()).toContain('Sunday Classics');
+    expect(cards[1]!.text()).toContain('Book club · 3 members');
+    expect(cards[1]!.text()).toContain('10 November – 10 December 2026');
+    expect(cards[1]!.text()).toContain('Round 2');
+    const hrefs = cards.map((card) => card.find('a').attributes('href'));
+    expect(hrefs).toEqual([
+      `/groups/${discoverableChallenge.id}`,
+      `/groups/${discoverableClub.id}`,
+    ]);
+  });
+
+  it('searches discoverable groups by name', async () => {
+    getUserGroups.mockResolvedValue([]);
+    getUserBookClubs.mockResolvedValue([]);
+    getPendingInvites.mockResolvedValue([]);
+    getDiscoverableGroups.mockResolvedValue([discoverableChallenge, discoverableClub]);
+    const wrapper = await mountLoaded();
+
+    await wrapper.get('#discover-search').setValue('morning');
+
+    expect(wrapper.findAll('.discover-card')).toHaveLength(1);
+    expect(wrapper.find('.discover-card').text()).toContain('Morning Pages');
+    expect(wrapper.text()).not.toContain('Sunday Classics');
+  });
+
+  it('joins a public group and adds it to the reader groups', async () => {
+    getUserGroups.mockResolvedValueOnce([]).mockResolvedValueOnce([challenge]);
+    getUserBookClubs.mockResolvedValue([]);
+    getPendingInvites.mockResolvedValue([]);
+    getDiscoverableGroups.mockResolvedValue([
+      { ...discoverableChallenge, id: challenge.id, name: 'Winter Minutes' },
+    ]);
+    joinGroup.mockResolvedValue();
+    const wrapper = await mountLoaded();
+
+    const join = wrapper
+      .findAll('.discover-card button')
+      .find((button) => button.text() === 'Join')!;
+    await join.trigger('click');
+    await flushPromises();
+
+    expect(joinGroup).toHaveBeenCalledWith(challenge.id);
+    expect(wrapper.get('[role="status"]').text()).toBe('You joined Winter Minutes.');
+    expect(wrapper.find('.discover-card').exists()).toBe(false);
+    expect(wrapper.text()).toContain('Winter Minutes');
+    expect(wrapper.text()).toContain('1 active');
+  });
+
+  it('keeps the group discoverable and shows the error when joining fails', async () => {
+    getUserGroups.mockResolvedValue([]);
+    getUserBookClubs.mockResolvedValue([]);
+    getPendingInvites.mockResolvedValue([]);
+    getDiscoverableGroups.mockResolvedValue([discoverableChallenge]);
+    joinGroup.mockRejectedValue(new Error('Only invited readers can join this group'));
+    const wrapper = await mountLoaded();
+
+    await wrapper.get('.discover-card button').trigger('click');
+    await flushPromises();
+
+    expect(wrapper.find('.discover-card').exists()).toBe(true);
+    expect(wrapper.text()).toContain('Only invited readers can join this group');
+  });
+
+  it('still lists the reader groups when public groups cannot be read', async () => {
+    getUserGroups.mockResolvedValue([challenge]);
+    getUserBookClubs.mockResolvedValue([]);
+    getPendingInvites.mockResolvedValue([]);
+    getDiscoverableGroups.mockRejectedValue(new Error('offline'));
+    const wrapper = await mountLoaded();
+
+    expect(wrapper.text()).toContain('Winter Minutes');
+    expect(wrapper.text()).toContain('We could not load public groups. Please refresh the page.');
   });
 
   it('keeps the invite and shows the error when answering fails', async () => {

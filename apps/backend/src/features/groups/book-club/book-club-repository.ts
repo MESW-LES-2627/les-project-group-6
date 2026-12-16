@@ -1,14 +1,17 @@
-import { asc, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, exists, ilike, inArray, notExists } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { bookClubRounds, bookClubs, groups, member } from '../../../database/schema.js';
 import { BookId } from '../../book/book.js';
 import { GroupId, GroupName, GroupPrivacy, memberRoleOf } from '../group/group.js';
+import { groupNameContains } from '../group/group-search.js';
 import { UserId } from '../../user/user.js';
 import { BookClub, Round, RoundId, RoundPeriod } from './book-club.js';
 
 export interface IBookClubRepository {
   findById(id: GroupId): Promise<BookClub | null>;
   findByMember(userId: UserId): Promise<BookClub[]>;
+  /** Public book clubs the reader is not a member of, matching `search` by name. */
+  findDiscoverable(readerId: UserId, search: string): Promise<BookClub[]>;
   /** Stores a new club or its new rounds, all or nothing. Members join through the roster. */
   save(club: BookClub): Promise<void>;
 }
@@ -59,6 +62,33 @@ export class DrizzleBookClubRepository implements IBookClubRepository {
       .innerJoin(bookClubs, eq(bookClubs.groupId, member.groupId))
       .where(eq(member.userId, userId.value));
     return this.load(rows.map((r) => r.groupId));
+  }
+
+  async findDiscoverable(readerId: UserId, search: string): Promise<BookClub[]> {
+    const term = search.trim();
+    const rows = await this.db
+      .select({ id: groups.id })
+      .from(groups)
+      .where(
+        and(
+          eq(groups.privacy, 'public'),
+          exists(
+            this.db
+              .select({ groupId: bookClubs.groupId })
+              .from(bookClubs)
+              .where(eq(bookClubs.groupId, groups.id)),
+          ),
+          notExists(
+            this.db
+              .select({ groupId: member.groupId })
+              .from(member)
+              .where(and(eq(member.groupId, groups.id), eq(member.userId, readerId.value))),
+          ),
+          term ? ilike(groups.name, groupNameContains(term)) : undefined,
+        ),
+      )
+      .orderBy(desc(groups.createdAt));
+    return this.load(rows.map((r) => r.id));
   }
 
   async save(club: BookClub): Promise<void> {

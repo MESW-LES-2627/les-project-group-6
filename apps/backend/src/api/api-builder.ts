@@ -60,6 +60,8 @@ import type { IGroupInviteRepository } from '../features/groups/invite/group-inv
 import { groupInviteRoutes } from '../features/groups/invite/group-invite-routes.js';
 import { groupMembershipRoutes } from '../features/groups/group/group-membership-routes.js';
 import { GroupMembershipService } from '../features/groups/group/group-membership-service.js';
+import { groupDiscoveryRoutes } from '../features/groups/group/group-discovery-routes.js';
+import { GroupDiscoveryService } from '../features/groups/group/group-discovery-service.js';
 import { GroupInviteService } from '../features/groups/invite/group-invite-service.js';
 import type { IGroupBookRepository } from '../features/groups/book-requests/group-book-repository.js';
 import { groupBookRoutes } from '../features/groups/book-requests/group-book-routes.js';
@@ -400,6 +402,13 @@ export class ApiBuilder {
     if (groupRosterRepository) {
       this.protectedRoutes.use(
         groupMembershipRoutes(new GroupMembershipService(groupRosterRepository, joinListeners)),
+      );
+    }
+    if (challengeGroupRepository && bookClubRepository) {
+      this.protectedRoutes.use(
+        groupDiscoveryRoutes(
+          new GroupDiscoveryService(challengeGroupRepository, bookClubRepository),
+        ),
       );
     }
     if (groupRosterRepository && this.images) {

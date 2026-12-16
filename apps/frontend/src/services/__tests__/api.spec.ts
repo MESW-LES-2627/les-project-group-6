@@ -373,6 +373,20 @@ const endpoints: Endpoint[] = [
     error: 'Failed to load groups: HTTP 500',
   },
   {
+    name: 'getDiscoverableGroups',
+    call: () => api.getDiscoverableGroups(),
+    method: 'GET',
+    url: '/api/groups/discover',
+    error: 'nope',
+  },
+  {
+    name: 'getDiscoverableGroups searched',
+    call: () => api.getDiscoverableGroups(' morning pages '),
+    method: 'GET',
+    url: '/api/groups/discover?q=morning%20pages',
+    error: 'nope',
+  },
+  {
     name: 'getGroupMessages',
     call: () => api.getGroupMessages('g1'),
     method: 'GET',
