@@ -79,6 +79,11 @@ import { DenyAllAuthProvider, type AuthProvider } from '../features/auth/auth-pr
 import { meRoutes } from '../features/user/me-routes.js';
 import type { IStreakRepository } from '../features/statistics/streak-repository.js';
 import { StreakService } from '../features/statistics/streak-service.js';
+import { ChallengeWinsQuery } from '../features/groups/challenge/challenge-wins-query.js';
+import type { EarnedBadges } from '../features/statistics/recap/recap-ports.js';
+import type { RecapQuery } from '../features/statistics/recap/recap-query.js';
+import { recapRoutes } from '../features/statistics/recap/recap-routes.js';
+import { RecapService } from '../features/statistics/recap/recap-service.js';
 import { UserService } from '../features/user/user-service.js';
 import { authenticate, requireUser } from '../middleware/auth.js';
 import { healthRoutes } from './health-routes.js';
@@ -135,6 +140,10 @@ export interface ApiDependencies {
   onChatService?: (chat: ChatService) => void;
   /** Object store for uploaded images (#217); without it the upload routes refuse. */
   imageStorage?: ImageStorage;
+  /** The reader's monthly recaps (F-RET-01); without it the recap routes are left out. */
+  recapQuery?: RecapQuery;
+  /** Badges earned per period for the recaps (F-GAM-01, #219); none without it. */
+  earnedBadges?: EarnedBadges;
 }
 
 // Builder: assembles the API router one bounded context at a time. The parts that
@@ -471,6 +480,23 @@ export class ApiBuilder {
         ? new RecommendationService(readerTasteQuery, bookFeatureQuery, bookRepository, explore)
         : undefined;
     this.protectedRoutes.use(exploreRoutes(explore, recommendations));
+    return this;
+  }
+
+  /**
+   * Recaps: the reader's monthly recaps (F-RET-01). Challenges won come from the
+   * challenge groups when they are wired; without them every recap shows none.
+   */
+  withRecaps(): this {
+    const { recapQuery, challengeGroupRepository, standingsQuery, earnedBadges } = this.deps;
+    if (!recapQuery) return this;
+    const challengeWins =
+      challengeGroupRepository && standingsQuery
+        ? new ChallengeWinsQuery(challengeGroupRepository, standingsQuery)
+        : undefined;
+    this.protectedRoutes.use(
+      recapRoutes(new RecapService(recapQuery, challengeWins, earnedBadges)),
+    );
     return this;
   }
 
