@@ -26,6 +26,7 @@ import { DrizzleGroupMembership } from './features/groups/chat/group-membership-
 import { SupabaseImageStorage } from './features/image-upload/image-storage.js';
 import { DrizzleUserRepository } from './features/user/user-repository.js';
 import { DrizzleStreakRepository } from './features/statistics/streak-repository.js';
+import { DrizzleRecapQuery } from './features/statistics/recap/recap-query.js';
 import { DrizzleBookClubRepository } from './features/groups/book-club/book-club-repository.js';
 import { DrizzleBookPollRepository } from './features/groups/book-club/book-poll-repository.js';
 import { ClubProgressQuery } from './features/groups/book-club/club-progress-query.js';
@@ -102,6 +103,7 @@ const server = createApp({
   activityQuery: new DrizzleActivityQuery(db),
   userRepository: new DrizzleUserRepository(db),
   streakRepository: new DrizzleStreakRepository(db),
+  recapQuery: new DrizzleRecapQuery(db),
   challengeGroupRepository: new DrizzleChallengeGroupRepository(db),
   standingsQuery: new StandingsQuery(
     db,

@@ -22,6 +22,8 @@ import {
   getLibraryFolders,
   getMe,
   getReadingStats,
+  getRecap,
+  getRecaps,
   getStreak,
   getUserGroups,
   getUserLibrary,
@@ -31,6 +33,7 @@ import {
   type ApiLibraryItem,
   type ApiProfileReview,
   type ApiReadingStats,
+  type ApiRecap,
   type ApiStreak,
 } from '@/services/api';
 import { session } from '@/stores/session';
@@ -48,8 +51,8 @@ import {
 // The reader, their books, shelf, folders, streak, reading time and reviews come from the
 // API. The user, streak and reading time never fall back to mock data: a failed request
 // shows an empty state and an error. Challenges won are counted from the reader's finished
-// challenges. The chapter and monthly recap are not
-// built yet and still come from src/mocks/profile.ts.
+// challenges, and the monthly recap is the newest month that is over (F-RET-01). The
+// chapter is not built yet and still comes from src/mocks/profile.ts.
 const user = ref<ProfileUser | null>(null);
 /** F-PROF-01: the picture and bio editor, opened from the bookplate. */
 const editing = ref(false);
@@ -75,6 +78,8 @@ const readingStats = ref<ApiReadingStats | null>(null);
 const reviews = ref<ApiProfileReview[] | null>(null);
 // #124: finished challenges where the reader holds the top score (ties count for everyone).
 const challengesWon = ref(0);
+// F-RET-01: the newest recap; null before the first one or when it could not be loaded.
+const recap = ref<ApiRecap | null>(null);
 // F-PROF-02: the reader switches their profile between public and private.
 const savingPrivacy = ref(false);
 const privacyError = ref<string | null>(null);
@@ -177,6 +182,16 @@ async function loadReadingTime() {
   }
 }
 
+// A failed request leaves the recap card on its empty state.
+async function loadRecap() {
+  try {
+    const newest = (await getRecaps()).monthly[0];
+    recap.value = newest ? await getRecap(newest.period) : null;
+  } catch {
+    recap.value = null;
+  }
+}
+
 // The library and folders keep their empty states when their requests fail.
 async function loadLibrary() {
   const [items, folderList] = await Promise.all([
@@ -189,7 +204,7 @@ async function loadLibrary() {
 
 onMounted(async () => {
   try {
-    await Promise.all([loadUser(), loadStreak(), loadReadingTime(), loadLibrary()]);
+    await Promise.all([loadUser(), loadStreak(), loadReadingTime(), loadLibrary(), loadRecap()]);
   } finally {
     loading.value = false;
   }
@@ -239,7 +254,7 @@ onMounted(async () => {
         <FolderList class="top-rule" :folders="folders" />
         <ReviewList v-if="reviews" class="top-rule" :reviews="reviews" />
         <FriendsList class="top-rule" />
-        <MonthRecap class="top-rule" :recap="mockProfile.recap" />
+        <MonthRecap class="top-rule" :recap="recap" />
         <ReadingGoals class="top-rule" />
       </div>
     </template>

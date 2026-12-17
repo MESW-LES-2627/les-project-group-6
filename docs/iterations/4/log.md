@@ -18,6 +18,7 @@ A running record of project work and decisions for iteration 4, with the newest 
 | Book moderation (#180, #181, F-BOOK-02) | Implemented on `feat/book-moderation` (not merged): [ADR-0007](../../architecture/adr/0007-moderation-of-manually-added-books.md) accepted without the AI check. Moderation states, automatic checks (duplicate title, ISBN against Open Library), platform admin queue page and the creator's badge |
 | In-app notifications (#200, F-NOT-01) | Built locally. The header inbox shows friend requests, group invitations, and new messages from chats the reader does not have open. Read state persists. Staging verification is pending. |
 | Personal reading goals (#263, F-READ-05) | Built: `reading_goals` table (migration `0031`), `/profile/goals` routes with live progress, and the goals section on the profile and Home (add, edit, delete); the Home goals mock is gone |
+| Monthly recap (#239, F-RET-01) | Built on `feat/239-monthly-recap` (not merged): `GET /me/recaps` and `/me/recaps/:period`, the profile card with real data, the grid of months at `/profile/recaps` and the story at `/profile/recaps/:period`. Badges stay empty until #219. The yearly recap (#245) is the next PR |
 
 ## Next steps
 
@@ -33,6 +34,9 @@ A running record of project work and decisions for iteration 4, with the newest 
 - #200: after migration `0030` reaches staging, use two test accounts to verify the badge, exact invite-only invitation, chat delivery with two tabs and a reconnect, and read state after reload.
 - #263: the API still accepts a `year` on create and edit, so only the frontend keeps goals on the current year; drop the field in the API if goals must never be for another year.
 - #263: staging still has `reading_goals` from the old `0027`; drop the empty table and its `drizzle.__drizzle_migrations` row before `0031` runs there.
+- #239: open the PR, add before/after screenshots of the profile, `/profile/recaps` and one story, and try a closed month on staging with real sessions.
+- #245: the yearly recap on the same core (`RecapPeriod.year`, `list()` returning `yearly`, a "Yearly" row in the grid).
+- #219: when badges exist, implement the `EarnedBadges` port and pass it to `ApiBuilder` as `earnedBadges`, so the recap's badge plate fills in.
 
 ## Log
 
@@ -298,3 +302,26 @@ Applied the opportunities found by the [`decoupling-patterns`](../../../.claude/
 - In the [iteration 4 component diagram](../../oop_assets/component_diagram_iteration_4.png) ([Mermaid source](../../oop_assets/component_diagram_iteration_4.md)), the group invite and group membership services now point to both the Book club and the Book challenge services, with the same label for each: "invite friends" from [`GroupInviteService`](../../../apps/backend/src/features/groups/invite/group-invite-service.ts) and "join and leave" from [`GroupMembershipService`](../../../apps/backend/src/features/groups/group/group-membership-service.ts). Both services work on any group through the shared group roster, and the challenge page uses both ([`ChallengeGroupView`](../../../apps/frontend/src/views/ChallengeGroupView.vue)). Before, they only pointed to the book club, which suggested invites and joins were for clubs only.
 - The two «event» MemberJoined arrows to the Book club service were replaced by these labels. The book club still listens for MemberJoined (it adds the round's book to the new member's library); the diagram caption says so.
 - **Why:** the same service should look the same for both kinds of group. **Trade-off:** neither service calls the club or challenge service; the arrows show what the services are used for. **Rejected:** keeping the MemberJoined label on the club arrows only, since different labels for the same service read as different behaviour.
+
+### 2026-12-16: Monthly recap (#239, F-RET-01)
+
+- Planned #239 and #245 together and split them into two PRs: this one builds the shared core and the monthly recap, and the yearly recap (#245) comes next on the same core. Commits `83e4b6e` (backend), `dc64be6` (frontend) and `3d5e4ca` (docs).
+- **Backend:** a new `statistics/recap/` module.
+  - `RecapPeriod` is a value object for one month.
+  - `ReadingRecap` holds the rules: reading days, the longest run inside the month, the average rating and the favourite book.
+  - `DrizzleRecapQuery` reads sessions, finished books and ratings. `RecapService` decides which months are ready in the reader's timezone.
+  - `GET /me/recaps` and `GET /me/recaps/:period` are mounted by a new `withRecaps()` builder step. See [api_routes.md](../../architecture/api_routes.md).
+- **Decisions:**
+  - The recap is computed on each request and nothing is stored. A table filled by a job was rejected: there is no scheduler, and old recaps would go stale when a reader edits past data.
+  - Reading days come from the sessions that ended that day in the reader's timezone, at 5+ counted minutes, the streak's rule. A `reading_days` table was rejected because it needs a migration and a change to the streak. The cost: progress saved outside sessions does not count.
+  - Challenges won are computed with `StandingsQuery`. `isWinner` moved from the frontend into the challenge domain: the top score must be above 0, and ties count for everyone. A `challenge_winners` table was rejected. Groups implements the `ChallengeWins` port that Statistics owns, so the dependency points from Groups to Statistics.
+  - Badges go through an `EarnedBadges` port. Its default is a Null Object that returns no badges until #219.
+  - A month is ready once it is over in the reader's timezone. A month that is still open returns `404`.
+- **Frontend:**
+  - The profile card shows the newest recap and the whole card opens it (`.clickable-card`, as the other cards), with "All recaps" as its only separate link; the mock is gone from `mocks/profile.ts`.
+  - `/profile/recaps` is a grid of months per year, each coloured by how much was read.
+  - `/profile/recaps/:period` tells the month as full-screen plates in the palette, Spotify Wrapped style as asked: time, books, pages, a calendar with the longest run, favourite, wins and a summary that links to the months around it. A month without reading gets a single "fresh start" plate.
+  - The direction is recorded in `apps/frontend/.impeccable/surfaces/`.
+- **Tests:**
+  - Backend: 846 passing, 97.75% line coverage. New unit tests for the period, the recap rules, the service and challenge wins, plus an API integration test in `America/New_York`.
+  - Frontend: 862 passing (utils, card, grid, story, router, API client).

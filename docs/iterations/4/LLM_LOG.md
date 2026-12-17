@@ -725,3 +725,28 @@ Preserve the changes from origin/main and keep all #200 notification behavior.
 #### Explanation of Changes
 
 Wired the inbox into the protected social routes in `ApiBuilder`. Moved the notification calls into a module that uses the shared HTTP client and kept the deep links through main's Home facade. Regenerated the inbox migration as `0030` from the main snapshots and verified the upgrade on disposable PostgreSQL. [Iteration log](log.md#2026-12-16-merge-main-into-the-notification-branch-200-f-not-01)
+
+### 2026-12-16: Monthly recap (#239)
+
+- **Date:** 2026-12-16
+- **Author:** João Taveira
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** backend, frontend, testing, docs
+
+#### Prompt
+
+```text
+quero que planeies a implementaçao das issues 239 e 245
+```
+
+Follow-up choices: badges through an empty port until #219, challenge winners computed in the backend, reading days derived from sessions, two PRs. For the UI: "like Spotify Wrapped, but in our app's style", with a grid where each month opens its own wrapped.
+
+#### Explanation of Changes
+
+Planned #239 and #245, then built the monthly part.
+
+- **Backend:** the `statistics/recap/` module (`RecapPeriod`, `ReadingRecap`, `DrizzleRecapQuery`, `RecapService`, the routes), the `ChallengeWinsQuery` adapter with `isWinner`, and the `withRecaps()` builder step.
+- **Frontend:** the profile card with real data, the `/profile/recaps` grid and the `/profile/recaps/:period` story.
+- **Tests:** unit and integration tests for both apps.
+- **Docs:** the API routes and this iteration's log.
