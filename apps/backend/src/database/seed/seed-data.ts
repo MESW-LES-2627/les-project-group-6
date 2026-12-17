@@ -2,6 +2,8 @@
 // so streaks, the active challenge and the "this week" lists always look current.
 // Readers are keys (e.g. 'ana'); the seed maps them to their Supabase Auth ids.
 
+import type { VisibilityChange } from '../../features/user/visibility.js';
+
 export type ReaderKey =
   'ana' | 'bruno' | 'carla' | 'diogo' | 'eva' | 'filipe' | 'gabriela' | 'hugo';
 
@@ -10,7 +12,10 @@ export interface SeedReader {
   username: string;
   displayName: string;
   bio: string | null;
+  /** The public/private preset; `privacy` then changes single parts on top of it (#287). */
   visibility: 'public' | 'private';
+  /** #287: parts that differ from the preset, to show mixed privacy in a demo. */
+  privacy?: VisibilityChange;
   /** What this account is good for when testing; written to the credentials file. */
   role: string;
   /** #180: may open the moderation queue of reader-added books. */
@@ -48,7 +53,8 @@ export const READERS: SeedReader[] = [
     displayName: 'Carla Mendes',
     bio: null,
     visibility: 'private',
-    role: 'Private profile; admin of the Sunday Classics book club (can open votes and start rounds)',
+    privacy: { reviews: 'everyone' },
+    role: 'Private profile but public reviews (they show on book pages to everyone); admin of the Sunday Classics book club (can open votes and start rounds)',
     longestStreak: 6,
   },
   {
@@ -66,7 +72,8 @@ export const READERS: SeedReader[] = [
     displayName: 'Eva Santos',
     bio: 'Short books, long walks.',
     visibility: 'public',
-    role: 'Admin of a challenge that has not started yet',
+    privacy: { reviews: 'only_me', friendsList: 'only_me' },
+    role: 'Public profile that keeps its reviews and friends list to itself (lock cards for others); admin of a challenge that has not started yet',
     longestStreak: 4,
   },
   {

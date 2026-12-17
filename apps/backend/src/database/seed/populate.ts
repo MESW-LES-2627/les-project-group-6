@@ -28,6 +28,7 @@ import {
 import { ReadingStreak } from '../../features/statistics/reading-streak.js';
 import { dayMinutesCountForStreak } from '../../features/statistics/streak-rules.js';
 import { UserId } from '../../features/user/user.js';
+import { Visibility } from '../../features/user/visibility.js';
 import {
   BOOKS,
   CHALLENGE_MESSAGES,
@@ -135,6 +136,9 @@ export async function populate(db: Db, accounts: SeedAccounts, now = new Date())
     const seeded = await seedBooks(tx);
     const book = (key: BookKey) => seeded.get(key)!.id;
 
+    // #287: the preset, then the reader's own parts; both columns stay in step.
+    const privacyOf = (reader: (typeof READERS)[number]) =>
+      Visibility.fromShortcut(reader.visibility).with(reader.privacy ?? {});
     await tx.insert(users).values(
       READERS.map((reader) => ({
         id: userId(reader.key),
@@ -143,7 +147,8 @@ export async function populate(db: Db, accounts: SeedAccounts, now = new Date())
         displayName: reader.displayName,
         bio: reader.bio,
         timezone: 'Europe/Lisbon',
-        profileVisibility: reader.visibility,
+        profileVisibility: privacyOf(reader).shortcut,
+        visibility: privacyOf(reader).toJSON(),
         isPlatformAdmin: reader.platformAdmin ?? false,
         createdAt: clock.iso(180 - READERS.indexOf(reader) * 10, 10),
         ...streakFromSessions(reader, accounts[reader.key], clock),
