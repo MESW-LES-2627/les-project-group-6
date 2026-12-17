@@ -16,5 +16,6 @@ export function apiRouter(deps: ApiDependencies = {}): Router {
     .withSocial()
     .withLibrary()
     .withExplore()
+    .withRecaps()
     .build();
 }

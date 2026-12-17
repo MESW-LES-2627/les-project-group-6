@@ -27,6 +27,7 @@ import { SupabaseImageStorage } from './features/image-upload/image-storage.js';
 import { DrizzleUserRepository } from './features/user/user-repository.js';
 import { DrizzleBadgeQuery } from './features/statistics/badge-query.js';
 import { DrizzleStreakRepository } from './features/statistics/streak-repository.js';
+import { DrizzleRecapQuery } from './features/statistics/recap/recap-query.js';
 import { DrizzleBookClubRepository } from './features/groups/book-club/book-club-repository.js';
 import { DrizzleBookPollRepository } from './features/groups/book-club/book-poll-repository.js';
 import { ClubProgressQuery } from './features/groups/book-club/club-progress-query.js';
@@ -41,6 +42,7 @@ import { DrizzleFolderRepository } from './features/library/folders/folder-repos
 import { DrizzleTagRepository } from './features/library/tags/tag-repository.js';
 import { DrizzleReadingActivityQuery } from './features/reading/session/reading-activity-query.js';
 import { DrizzleReadingSessionRepository } from './features/reading/session/reading-session-repository.js';
+import { DrizzleReadingGoalRepository } from './features/reading/goal/reading-goal-repository.js';
 import { DrizzleReadingProgressQuery } from './features/reading/status/reading-progress-query.js';
 import { DrizzleActivityQuery } from './features/social/activity/activity-query.js';
 import { DrizzleReviewQuery } from './features/review/review-query.js';
@@ -96,12 +98,14 @@ const server = createApp({
   readingSessionRepository: new DrizzleReadingSessionRepository(db),
   readingActivityQuery,
   readingProgressQuery,
+  readingGoalRepository: new DrizzleReadingGoalRepository(db),
   reviewRepository: new DrizzleReviewRepository(db),
   reviewQuery: new DrizzleReviewQuery(db),
   activityQuery: new DrizzleActivityQuery(db),
   userRepository: new DrizzleUserRepository(db),
   streakRepository: new DrizzleStreakRepository(db),
   badgeQuery: new DrizzleBadgeQuery(db),
+  recapQuery: new DrizzleRecapQuery(db),
   challengeGroupRepository: new DrizzleChallengeGroupRepository(db),
   standingsQuery: new StandingsQuery(
     db,

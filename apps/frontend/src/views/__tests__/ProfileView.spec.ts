@@ -1,4 +1,4 @@
-// @req F-PROF-01 F-READ-04 F-GRP-04 F-PROF-02 F-SOC-01 F-GAM-01
+// @req F-PROF-01 F-READ-04 F-GRP-04 F-PROF-02 F-SOC-01 F-GAM-01 F-RET-01 F-READ-05
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -13,6 +13,8 @@ import {
   type ApiMe,
   type ApiProfileReview,
   type ApiReadingStats,
+  type ApiRecap,
+  type ApiRecapList,
   type ApiStreak,
   type ApiUserProfile,
 } from '@/services/api';
@@ -44,6 +46,9 @@ const api = vi.hoisted(() => ({
   getFriendList: vi.fn<() => Promise<ApiFriend[]>>(async () => []),
   removeFriend: vi.fn<(userId: string) => Promise<void>>(async () => {}),
   updateMe: vi.fn<(payload: { profileVisibility: 'public' | 'private' }) => Promise<ApiMe>>(),
+  getRecaps: vi.fn<() => Promise<ApiRecapList>>(async () => ({ monthly: [] })),
+  getRecap: vi.fn<(period: string) => Promise<ApiRecap>>(),
+  getReadingGoals: vi.fn<(year?: number) => Promise<unknown[]>>(async () => []),
 }));
 
 vi.mock('@/services/api', async (importOriginal) => ({
@@ -462,5 +467,82 @@ describe('ProfileView friends (F-SOC-01)', () => {
     expect(wrapper.get('#friends-title').text()).toBe('Friends');
     expect(wrapper.get('.friend').text()).toContain('Ana Silva');
     expect(wrapper.get('.friend').text()).toContain('@ana.silva');
+  });
+});
+
+describe('ProfileView monthly recap (F-RET-01)', () => {
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('shows the newest recap, a month that is over, and links to it', async () => {
+    getReadingStats.mockResolvedValueOnce({ totalMinutes: 0, sessionsCount: 0 });
+    api.getRecaps.mockResolvedValueOnce({
+      monthly: [
+        {
+          period: '2026-11',
+          kind: 'month',
+          booksFinished: 1,
+          countedMinutes: 90,
+          freshStart: false,
+        },
+        { period: '2026-10', kind: 'month', booksFinished: 0, countedMinutes: 0, freshStart: true },
+      ],
+    });
+    api.getRecap.mockResolvedValueOnce({
+      period: '2026-11',
+      kind: 'month',
+      firstDay: '2026-11-01',
+      lastDay: '2026-11-30',
+      freshStart: false,
+      booksFinished: [
+        {
+          id: 'emma',
+          title: 'Emma',
+          authors: ['Jane Austen'],
+          coverUrl: null,
+          finishedOn: '2026-11-09',
+          rating: 5,
+        },
+      ],
+      pagesRead: 120,
+      countedMinutes: 90,
+      readingDays: 3,
+      readingDates: [],
+      longestStreak: 2,
+      longestSessionMinutes: 40,
+      averageRating: 5,
+      topRatedBook: null,
+      challengesWon: 0,
+      badges: [],
+    });
+    const wrapper = mountView();
+    await flushPromises();
+
+    expect(api.getRecap).toHaveBeenCalledWith('2026-11');
+    expect(wrapper.get('#recap-title').text()).toBe('November recap');
+    expect(wrapper.text()).toContain('1 book, 1 h 30 min read');
+    expect(wrapper.get('.recap .card-link').attributes('href')).toBe('/profile/recaps/2026-11');
+  });
+
+  it('keeps the empty recap card before the first recap or when it cannot be loaded', async () => {
+    getReadingStats.mockResolvedValueOnce({ totalMinutes: 0, sessionsCount: 0 });
+    api.getRecaps.mockRejectedValueOnce(new Error('offline'));
+    const wrapper = mountView();
+    await flushPromises();
+
+    expect(wrapper.get('#recap-title').text()).toBe('Monthly recap');
+    expect(api.getRecap).not.toHaveBeenCalled();
+  });
+});
+
+describe('ProfileView reading goals (#263)', () => {
+  it("shows this year's goals as the last section of the profile", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+
+    const sections = wrapper.findAll('section');
+    expect(sections[sections.length - 1]!.attributes('aria-labelledby')).toBe('goals-title');
+    expect(api.getReadingGoals).toHaveBeenCalledWith(new Date().getUTCFullYear());
   });
 });

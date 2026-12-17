@@ -18,6 +18,8 @@ A running record of project work and decisions for iteration 4, with the newest 
 | Group privacy (F-GRP-01) | Built: the creator chooses Public or Invite only (default), migration `0027` stores it with `invite-only` for existing groups, public groups open to any signed-in reader and accept a join; the group page shows who can join and offers "Join this group" |
 | Book moderation (#180, #181, F-BOOK-02) | Implemented on `feat/book-moderation` (not merged): [ADR-0007](../../architecture/adr/0007-moderation-of-manually-added-books.md) accepted without the AI check. Moderation states, automatic checks (duplicate title, ISBN against Open Library), platform admin queue page and the creator's badge |
 | In-app notifications (#200, F-NOT-01) | Built locally. The header inbox shows friend requests, group invitations, and new messages from chats the reader does not have open. Read state persists. Staging verification is pending. |
+| Personal reading goals (#263, F-READ-05) | Built: `reading_goals` table (migration `0031`), `/profile/goals` routes with live progress, and the goals section on the profile and Home (add, edit, delete); the Home goals mock is gone |
+| Monthly recap (#239, F-RET-01) | Built on `feat/239-monthly-recap` (not merged): `GET /me/recaps` and `/me/recaps/:period`, the profile card with real data, the grid of months at `/profile/recaps` and the story at `/profile/recaps/:period`. Badges stay empty until #219. The yearly recap (#245) is the next PR |
 
 ## Next steps
 
@@ -32,6 +34,11 @@ A running record of project work and decisions for iteration 4, with the newest 
 - #254: add `badge-earned` events to the friends' feed (a third `union all` branch in `DrizzleActivityQuery` and a new `kind`).
 - #180, #181: review PR #269, add its before/after screenshots, apply migrations `0028` and `0029` to staging, and grant `is_platform_admin` to the other team accounts that need it with SQL.
 - #200: after migration `0030` reaches staging, use two test accounts to verify the badge, exact invite-only invitation, chat delivery with two tabs and a reconnect, and read state after reload.
+- #263: the API still accepts a `year` on create and edit, so only the frontend keeps goals on the current year; drop the field in the API if goals must never be for another year.
+- #263: staging still has `reading_goals` from the old `0027`; drop the empty table and its `drizzle.__drizzle_migrations` row before `0031` runs there.
+- #239: open the PR, add before/after screenshots of the profile, `/profile/recaps` and one story, and try a closed month on staging with real sessions.
+- #245: the yearly recap on the same core (`RecapPeriod.year`, `list()` returning `yearly`, a "Yearly" row in the grid).
+- #219: when badges exist, implement the `EarnedBadges` port and pass it to `ApiBuilder` as `earnedBadges`, so the recap's badge plate fills in.
 
 ## Log
 
@@ -142,6 +149,15 @@ A running record of project work and decisions for iteration 4, with the newest 
 - **Fix:** removing a friend now asks for confirmation first, so a stray tap does not break the connection, especially on mobile. The prompt names the reader: `Remove <name> from your friends?`. A cancel leaves the list untouched and sends no request.
 - Applies to both places that remove a friend: the friends list ([`FriendsView.vue`](../../../apps/frontend/src/views/FriendsView.vue)) and the friend's profile ([`UserView.vue`](../../../apps/frontend/src/views/UserView.vue)). Reuses the native `window.confirm` dialog already used by the other destructive actions (leave group, remove a library book, delete a review), so no new component or backend change.
 - **Tests:** [`FriendsView.spec.ts`](../../../apps/frontend/src/views/__tests__/FriendsView.spec.ts) and [`UserView.spec.ts`](../../../apps/frontend/src/views/__tests__/UserView.spec.ts) check the prompt text, the removal after confirming, and that cancelling keeps the friend. Tagged `F-SOC-01`.
+
+### 2026-12-13: Personal reading goals (#263)
+
+- **Decision: one row per goal.** [`reading_goals`](../../../apps/backend/src/database/migrations/0031_reading_goals.sql) holds `id`, `user_id`, `year`, `metric` (`books` or `minutes`), `target` (> 0), with `UNIQUE (user_id, year, metric)`, so a reader has at most one books goal and one minutes goal a year, enforced by the database too. Rejected: the first draft of `0027` in `5e79771`, one row per reader and year with `target_books` and `target_minutes` columns, because each goal needs its own id to be read, edited and deleted. It was rewritten in place in `29b39d8` since it was not pushed; staging, which had the draft applied, was reset and migrated again. After merging `main`, which had taken `0027` to `0030` meanwhile, the migration was regenerated as `0031`. [Table UML](../../architecture/table_UML.md)
+- **Decision: progress is worked out on every read, never stored.** A goal keeps only its target; `progress` comes from the reading modules' read contracts: books with a `finished_on` day in that year (`ReadingProgressQuery`) and counted minutes of sessions that ended in that year (`ReadingActivityQuery`), UTC years like challenge periods. So no endpoint updates progress and sessions or finished books need no change, the same way the leaderboards are computed. Whether a goal is reached, or on schedule, is worked out by the frontend.
+- **Decision: goals are private and can change at any time,** also after they are reached (a reader may beat a goal and raise it). A goal of another reader answers `404`, so ids are not disclosed.
+- **Backend** (`29b39d8`): feature [`features/reading/goal`](../../../apps/backend/src/features/reading/goal/) (in the Reading context since the merge with `main`; the `ReadingGoal` aggregate with `GoalYear`, `GoalTarget` and the metric, `DrizzleReadingGoalRepository` mapping a unique violation to `409 GOAL_EXISTS`, `ReadingGoalProgress`, `ReadingGoalService`) and `GET`/`POST /profile/goals`, `GET`/`PUT`/`DELETE /profile/goals/:goalId`, mounted in the `withReading` step of the API builder. The paths follow the issue's request rather than the `/me/...` convention. [API routes](../../architecture/api_routes.md#reading-goals-featuresreadinggoalreading-goal-routests-263-f-read-05) (`9078f6f`)
+- **Frontend** (`93c7180`, `452e50f`, `22a2179`): [`ReadingGoals.vue`](../../../apps/frontend/src/components/profile/ReadingGoals.vue), shared by the bottom of the profile and Home ("Your 2026 goals"). Each goal shows "6 of 24 books" with a bar and "Goal reached"; a **+** adds a goal for the current year (the form has no year: the server takes the current one) and is shown while books or minutes is still free; **Edit** changes the target and holds **Delete goal**. Home adds a summary line ("On schedule · 6 books and 2,500 minutes to go."). The Home goals mock (`mocks/home.ts`, `YearGoals`) is removed.
+- **Tests:** tagged `F-READ-05`: backend [unit](../../../apps/backend/tests/unit/reading-goal-service.test.ts) and [integration](../../../apps/backend/tests/integration/reading-goal-api.test.ts) (the two-goals rule, ownership, validation, progress from finished books and sessions of that year only); frontend [component spec](../../../apps/frontend/src/components/profile/__tests__/ReadingGoals.spec.ts) and the Home and profile view specs. Backend 734 pass on a disposable PostgreSQL 17 (97.35% lines); frontend 824 pass.
 
 ### 2026-12-14: Backend features grouped by bounded context
 
@@ -288,6 +304,29 @@ Applied the opportunities found by the [`decoupling-patterns`](../../../.claude/
 - In the [iteration 4 component diagram](../../oop_assets/component_diagram_iteration_4.png) ([Mermaid source](../../oop_assets/component_diagram_iteration_4.md)), the group invite and group membership services now point to both the Book club and the Book challenge services, with the same label for each: "invite friends" from [`GroupInviteService`](../../../apps/backend/src/features/groups/invite/group-invite-service.ts) and "join and leave" from [`GroupMembershipService`](../../../apps/backend/src/features/groups/group/group-membership-service.ts). Both services work on any group through the shared group roster, and the challenge page uses both ([`ChallengeGroupView`](../../../apps/frontend/src/views/ChallengeGroupView.vue)). Before, they only pointed to the book club, which suggested invites and joins were for clubs only.
 - The two «event» MemberJoined arrows to the Book club service were replaced by these labels. The book club still listens for MemberJoined (it adds the round's book to the new member's library); the diagram caption says so.
 - **Why:** the same service should look the same for both kinds of group. **Trade-off:** neither service calls the club or challenge service; the arrows show what the services are used for. **Rejected:** keeping the MemberJoined label on the club arrows only, since different labels for the same service read as different behaviour.
+
+### 2026-12-16: Monthly recap (#239, F-RET-01)
+
+- Planned #239 and #245 together and split them into two PRs: this one builds the shared core and the monthly recap, and the yearly recap (#245) comes next on the same core. Commits `83e4b6e` (backend), `dc64be6` (frontend) and `3d5e4ca` (docs).
+- **Backend:** a new `statistics/recap/` module.
+  - `RecapPeriod` is a value object for one month.
+  - `ReadingRecap` holds the rules: reading days, the longest run inside the month, the average rating and the favourite book.
+  - `DrizzleRecapQuery` reads sessions, finished books and ratings. `RecapService` decides which months are ready in the reader's timezone.
+  - `GET /me/recaps` and `GET /me/recaps/:period` are mounted by a new `withRecaps()` builder step. See [api_routes.md](../../architecture/api_routes.md).
+- **Decisions:**
+  - The recap is computed on each request and nothing is stored. A table filled by a job was rejected: there is no scheduler, and old recaps would go stale when a reader edits past data.
+  - Reading days come from the sessions that ended that day in the reader's timezone, at 5+ counted minutes, the streak's rule. A `reading_days` table was rejected because it needs a migration and a change to the streak. The cost: progress saved outside sessions does not count.
+  - Challenges won are computed with `StandingsQuery`. `isWinner` moved from the frontend into the challenge domain: the top score must be above 0, and ties count for everyone. A `challenge_winners` table was rejected. Groups implements the `ChallengeWins` port that Statistics owns, so the dependency points from Groups to Statistics.
+  - Badges go through an `EarnedBadges` port. Its default is a Null Object that returns no badges until #219.
+  - A month is ready once it is over in the reader's timezone. A month that is still open returns `404`.
+- **Frontend:**
+  - The profile card shows the newest recap and the whole card opens it (`.clickable-card`, as the other cards), with "All recaps" as its only separate link; the mock is gone from `mocks/profile.ts`.
+  - `/profile/recaps` is a grid of months per year, each coloured by how much was read.
+  - `/profile/recaps/:period` tells the month as full-screen plates in the palette, Spotify Wrapped style as asked: time, books, pages, a calendar with the longest run, favourite, wins and a summary that links to the months around it. A month without reading gets a single "fresh start" plate.
+  - The direction is recorded in `apps/frontend/.impeccable/surfaces/`.
+- **Tests:**
+  - Backend: 846 passing, 97.75% line coverage. New unit tests for the period, the recap rules, the service and challenge wins, plus an API integration test in `America/New_York`.
+  - Frontend: 862 passing (utils, card, grid, story, router, API client).
 
 ### 2026-12-16: Reading badge backend and backfill (#219, F-GAM-01)
 

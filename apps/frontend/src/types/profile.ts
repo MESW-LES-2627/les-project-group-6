@@ -86,16 +86,7 @@ export interface Folder {
   previewBooks: Book[];
 }
 
-export interface MonthRecap {
-  /** First day of the month, ISO date (YYYY-MM-DD) */
-  month: string;
-  books: Book[];
-  hours: number;
-  challengesWon: number;
-}
-
 /** The profile sections still on mock data until their features exist. */
 export interface UnbuiltProfileSections {
   chapter: ChapterProgress;
-  recap: MonthRecap | null;
 }
