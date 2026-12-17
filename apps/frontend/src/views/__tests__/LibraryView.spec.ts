@@ -1,4 +1,4 @@
-// @req F-LIB-01 F-LIB-03 F-BOOK-02 F-EXP-06
+// @req F-LIB-01 F-LIB-03 F-BOOK-02 F-EXP-06 F-PROF-01
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -7,6 +7,15 @@ import router from '@/router';
 import type { ApiLibraryItem } from '@/services/api';
 import type { ReadingStatus } from '@/types/library';
 import LibraryView from '../LibraryView.vue';
+
+// Signed in, so the router's login guard lets a direct /library?folder= link through.
+vi.mock('@/stores/session', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/stores/session')>();
+  const { readySession } = await import('@/stores/__tests__/fake-session');
+  const session = readySession(actual.createSession);
+  await session.ensure();
+  return { ...actual, session };
+});
 
 const api = vi.hoisted(() => ({
   getUserLibrary: vi.fn<(...args: unknown[]) => unknown>(),
@@ -127,6 +136,28 @@ describe('LibraryView', () => {
       .trigger('click');
     expect(wrapper.get('#books-title').text()).toBe('Classics club');
     expect(wrapper.findAll('article')).toHaveLength(3);
+  });
+
+  describe('opened on a folder from a link (#283)', () => {
+    afterEach(async () => {
+      await router.push('/library');
+    });
+
+    it('shows only the books of the folder in the URL', async () => {
+      await router.push('/library?folder=club');
+      const wrapper = await mountView();
+
+      expect(wrapper.get('#books-title').text()).toBe('Classics club');
+      expect(wrapper.findAll('article')).toHaveLength(3);
+    });
+
+    it('shows the whole library when the folder no longer exists', async () => {
+      await router.push('/library?folder=deleted');
+      const wrapper = await mountView();
+
+      expect(wrapper.get('#books-title').text()).not.toBe('Classics club');
+      expect(wrapper.findAll('article')).toHaveLength(LIBRARY.length);
+    });
   });
 
   describe('searching', () => {

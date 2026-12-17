@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
 
 import PagePlate from '@/components/layout/PagePlate.vue';
 import PageSkeleton from '@/components/layout/PageSkeleton.vue';
@@ -41,7 +42,9 @@ const sortFolders = (list: FolderSummary[]) =>
   [...list].sort((a, b) => a.name.localeCompare(b.name));
 
 const activeShelf = ref<ShelfId>('all');
-const activeFolder = ref('');
+// A folder opened from a link (e.g. a folder card on the profile: /library?folder=<id>).
+const route = useRoute();
+const activeFolder = ref(typeof route.query.folder === 'string' ? route.query.folder : '');
 const activeTag = ref('');
 const activeGenre = ref('all');
 const search = ref('');
@@ -127,6 +130,10 @@ async function fetchFolders() {
   try {
     folders.value = sortFolders(await getLibraryFolders());
     folderError.value = null;
+    // A folder from the URL that no longer exists shows the whole library instead.
+    if (activeFolder.value && !folders.value.some((f) => f.id === activeFolder.value)) {
+      activeFolder.value = '';
+    }
   } catch {
     folders.value = [];
     folderError.value = 'We could not load your folders. Please refresh the page.';

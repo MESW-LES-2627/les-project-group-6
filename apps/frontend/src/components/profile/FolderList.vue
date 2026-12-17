@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { RouterLink } from 'vue-router';
+
 import BookCover from './BookCover.vue';
 import type { Folder } from '@/types/profile';
 
@@ -26,7 +28,7 @@ function stacked(folder: Folder) {
     <h2 id="folders-title" class="section-title">Folders</h2>
     <ul class="grid">
       <li v-for="folder in folders" :key="folder.id">
-        <a class="book-link" href="#">
+        <RouterLink class="book-link" :to="{ name: 'library', query: { folder: folder.id } }">
           <div class="fan" aria-hidden="true">
             <div
               v-for="{ book, position } in stacked(folder)"
@@ -45,7 +47,7 @@ function stacked(folder: Folder) {
           <span class="muted count">
             {{ folder.bookCount }} {{ folder.bookCount === 1 ? 'book' : 'books' }}
           </span>
-        </a>
+        </RouterLink>
       </li>
       <li>
         <button type="button" class="new-folder" @click="$emit('create')">
