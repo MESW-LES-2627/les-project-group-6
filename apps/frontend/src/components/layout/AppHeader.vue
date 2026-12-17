@@ -118,14 +118,7 @@ onBeforeUnmount(() => {
             <RouterLink role="menuitem" to="/settings" class="menu-item" @click="closeMenu()">
               Settings
             </RouterLink>
-            <RouterLink
-              role="menuitem"
-              to="/settings#privacy"
-              class="menu-item"
-              @click="closeMenu()"
-            >
-              Privacy
-            </RouterLink>
+            <a role="menuitem" href="#" class="menu-item" @click="closeMenu()">Privacy</a>
             <div class="menu-divider" role="separator"></div>
             <button type="button" role="menuitem" class="menu-item" @click="signOut">
               Sign out

@@ -137,13 +137,6 @@ describe('SettingsView (#285)', () => {
     wrapper.unmount();
   });
 
-  it('the Privacy menu item lands on the visibility choice', async () => {
-    const wrapper = await mountView('/settings#privacy');
-
-    expect(document.activeElement).toBe(wrapper.get('input[value="private"]').element);
-    wrapper.unmount();
-  });
-
   describe('password', () => {
     const passwordForm = (wrapper: Awaited<ReturnType<typeof mountView>>) =>
       wrapper.findAll('form')[1]!;

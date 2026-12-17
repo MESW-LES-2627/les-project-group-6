@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, reactive, ref } from 'vue';
-import { useRoute } from 'vue-router';
+import { computed, onMounted, reactive, ref } from 'vue';
 
 import PagePlate from '@/components/layout/PagePlate.vue';
 import { updateMe, type UpdateMePayload } from '@/services/api';
@@ -12,7 +11,6 @@ import { session } from '@/stores/session';
 const MAX_NAME = 255;
 
 type Visibility = 'public' | 'private';
-const route = useRoute();
 const me = session.state.me;
 
 /** What is saved now; the form compares against it to know what changed. */
@@ -116,13 +114,6 @@ onMounted(async () => {
   } catch {
     usesPassword.value = true;
   }
-  // The account menu's "Privacy" opens this page on the visibility choice.
-  if (route.hash === '#privacy') {
-    await nextTick();
-    const privacy = document.getElementById('privacy');
-    privacy?.scrollIntoView?.({ block: 'center' });
-    privacy?.querySelector<HTMLInputElement>('input:checked')?.focus();
-  }
 });
 </script>
 
@@ -160,7 +151,7 @@ onMounted(async () => {
             <small class="help">Your reading days and streak follow this time zone.</small>
           </label>
 
-          <fieldset id="privacy" class="field choices">
+          <fieldset class="field choices">
             <legend>Who can see your profile</legend>
             <label class="choice">
               <input v-model="profile.profileVisibility" type="radio" value="private" />
