@@ -38,6 +38,10 @@ import type { IReviewRepository } from '../features/review/review-repository.js'
 import type { ReviewQuery } from '../features/review/review-query.js';
 import { reviewRoutes } from '../features/review/review-routes.js';
 import { ReviewService } from '../features/review/review-service.js';
+import { ReadingGoalProgress } from '../features/reading/goal/goal-progress.js';
+import type { IReadingGoalRepository } from '../features/reading/goal/reading-goal-repository.js';
+import { readingGoalRoutes } from '../features/reading/goal/reading-goal-routes.js';
+import { ReadingGoalService } from '../features/reading/goal/reading-goal-service.js';
 import { readingStatusRoutes } from '../features/reading/status/reading-status-routes.js';
 import { ReadingStatusService } from '../features/reading/status/reading-status-service.js';
 import type { IChallengeGroupRepository } from '../features/groups/challenge/challenge-group-repository.js';
@@ -112,6 +116,8 @@ export interface ApiDependencies {
   readingSessionRepository?: IReadingSessionRepository;
   readingActivityQuery?: ReadingActivityQuery;
   readingProgressQuery?: ReadingProgressQuery;
+  /** The reader's yearly goals (#263, F-READ-05). */
+  readingGoalRepository?: IReadingGoalRepository;
   reviewRepository?: IReviewRepository;
   reviewQuery?: ReviewQuery;
   /** Friends' activity feed on the home page (F-SOC-03). */
@@ -278,7 +284,25 @@ export class ApiBuilder {
 
   /** Reading: library entries (status and progress) and timed sessions; both feed the streak. */
   withReading(): this {
-    const { bookRepository, readingStatusRepository, readingSessionRepository } = this.deps;
+    const {
+      bookRepository,
+      readingStatusRepository,
+      readingSessionRepository,
+      readingGoalRepository,
+      readingActivityQuery,
+      readingProgressQuery,
+    } = this.deps;
+    // Yearly goals: progress comes from the Reading context's read ports (#263).
+    if (readingGoalRepository && readingActivityQuery && readingProgressQuery) {
+      this.protectedRoutes.use(
+        readingGoalRoutes(
+          new ReadingGoalService(
+            readingGoalRepository,
+            new ReadingGoalProgress(readingActivityQuery, readingProgressQuery),
+          ),
+        ),
+      );
+    }
     if (!bookRepository) return this;
     const streakListeners = this.streaks ? [this.streaks] : [];
     const statuses = readingStatusRepository

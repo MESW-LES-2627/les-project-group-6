@@ -13,6 +13,7 @@ export * from './api/health';
 export * from './api/library';
 export * from './api/moderation';
 export * from './api/notifications';
+export * from './api/reading-goals';
 export * from './api/reading-sessions';
 export * from './api/reviews';
 export * from './api/social';

@@ -40,6 +40,7 @@ import { DrizzleFolderRepository } from './features/library/folders/folder-repos
 import { DrizzleTagRepository } from './features/library/tags/tag-repository.js';
 import { DrizzleReadingActivityQuery } from './features/reading/session/reading-activity-query.js';
 import { DrizzleReadingSessionRepository } from './features/reading/session/reading-session-repository.js';
+import { DrizzleReadingGoalRepository } from './features/reading/goal/reading-goal-repository.js';
 import { DrizzleReadingProgressQuery } from './features/reading/status/reading-progress-query.js';
 import { DrizzleActivityQuery } from './features/social/activity/activity-query.js';
 import { DrizzleReviewQuery } from './features/review/review-query.js';
@@ -95,6 +96,7 @@ const server = createApp({
   readingSessionRepository: new DrizzleReadingSessionRepository(db),
   readingActivityQuery,
   readingProgressQuery,
+  readingGoalRepository: new DrizzleReadingGoalRepository(db),
   reviewRepository: new DrizzleReviewRepository(db),
   reviewQuery: new DrizzleReviewQuery(db),
   activityQuery: new DrizzleActivityQuery(db),

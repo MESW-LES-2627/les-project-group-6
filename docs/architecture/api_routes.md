@@ -121,6 +121,18 @@ Tags are private to the reader. They are created on first use, stored in lower c
 | GET | `/me/reading-sessions/active` | Returns the reader's running session with elapsed seconds, or `204` if none (resume on reload). |
 | GET | `/me/reading-stats` | Returns the reader's totals: `totalMinutes` read and `sessionsCount`. |
 
+### Reading goals (`features/reading/goal/reading-goal-routes.ts`, #263, F-READ-05)
+
+The signed-in reader's private yearly goals: at most one in `books` and one in `minutes` per year, so at most two a year. A goal is `{ id, year, metric, target, progress, createdAt, updatedAt }`. It stores only the `target` (a whole number from 1 to 1,000,000); `progress` is worked out on every read, so no other module has to update it: for `books`, the books marked finished with a `finished_on` day in that year; for `minutes`, the counted minutes of the sessions that ended in that year (UTC years). A goal of another reader answers `404`, and a malformed id `400`.
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/profile/goals?year=` | Lists the reader's goals, newest year first and `books` before `minutes`; `year` keeps only that year (a non-year is `400`). |
+| POST | `/profile/goals` | Creates a goal (`metric` `books` or `minutes`, `target`) and returns it (`201`). The year defaults to the current UTC year. A second goal with the same year and metric answers `409 GOAL_EXISTS`. |
+| GET | `/profile/goals/:goalId` | Returns one of the reader's goals. |
+| PUT | `/profile/goals/:goalId` | Changes the goal's `target` (and/or `metric`, `year`) at any time, also once it is reached; at least one field, else `400`. Moving it onto a year and metric that already has a goal answers `409 GOAL_EXISTS`. |
+| DELETE | `/profile/goals/:goalId` | Deletes the goal (`204`). |
+
 ### Profile picture (`features/user/profile-photo-routes.ts`, #251, F-PROF-01)
 
 The reader's own picture, in the public `avatars` bucket (migration `0025`), following the [image upload](#image-uploads-217) flow. `GET /me`, `GET /users/:username`, `GET /users`, `GET /me/friends` and the challenge and book club standings carry `photoUrl`, `null` to show the initials.

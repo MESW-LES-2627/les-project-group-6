@@ -1,4 +1,4 @@
-// @req F-PROF-01 F-READ-04 F-GRP-04 F-PROF-02 F-SOC-01
+// @req F-PROF-01 F-READ-04 F-GRP-04 F-PROF-02 F-SOC-01 F-READ-05
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -42,6 +42,7 @@ const api = vi.hoisted(() => ({
   getFriendList: vi.fn<() => Promise<ApiFriend[]>>(async () => []),
   removeFriend: vi.fn<(userId: string) => Promise<void>>(async () => {}),
   updateMe: vi.fn<(payload: { profileVisibility: 'public' | 'private' }) => Promise<ApiMe>>(),
+  getReadingGoals: vi.fn<(year?: number) => Promise<unknown[]>>(async () => []),
 }));
 
 vi.mock('@/services/api', async (importOriginal) => ({
@@ -410,5 +411,16 @@ describe('ProfileView friends (F-SOC-01)', () => {
     expect(wrapper.get('#friends-title').text()).toBe('Friends');
     expect(wrapper.get('.friend').text()).toContain('Ana Silva');
     expect(wrapper.get('.friend').text()).toContain('@ana.silva');
+  });
+});
+
+describe('ProfileView reading goals (#263)', () => {
+  it("shows this year's goals as the last section of the profile", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+
+    const sections = wrapper.findAll('section');
+    expect(sections[sections.length - 1]!.attributes('aria-labelledby')).toBe('goals-title');
+    expect(api.getReadingGoals).toHaveBeenCalledWith(new Date().getUTCFullYear());
   });
 });
