@@ -691,3 +691,23 @@ Preserve the changes from origin/main and keep all #200 notification behavior.
 #### Explanation of Changes
 
 Wired the inbox into the protected social routes in `ApiBuilder`. Moved the notification calls into a module that uses the shared HTTP client and kept the deep links through main's Home facade. Regenerated the inbox migration as `0030` from the main snapshots and verified the upgrade on disposable PostgreSQL. [Iteration log](log.md#2026-12-16-merge-main-into-the-notification-branch-200-f-not-01)
+
+### 2026-12-16: First-visit welcome story before login (#220, F-ONB-01)
+
+- **Date:** 2026-12-16
+- **Author:** João Taveira
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** frontend, testing, docs
+
+#### Prompt
+
+```text
+faz me o planeamente de um onboarding em qeu apresentes o que é a nossa site, mas apenas da primeira vez em que abrimos o site, e que nos leva para o primeiro log in.
+```
+
+#### Explanation of Changes
+
+- Planned first, then built after approval. Choices made with the user: story slides like the recap, shown only when the root `/` is opened, English copy.
+- **Frontend:** a `/welcome` story of four plates (what Bookmarked is, timed sessions and streaks, reading together, badges and recaps) ending on sign-up or login; a `bookmarked.welcome-seen` flag in `localStorage`; the auth guard sends a signed-out first visit of `/` to it; `/login?mode=signup` opens the sign-up tab. Fixed a redirect loop found while trying it in the browser (a guard redirect keeps `redirectedFrom`).
+- **Tests and docs:** unit specs for the flag, the view, the guard and the sign-up tab, an e2e spec, the F-ONB-01 and F-AUTH-01 requirement text, and the iteration log.

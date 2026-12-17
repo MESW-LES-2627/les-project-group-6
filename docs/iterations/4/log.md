@@ -17,6 +17,7 @@ A running record of project work and decisions for iteration 4, with the newest 
 | Group privacy (F-GRP-01) | Built: the creator chooses Public or Invite only (default), migration `0027` stores it with `invite-only` for existing groups, public groups open to any signed-in reader and accept a join; the group page shows who can join and offers "Join this group" |
 | Book moderation (#180, #181, F-BOOK-02) | Implemented on `feat/book-moderation` (not merged): [ADR-0007](../../architecture/adr/0007-moderation-of-manually-added-books.md) accepted without the AI check. Moderation states, automatic checks (duplicate title, ISBN against Open Library), platform admin queue page and the creator's badge |
 | In-app notifications (#200, F-NOT-01) | Built locally. The header inbox shows friend requests, group invitations, and new messages from chats the reader does not have open. Read state persists. Staging verification is pending. |
+| First-visit welcome (#220, F-ONB-01 welcome step) | Built, PR open (not merged): a story of four plates at `/welcome`, shown once per browser to a signed-out visitor who opens `/`, ending on sign-up or login. The rest of F-ONB-01 (current book, import, goal) is not built |
 
 ## Next steps
 
@@ -30,6 +31,7 @@ A running record of project work and decisions for iteration 4, with the newest 
 - #254: add `badge-earned` events to the friends' feed once badges exist (a third `union all` branch in `DrizzleActivityQuery` and a new `kind`).
 - #180, #181: review PR #269, add its before/after screenshots, apply migrations `0028` and `0029` to staging, and grant `is_platform_admin` to the other team accounts that need it with SQL.
 - #200: after migration `0030` reaches staging, use two test accounts to verify the badge, exact invite-only invitation, chat delivery with two tabs and a reconnect, and read state after reload.
+- #220: add before/after screenshots of `/` for a signed-out visitor to the welcome story PR.
 
 ## Log
 
@@ -286,3 +288,13 @@ Applied the opportunities found by the [`decoupling-patterns`](../../../.claude/
 - In the [iteration 4 component diagram](../../oop_assets/component_diagram_iteration_4.png) ([Mermaid source](../../oop_assets/component_diagram_iteration_4.md)), the group invite and group membership services now point to both the Book club and the Book challenge services, with the same label for each: "invite friends" from [`GroupInviteService`](../../../apps/backend/src/features/groups/invite/group-invite-service.ts) and "join and leave" from [`GroupMembershipService`](../../../apps/backend/src/features/groups/group/group-membership-service.ts). Both services work on any group through the shared group roster, and the challenge page uses both ([`ChallengeGroupView`](../../../apps/frontend/src/views/ChallengeGroupView.vue)). Before, they only pointed to the book club, which suggested invites and joins were for clubs only.
 - The two «event» MemberJoined arrows to the Book club service were replaced by these labels. The book club still listens for MemberJoined (it adds the round's book to the new member's library); the diagram caption says so.
 - **Why:** the same service should look the same for both kinds of group. **Trade-off:** neither service calls the club or challenge service; the arrows show what the services are used for. **Rejected:** keeping the MemberJoined label on the club arrows only, since different labels for the same service read as different behaviour.
+
+### 2026-12-16: First-visit welcome story (#220, F-ONB-01 welcome step)
+
+- A visitor who opens the site at `/` for the first time in a browser now sees a short story of what Bookmarked is before login: four full-screen plates (what it is, timed sessions and streaks, challenges and book clubs, badges and recaps), the same form and motion as the recap story. The last plate links to "Create an account" (`/login?mode=signup`, which opens the sign-up tab) and "I already have an account"; Skip and Escape go straight to login.
+- **Decisions:**
+  - Only the root `/` is intercepted, and only when signed out. Links to `/login`, private pages and email links are never held up, so readers coming back from a confirmation or recovery email are not shown it, and the existing Playwright specs need no change.
+  - "Seen" is a `bookmarked.welcome-seen` flag in `localStorage`, set when the story opens, so a refresh or a closed tab never shows it again. If storage is blocked it counts as seen, so nobody is stuck on it. Rejected: a flag on the profile, because the visitor has no account yet.
+  - This is the welcome step of F-ONB-01 moved before login; the requirement now says so ([requirements.md](../../requirements/requirements.md), [features_priority.md](../../requirements/features_priority.md)). English, like the rest of the UI.
+- **Code:** [`WelcomeView.vue`](../../../apps/frontend/src/views/WelcomeView.vue), [`services/onboarding.ts`](../../../apps/frontend/src/services/onboarding.ts), the `/welcome` route and the guard in [`router/index.ts`](../../../apps/frontend/src/router/index.ts), and `?mode=signup` in [`LoginView.vue`](../../../apps/frontend/src/views/LoginView.vue).
+- **Tests:** frontend 857 passing, 97.2% line coverage. New specs for the flag, the story and the guard, plus [`e2e/welcome.spec.ts`](../../../apps/frontend/e2e/welcome.spec.ts) (first visit to sign-up, shown once, Skip).
