@@ -57,7 +57,7 @@ sign up → find or add a book → put it in my library → read with the timer
 | ID | Feature | Scope in Core |
 |---|---|---|
 | F-PROF-01 | Profile | Display name, username, books finished and in progress with ratings, books read, total minutes, current and longest streak, challenges won. **Cut:** badges, level, genre label, folders. |
-| F-PROF-02 | Privacy | One simple rule for Core: **my profile is visible to my friends only**. The public/private switch moves to Extras. |
+| F-PROF-02 | Privacy | One simple rule for Core: **my profile is visible to my friends only**. The public/private switch moves to Extras. Iteration 4 (#287): who can see each part (books, stats, reviews, friends list, activity, reading now), with public/private as shortcuts. |
 | F-SOC-01 | Friends | Send a request by exact username, accept or decline, remove a friend. **Cut:** invite by email. |
 
 ### Groups (challenge only)

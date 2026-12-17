@@ -691,3 +691,44 @@ Preserve the changes from origin/main and keep all #200 notification behavior.
 #### Explanation of Changes
 
 Wired the inbox into the protected social routes in `ApiBuilder`. Moved the notification calls into a module that uses the shared HTTP client and kept the deep links through main's Home facade. Regenerated the inbox migration as `0030` from the main snapshots and verified the upgrade on disposable PostgreSQL. [Iteration log](log.md#2026-12-16-merge-main-into-the-notification-branch-200-f-not-01)
+
+### 2026-12-17: Who can see each part of a profile (#287)
+
+- **Date:** 2026-12-17
+- **Author:** Vasco Gonçalves
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** database, backend, frontend, testing, docs
+
+#### Prompt
+
+The work was done in parts, one prompt per part, each building on the previous one.
+
+```text
+Go for that migration on the database, just a new column for the user table nothing more is needed, the main setting is kept while an attribute with JSON type is added and will store the value for each privacy subsetting
+```
+
+```text
+Now adapt the privacy endpoints to support the new privacy settings, we should be able to unpack the JSON values and pass them to be used by other routes to get directly a users settings on privacy.
+```
+
+```text
+Ok. Now we have the database set to also send out the json with the privacy settings and implementation on backend. We need to adapt the backend when a user requests info on another user we filter the information passed based on the privacy settings of the user the info is being requested about. Apply that on the backend only, meaning the filtering of requests to outside data should take into account the settings.
+```
+
+```text
+For the frontend. The content management on areas where users accessed each other areas should hide or show the widgets accordingly to privacy settings. Widgets are already modular so just do a mixed aproach between the public and private settings appearance. For the privacy page, make a basic one like settings with the selections only for each possible setting with the options for everyone, just friends or only the user.  
+```
+
+```text
+The reading now and activity should only have the options for friends and only me. For everyone should not be able to view that a random person is reading a book nor see a random review without a specific algorithm handling that. Remove the option for "everyone" on those in the privacy page settings and remove the checks for those options on the rest of the project.
+```
+
+```text
+Also keep the friends list part on the privacy settings but add it also in the seing the profile of other people, make the friends list of a user on its profile for other people to see according to theior privacy settings. Keep the same format as the frontend for the profile page, make sure to adjust the widget to not have the remove friend buttons and specific user actions.
+```
+
+#### Explanation of Changes
+
+The implementation was divided into parts and built incrementally, each part tested before the next. Created story #287 (estimate 8) with sub-issues #288 to #292. Added the `users.visibility` jsonb column with a check constraint, the `Visibility` value object and `CanSeeProfilePart` policy, and `visibility` on `GET`/`PATCH /me`. Applied the rule on the server to profiles, reviews and the public average, the friends' feed and "reading now". Added the Privacy page and per-part hiding on other readers' profiles. Limited activity and "reading now" to friends, showed the friends list on profiles, and gave the seed readers per-part settings after checking that the seed deletes no staging data. Updated F-PROF-02 and the API docs. [Iteration log](log.md#2026-12-17-who-can-see-each-part-of-a-profile-287-f-prof-02)
+

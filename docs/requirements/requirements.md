@@ -45,7 +45,7 @@ A quick list of everything the product does. Each item points to its detailed bu
     - number of books read, minutes read, current and longest streak
     - badges earned, level, and challenges won
     - folders and want-to-read books [F-PROF-01]
-- The profile can be private or public. Default: private. [F-PROF-02]
+- The user chooses who can see each part of their profile: only them, their friends, or everyone. Public and private are shortcuts that set every part at once. Default: private (friends). [F-PROF-02]
 - A new user can add all the books they already read. The app estimates the reading time of each one and adds it to the profile minutes, so the user doesn't start from zero. Estimated minutes never count in competitions. [F-PROF-03]
 - The profile shows a label based on the most-read genre, e.g. "Preferences: Fiction / Action", "Preferences: Romance". [F-PROF-04]
 - Optional: a fun reader persona based on time of day, genres and pace, e.g. "Night Owl Romance Reader", "Weekend Sci-Fi Marathoner". [F-PROF-05]
@@ -408,7 +408,7 @@ Feature: Library statuses
 2. Rating and comment are possible for books that are Finished, DNF, or In progress. **[Proposed default]**
 3. The user can edit or delete their own rating and comment.
 4. The rating and comment stay attached to the book in the user's profile.
-5. They count in the public average and public reviews only if the user's profile is public (see F-PROF-02 and Open question Q4).
+5. They count in the public average and public reviews only if the user shows their reviews to everyone (see F-PROF-02 and Open question Q4). A user who keeps their reviews to themselves is not shown to friends either.
 
 #### F-LIB-03 — Folders (shelves) · Must
 
@@ -640,11 +640,18 @@ Feature: Streaks
 
 **Rules**
 
-1. A profile is either **Private** or **Public**. Default: **Private**.
-2. **Public:** anyone in the app can find the profile in Explore and see its content.
-3. **Private:** the profile is not visible in Explore to non-friends. **[Proposed default: accepted friends can still see it — see Q3]**
-4. Group-related activity (scores on a leaderboard, chat messages) is always visible to the members of that group, whatever the profile setting.
-5. The user can change the setting at any time. The change applies immediately.
+1. The user chooses who can see each part of their profile (#287): **Only me**, **Friends** or **Everyone**.
+    - Books and shelves
+    - Reading stats and streak
+    - Ratings and reviews (on the profile and on book pages, including the public average)
+    - Friends list
+    - Activity in friends' feeds, and "reading now": **Only me** or **Friends** only. There is no public feed, so strangers never see them.
+2. Default: every part for **Friends** (a private profile).
+3. **Public** and **Private** are shortcuts. Public shows every part to everyone (activity and "reading now" to friends). Private shows every part to friends. A profile with mixed parts is neither.
+4. Name, username and picture are always visible, so readers can find and recognise each other. The owner always sees their whole profile.
+5. A part hidden from a viewer is never sent to them; the profile shows that it is private instead.
+6. Group-related activity (scores on a leaderboard, chat messages) is always visible to the members of that group, whatever the setting.
+7. The user can change the settings at any time, from the Privacy page. The change applies immediately.
 
 **Acceptance scenarios**
 
@@ -660,6 +667,24 @@ Feature: Profile privacy
     And I am not her friend
     When I search for "ana_reads" in Explore
     Then I do not see her profile content
+
+  Scenario: One part shown to everyone
+    Given "ana_reads" shows her books to everyone and her stats to friends
+    And I am not her friend
+    When I open her profile
+    Then I see her books
+    And I see that her reading stats are private
+
+  Scenario: A part kept to myself
+    Given "ana_reads" keeps her reviews to herself
+    And I am her friend
+    When I open "Dune", which she reviewed
+    Then I do not see her review
+    And her rating does not count in the public average
+
+  Scenario: Activity never reaches strangers
+    When I open the Privacy page
+    Then "Activity" and "Reading now" offer only "Only me" and "Friends"
 ```
 
 #### F-PROF-03 — Import books already read · Must
@@ -742,7 +767,7 @@ Feature: Friends
 **Rules**
 
 1. Explore lets the user search other users by name or username.
-2. Users with a public profile (and friends, see F-PROF-02) can be opened. Their profile shows books, minutes, badges, folders, etc.
+2. Any user's profile can be opened. It shows the parts the owner shares with the viewer (see F-PROF-02): books, minutes, reviews, friends, etc.
 3. From a profile, the user can send a friend request.
 
 #### F-SOC-03 — Activity feed · Should
@@ -1121,7 +1146,7 @@ Feature: Badges
 | Q1 | What exactly does Home show? | The list in F-HOME-01 |
 | Q2 | How are group points calculated? | Points = the group's win metric (F-GRP-05): 1 point per counted minute by default. Profile XP follows the table in F-GAM-03. |
 | Q3 | Can friends see a private profile? | Yes, friends can; strangers cannot |
-| Q4 | Do ratings from private profiles count in the public average? | No, only public profiles (as in the notes) |
+| Q4 | Do ratings from private profiles count in the public average? | No, only users who show their reviews to everyone (#287; first: only public profiles, as in the notes) |
 | Q5 | Monthly or yearly retrospective? | Both |
 | Q6 | Do imported (estimated) minutes count anywhere competitive? | No, profile only |
 | Q7 | Can sessions be added manually (e.g. "I read 30 min on paper yesterday")? | Allowed for the profile only, never for groups |
