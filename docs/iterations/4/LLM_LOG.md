@@ -399,6 +399,60 @@ Remove the Friends tab from the app and move the friends list and its implementa
 
 Extracted the friends list from `FriendsView.vue` into the new `FriendsList.vue` profile section and embedded it in `ProfileView.vue`; removed the **Friends** navigation item and the `/friends` route and deleted the old view. Moved its spec to the profile components, added a profile embedding test, and updated the header, router and deterministic e2e checks. Updated the frontend route table, the frontend and e2e guides, and the iteration log. [Iteration log](log.md#2026-12-14-friends-list-moves-onto-the-profile-185-f-soc-01)
 
+### 2026-12-14: Implement the in-app notification inbox (#200)
+
+- **Date:** 2026-12-14
+- **Author:** Segun Israel Adesanya
+- **Model:** GPT-6
+- **Tool:** Codex
+- **Domain:** database, backend, frontend, testing
+
+#### Prompt
+
+```text
+Implement GitHub issue #200 (F-NOT-01) in Bookmarked. Read AGENTS.md first
+and inspect the current frontend, backend, and test conventions. Work on
+feat/200-in-app-notifications from up-to-date main. Leave the changes
+local for my review.
+
+Acceptance criteria
+- A new friend request creates an in-app notification for the recipient
+  and increases their unread count.
+- A group invite creates a notification that opens the specific invite,
+  including when the group is invite-only.
+- A new group chat message notifies group members who do not have that
+  specific chat open. Opening it takes them to the chat.
+- Opening a notification marks it as read and decreases the unread
+  count. Read state persists after refresh.
+
+Implement in this order
+1. Add a migration and recipient-scoped endpoints for listing
+   notifications, getting the unread count, and marking one as read.
+2. Connect new friend requests to the notification service. Replace the
+   mocked badge in App.vue with real data and make the AppHeader bell
+   open an accessible notification list. Show new notifications while
+   the recipient is signed in, without requiring a manual refresh.
+3. Connect group invites. Reuse existing request and invite views and
+   actions. Handle items that have already been answered or removed.
+4. Connect newly saved user chat messages. Inspect the authenticated
+   Socket.IO room lifecycle and confirm it represents the target chat
+   being open. Handle multiple tabs and disconnects. Exclude the sender,
+   system messages, edits, and duplicate sends.
+5. Add targeted tests for the four acceptance scenarios, recipient
+   isolation, duplicate events, and marking the same item read twice.
+   Run the relevant backend and frontend checks and update the
+   applicable project docs and iteration logs.
+
+Keep the scope to the three event types in #200. Leave email, browser
+push, notification preferences, and the Friends page redesign out of
+this PR. Summarize the changes, tests run, and remaining staging checks.
+Do not commit, push, deploy, or open a PR.
+```
+
+#### Explanation of Changes
+
+Added migration 0030 and a recipient-scoped REST inbox. Connected friend requests, invites, and saved chat messages to transactional notification delivery. Reused the chat room lifecycle to suppress delivery across a reader's open tabs and reused the Home and Groups actions for the notification destinations. Replaced the header mock with an accessible bell and foreground polling. Added backend and frontend regression tests and left the changes local. [Iteration log](log.md#2026-12-14-in-app-notifications-for-requests-invitations-and-chat-200-f-not-01)
+
 ### 2026-12-15: ADR for moderating manually added books (#180, #181, F-BOOK-02)
 
 - **Date:** 2026-12-15
@@ -603,10 +657,45 @@ I want to use like gof
 
 Turned `ModerationCheck` into an abstract handler with a `next` link, `setNext()` and `handle()`, removed `ModerationChain`, made `DuplicateTitleCheck` and `IsbnCatalogCheck` extend it, and linked them with `setNext` in `ApiBuilder`. Rewrote the chain and listener unit tests for the linked form, and updated design.md §5.2.4, the ADR-0007 amendment and the iteration 4 class diagram source.
 
-### 2026-12-16: Reading badge backend and backfill (#219)
+### 2026-12-16: Reconcile notifications with main (#200)
 
 - **Date:** 2026-12-16
 - **Author:** Segun Israel Adesanya
+- **Model:** GPT-6
+- **Tool:** Codex
+- **Domain:** database, backend, frontend, testing
+
+#### Prompt
+
+```text
+Resolve the merge already in progress on feat/200-in-app-notifications.
+Preserve the changes from origin/main and keep all #200 notification behavior.
+
+- Keep main's ApiBuilder and wire the notification routes and dependencies
+  into it. Preserve notification delivery for friend requests, group
+  invitations, and chat messages.
+- Keep main's modular frontend API. Move the notification API calls into
+  a module and export them through services/api.ts. Preserve the bell
+  and the links to the existing request, invite, and chat views.
+- Preserve main's Drizzle journal and snapshots through 0029. Remove the
+  superseded feature-branch migration 0028_in_app_notifications.sql from
+  this merge and regenerate the notification migration from the merged
+  schema. The generated SQL should only add the notification schema.
+  Verify its timestamp is greater than 1797333407378.
+- Resolve the documentation conflicts, preserving both branches' entries
+  and updating the notification migration references.
+- Run the relevant checks with a local test database. Leave the merge
+  resolved for my review before committing, pushing, or touching staging.
+```
+
+#### Explanation of Changes
+
+Wired the inbox into the protected social routes in `ApiBuilder`. Moved the notification calls into a module that uses the shared HTTP client and kept the deep links through main's Home facade. Regenerated the inbox migration as `0030` from the main snapshots and verified the upgrade on disposable PostgreSQL. [Iteration log](log.md#2026-12-16-merge-main-into-the-notification-branch-200-f-not-01)
+
+### 2026-12-16: Reading badge backend and backfill (#219)
+
+- **Date:** 2026-12-16
+- **Author:** raindas
 - **Model:** GPT-6
 - **Tool:** Codex
 - **Domain:** backend, database, testing, docs
@@ -644,7 +733,7 @@ Added transactional badge awards and backfilled eligible readers. Added the auth
 ### 2026-12-16: Badges and achievements on reader profiles (#219)
 
 - **Date:** 2026-12-16
-- **Author:** Segun Israel Adesanya
+- **Author:** raindas
 - **Model:** GPT-6
 - **Tool:** Codex
 - **Domain:** frontend, testing, docs
@@ -670,6 +759,76 @@ requires. Leave changes local for review.
 #### Explanation of Changes
 
 Built a shared profile badge section using the profile styles and the existing API responses. The owner's catalogue shows conditions and progress for unearned badges. Visible reader profiles show earned awards only. Tests exercise date display, live progress and the visibility gate. The API docs explain how each profile uses the badge data.
+
+### 2026-12-16: Badge transaction review (PR #276)
+
+- **Date:** 2026-12-16
+- **Author:** raindas
+- **Model:** GPT-6
+- **Tool:** Codex
+- **Domain:** backend, database, testing, docs
+
+#### Prompt
+
+```text
+Address Robert's review comment on PR #276 for issue #219.
+Read AGENTS.md first. Work in the #219 review checkout.
+
+Move badge thresholds, eligibility, and award decisions from the SQL
+view and trigger function into TypeScript. Use Drizzle queries to read
+the existing book, streak, session, and club data. Keep PostgreSQL's
+award table, RLS, and unique reader-and-badge key.
+
+Inspect the existing status, session, auto-finish, and streak save paths.
+Make awards run within the transaction that saves the qualifying
+activity. Preserve safe concurrent awards, permanent earned dates, and
+idempotency. The existing SessionCompleted listeners are best-effort,
+so do not rely on them alone for a persisted award.
+
+Give existing readers an idempotent backfill that uses the same
+TypeScript rules. Document how it runs at release. Check whether
+0030_reading_badges.sql has been applied to any shared environment
+before changing it. If that is uncertain, flag it for review.
+
+Preserve profile visibility and the #219 API response. Run make check
+with a disposable local PostgreSQL database and test retry behavior,
+rollback, concurrent awards, and historical backfill. Leave changes
+local for review.
+```
+
+#### Explanation of Changes
+
+Moved badge rules to TypeScript and evaluated awards inside the qualifying save transactions. Added the backfill and a forward migration to retire the SQL objects while keeping the award table. Documented the unresolved shared migration history and the journal collision with notifications. Added integration tests for retries, rollback, concurrent finishes and historical eligibility.
+
+### 2026-12-16: Reconcile the badge migration with main (#219, PR #276)
+
+- **Date:** 2026-12-16
+- **Author:** raindas
+- **Model:** GPT-6
+- **Tool:** Codex
+- **Domain:** database, backend, testing, docs
+
+#### Prompt
+
+```text
+In the bookmarked-219-review checkout, reconcile the #219 review fix
+with the latest origin/main. Preserve the current uncommitted TypeScript
+changes. I verified that the original badge migration was not applied
+to any relevant shared database.
+
+Keep main's 0030_in_app_notifications SQL, snapshot, and journal entry.
+Fold the two unshipped #219 migrations into a single badge migration at
+the next available index. It should create the final badge award table,
+constraints, and RLS. Keep badge rules and backfill in TypeScript.
+
+Regenerate the Drizzle metadata from the updated base. Update the docs
+and run the migration chain, badge backfill, and make check against a
+fresh disposable PostgreSQL database. Leave changes local for review.
+```
+
+#### Explanation of Changes
+
+Merged the notifications base, generated the table-only badge migration and metadata after it, and restored the uncommitted TypeScript review changes. Updated the release instructions for the consolidated migration and backfill.
 
 ### 2026-12-16: Secret reading badges (#244)
 
@@ -749,3 +908,95 @@ local for review.
 #### Explanation of Changes
 
 Extended the shared badge section to render generic locked slots and earned secret details. Added earned-only filtering to reader profiles. The API supplies each earned secret's SVG as an image URL, keeping the artwork on the backend. Added frontend render tests and an API assertion for the earned image.
+
+### 2026-12-17: Verify notifications-only upgrade (#219, PR #276)
+
+- **Date:** 2026-12-17
+- **Author:** raindas
+- **Model:** GPT-6
+- **Tool:** Codex
+- **Domain:** database, testing, docs
+
+#### Prompt
+
+```text
+Continue the #219 review fix in this worktree. Preserve the current
+uncommitted TypeScript changes and bring in the latest origin/main.
+
+I verified that staging has the notifications table, has no badge_awards
+table, and has no journal entry for the original badge migration.
+
+Keep main's 0030_in_app_notifications migration and metadata. Replace
+the two unshipped badge migrations with one migration at the next
+available index. Generate it against main's latest snapshot so it
+creates the final badge award table and constraints with RLS enabled.
+Keep the award rules and historical backfill in TypeScript.
+
+Verify the migration on a fresh local database and on a local database
+already migrated through notifications. Run the backfill twice to check
+that it preserves award dates and creates no duplicates, then run
+make check. Leave the changes local for review.
+```
+
+#### Explanation of Changes
+
+Confirmed the latest origin/main was already merged, regenerated the badge snapshot from the final schema, and verified the fresh-install and notifications-only upgrade paths. Checked the backfill for idempotency and preserved the pending TypeScript changes.
+
+### 2026-12-17: Integrate secret badges with the reviewed badge architecture (#244)
+
+- **Date:** 2026-12-17
+- **Author:** raindas
+- **Model:** GPT-6
+- **Tool:** Codex
+- **Domain:** backend, database, frontend testing, docs
+
+#### Prompt
+
+```text
+Continue issue #244 on feat/244-secret-badges.
+
+Resolve the merge already in progress with the updated #219 branch
+(origin/feat/219-badges-achievements).
+
+Robert's review required moving badge logic from PostgreSQL triggers,
+views and functions into TypeScript. Issue #219 now implements this
+using badge-rules.ts, badge-activity-query.ts and
+badge-award-repository.ts.
+
+Integrate Night Reader, Early Bird and Comeback into that architecture.
+
+Requirements:
+- Night Reader: session ends between 00:00 inclusive and 04:00 exclusive.
+- Early Bird: session ends between 04:00 inclusive and 06:00 exclusive.
+- Both use the reader's saved timezone and persisted session end time.
+- Comeback: at least 30 elapsed days since the previous completed
+  session ended. Exclude the current session and first-time readers.
+- Award secret badges only when a qualifying session is completed.
+- Historical sessions can establish the Comeback gap, but the #219
+  release backfill must not unlock secret badges.
+- Award each badge only once and preserve the original earned date.
+- Reuse #219's transaction and reader-locking mechanism.
+
+Preserve the existing #244 frontend behavior:
+- Unearned secrets appear as "???" on the owner's profile.
+- API responses reveal no secret names, conditions, icons or badge IDs.
+- Earned secrets reveal their full details.
+- Other readers see only earned badges, subject to profile visibility.
+
+Migration requirements:
+- Preserve main's 0030 notifications migration.
+- Preserve #219's 0031 reading badges migration and metadata.
+- Remove #244's unshipped SQL trigger migration.
+- Generate a new migration at the next available index if a database
+  index or other structural change is needed.
+- Keep badge business rules in TypeScript.
+
+Update the backend and frontend tests, API documentation, and
+Iteration 4 logs according to AGENTS.md.
+
+Leave the merge resolved locally for review before committing or pushing.
+```
+
+#### Explanation of Changes
+
+Integrated the secret badge rules and metadata with the reviewed TypeScript catalogue, Drizzle activity queries and reader-locked award transaction. The first persisted completion of an active session evaluates secret eligibility and saves the original session end as the earned date. Existing completed history is used for gap calculation and the visible badge backfill stays independent. Regenerated the session history index at migration 0032 and combined the backend and frontend tests and documentation from both branches.

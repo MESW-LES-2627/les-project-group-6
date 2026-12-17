@@ -155,15 +155,22 @@ describe('ProfileView reader and books', () => {
   });
 
   it('uses the opaque secret placeholder with a generic icon and no details', async () => {
-    api.getBadges.mockResolvedValueOnce([{ id: 'opaque-slot', name: '???', earnedAt: null }]);
+    api.getBadges.mockResolvedValueOnce([
+      { id: 'opaque-slot-a', name: '???', earnedAt: null },
+      { id: 'opaque-slot-b', name: '???', earnedAt: null },
+      { id: 'opaque-slot-c', name: '???', earnedAt: null },
+    ]);
 
     const wrapper = mountView();
     await flushPromises();
 
-    const card = wrapper.get('section[aria-labelledby="achievements-title"] li');
-    expect(card.text()).toBe('???');
-    expect(card.get('svg.locked-icon').attributes('aria-hidden')).toBe('true');
-    expect(card.find('img, .note, .progress, time').exists()).toBe(false);
+    const cards = wrapper.findAll('section[aria-labelledby="achievements-title"] li');
+    expect(cards).toHaveLength(3);
+    for (const card of cards) {
+      expect(card.text()).toBe('???');
+      expect(card.get('svg.locked-icon').attributes('aria-hidden')).toBe('true');
+      expect(card.find('img, .note, .progress, time').exists()).toBe(false);
+    }
   });
 
   it('shows the icon, condition and earned date supplied by the API after a secret unlocks', async () => {

@@ -1,11 +1,13 @@
 // @req F-GAM-01 F-PROF-02
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { after, beforeEach, describe, test } from 'node:test';
 import { createApp } from '../../src/app.js';
 import { createDb } from '../../src/database/pool.js';
+import { BookId } from '../../src/features/book/book.js';
+import { ReadingSession } from '../../src/features/reading/session/reading-session.js';
 import { DrizzleBookRepository } from '../../src/features/book/book-repository.js';
 import { DrizzleReadingSessionRepository } from '../../src/features/reading/session/reading-session-repository.js';
+import { ReadingStatus } from '../../src/features/reading/status/reading-status.js';
 import { DrizzleReadingStatusRepository } from '../../src/features/reading/status/reading-status-repository.js';
 import { DrizzleFriendRepository } from '../../src/features/social/friend/friend-repository.js';
 import { Friendship } from '../../src/features/social/friend/friend.js';
@@ -14,6 +16,8 @@ import {
   type BadgeCatalogueEntry,
   type BadgeProgress,
 } from '../../src/features/statistics/badge-query.js';
+import { backfillBadges } from '../../src/features/statistics/badge-award-repository.js';
+import { ReadingStreak } from '../../src/features/statistics/reading-streak.js';
 import { DrizzleStreakRepository } from '../../src/features/statistics/streak-repository.js';
 import { DrizzleUserRepository } from '../../src/features/user/user-repository.js';
 import type { UserProfileView } from '../../src/features/user/user-service.js';
@@ -29,7 +33,7 @@ const STRANGER = '21900000-0000-4000-8000-000000000003';
 const TABLES = ['users', 'books', 'groups'];
 const SECRET_IDS = ['night-reader', 'early-bird', 'comeback'];
 const DAY_MS = 24 * 60 * 60 * 1000;
-const LISBON_SUMMER = `${new Date().getUTCFullYear() + 1}-07-01`;
+const LISBON_SUMMER = '2027-07-01';
 
 describe('Reading badges (F-GAM-01)', () => {
   const pool = createTestPool();
@@ -181,8 +185,8 @@ describe('Reading badges (F-GAM-01)', () => {
       );
       const mine = await catalogue(url);
       assert.equal(mine.length, 10);
-      const first = mine.find(({ id }) => id === 'first-book')!;
-      assert.ok(first.earnedAt && 'description' in first);
+      const first = await badge(url, 'first-book');
+      assert.ok(first.earnedAt);
       assert.equal((await profile(url, STRANGER)).badges, null);
       const expected = [
         {
@@ -264,84 +268,196 @@ describe('Reading badges (F-GAM-01)', () => {
     });
   });
 
-  test('the migration awards existing readers from saved records, including expired streaks', async () => {
-    const migration = await readFile(
-      new URL('../../src/database/migrations/0030_reading_badges.sql', import.meta.url),
-      'utf8',
+  test('two concurrent finishes that together reach ten books record one award', async () => {
+    const books = await addBooks(10);
+    await pool.query(
+      `INSERT INTO reading_status (user_id, book_id, status)
+       SELECT $1, book_id, 'finished' FROM unnest($2::uuid[]) AS book_id`,
+      [READER, books.slice(0, 8)],
     );
-    const books = await addBooks(12);
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN');
-      // Recreate the pre-migration schema for this transaction only.
-      await client.query(`
-        DROP FUNCTION public.award_reading_badges() CASCADE;
-        DROP VIEW public.reader_badge_eligibility;
-        DROP TABLE public.badge_awards;
-        ALTER TABLE public.reading_sessions DISABLE TRIGGER award_secret_badges_for_session;
-      `);
-      await client.query(
-        `INSERT INTO reading_status (user_id, book_id, status, finished_on)
-         SELECT $1, book_id, 'finished', '2026-11-15' FROM unnest($2::uuid[]) AS book_id`,
-        [READER, books],
-      );
-      await client.query(
-        `WITH club_group AS (
-           INSERT INTO groups (name, description, kind, admin_id) VALUES ('Club', '', 'book-club', $1)
-           RETURNING id
-         ), club AS (
-           INSERT INTO book_clubs (group_id) SELECT id FROM club_group RETURNING group_id
-         ), membership AS (
-           INSERT INTO member (group_id, user_id, joined_at)
-           SELECT group_id, $1, '2026-11-12 12:00Z' FROM club
-         )
-         INSERT INTO book_club_rounds (book_club_id, book_id, round_number, start, deadline)
-         SELECT group_id, $2, 1, '2026-11-10', '2026-11-17' FROM club`,
-        [READER, books[0]],
-      );
-      await client.query(
-        `UPDATE users SET current_streak = 0, longest_streak = 30,
-         last_read_date = (now() AT TIME ZONE 'UTC')::date - 10 WHERE id = $1`,
-        [READER],
-      );
-      await client.query(
-        `INSERT INTO reading_sessions (user_id, book_id, started_at, ended_at, counted_minutes)
-         VALUES ($1, $3, now() - interval '23 hours', now() - interval '11 hours', 720),
-                ($1, $3, now() - interval '6 hours', now(), 280),
-                ($2, $3, now(), NULL, 1000)`,
-        [READER, STRANGER, books[0]],
-      );
-      await client.query(migration);
-      const { rows } = await client.query<{ badge_id: string; earned_at: Date; user_id: string }>(
-        'SELECT badge_id, earned_at, user_id FROM badge_awards ORDER BY badge_id',
+
+    await withApp(app, async (url) => {
+      const results = await Promise.all(
+        books
+          .slice(8)
+          .map((bookId) => call(url, 'PUT', `/library/${bookId}`, READER, { status: 'finished' })),
       );
       assert.deepEqual(
-        rows.map(({ badge_id }) => badge_id),
-        [
-          'first-book',
-          'group-reader',
-          'marathon',
-          'month-master',
-          'ten-books',
-          'thousand-minutes',
-          'week-warrior',
-        ],
+        results.map(({ status }) => status),
+        [200, 200],
       );
-      assert.ok(
-        rows.every(({ earned_at, user_id }) => earned_at instanceof Date && user_id === READER),
+      const tenBooks = await badge(url, 'ten-books');
+      assert.equal(tenBooks.progress, 10);
+      assert.ok(tenBooks.earnedAt);
+      assert.equal(
+        (await profile(url, READER)).badges?.filter(({ id }) => id === 'ten-books').length,
+        1,
       );
-    } finally {
-      await client.query('ROLLBACK');
-      client.release();
-    }
+    });
   });
 
-  const completedSession = (bookId: string, endedAt: Date) =>
-    pool.query(
-      `INSERT INTO reading_sessions (user_id, book_id, started_at, ended_at, counted_minutes)
-       VALUES ($1, $2, $3::timestamptz - interval '10 minutes', $3, 10)`,
-      [READER, bookId, endedAt],
+  test('a finished book and its award roll back together', async () => {
+    const [bookId] = await addBooks(1);
+    const reader = UserId.of(READER);
+    const book = BookId.of(bookId);
+    const status = ReadingStatus.create(reader, book);
+    status.changeStatus('finished', null);
+
+    await assert.rejects(
+      db.transaction(async (tx) => {
+        await new DrizzleReadingStatusRepository(tx).save(status);
+        assert.equal(
+          (await new DrizzleReadingStatusRepository(tx).findByUserAndBook(reader, book))?.status,
+          'finished',
+        );
+        assert.equal((await new DrizzleBadgeQuery(tx).earnedFor(reader))[0]?.id, 'first-book');
+        throw new Error('test rollback');
+      }),
+      /test rollback/,
     );
+    assert.equal(
+      await new DrizzleReadingStatusRepository(db).findByUserAndBook(reader, book),
+      null,
+    );
+    assert.deepEqual(await new DrizzleBadgeQuery(db).earnedFor(reader), []);
+  });
+
+  test('a rejected session award rolls back the finish and allows a retry', async (t) => {
+    t.mock.method(console, 'error', () => {});
+    const [bookId] = await addBooks(1);
+    const {
+      rows: [session],
+    } = await pool.query<{ id: string }>(
+      `INSERT INTO reading_sessions (user_id, book_id, started_at)
+       VALUES ($1, $2, now() - interval '3 hours 1 minute') RETURNING id`,
+      [READER, bookId],
+    );
+    assert.ok(session);
+    await withApp(app, async (url) => {
+      const finish = () => call(url, 'PATCH', `/reading-sessions/${session.id}/finish`, READER);
+      await pool.query(
+        "ALTER TABLE badge_awards ADD CONSTRAINT test_reject_marathon CHECK (badge_id <> 'marathon')",
+      );
+      try {
+        assert.equal((await finish()).status, 500);
+        const { rows } = await pool.query<{ ended_at: Date | null }>(
+          'SELECT ended_at FROM reading_sessions WHERE id = $1',
+          [session.id],
+        );
+        assert.equal(rows[0]?.ended_at, null);
+        assert.equal((await badge(url, 'marathon')).earnedAt, null);
+      } finally {
+        await pool.query('ALTER TABLE badge_awards DROP CONSTRAINT test_reject_marathon');
+      }
+      const retries = await Promise.all([finish(), finish()]);
+      assert.deepEqual(retries.map(({ status }) => status).sort(), [200, 409]);
+      const award = await badge(url, 'marathon');
+      assert.ok(award.earnedAt);
+      assert.equal((await finish()).status, 409);
+      assert.deepEqual(await badge(url, 'marathon'), award);
+    });
+  });
+
+  test('a streak and its badge both roll back with the streak save transaction', async () => {
+    const reader = UserId.of(READER);
+    const streak = ReadingStreak.reconstitute({
+      userId: reader,
+      streakType: 'daily',
+      currentStreak: 7,
+      longestStreak: 7,
+      lastReadDate: '2026-11-15',
+    });
+    await assert.rejects(
+      db.transaction(async (tx) => {
+        await new DrizzleStreakRepository(tx).save(streak);
+        assert.equal((await new DrizzleBadgeQuery(tx).earnedFor(reader))[0]?.id, 'week-warrior');
+        throw new Error('test rollback');
+      }),
+      /test rollback/,
+    );
+    assert.equal((await new DrizzleStreakRepository(db).findByUser(reader)).longestStreak, 0);
+    assert.deepEqual(await new DrizzleBadgeQuery(db).earnedFor(reader), []);
+  });
+
+  test('the TypeScript backfill awards historical progress once and preserves legacy earned dates', async () => {
+    const books = await addBooks(12);
+    await pool.query(
+      `INSERT INTO reading_status (user_id, book_id, status, finished_on)
+       SELECT $1, book_id, 'finished', '2026-11-15' FROM unnest($2::uuid[]) AS book_id`,
+      [READER, books],
+    );
+    await pool.query(
+      `WITH club_group AS (
+         INSERT INTO groups (name, description, kind, admin_id) VALUES ('Club', '', 'book-club', $1)
+         RETURNING id
+       ), club AS (
+         INSERT INTO book_clubs (group_id) SELECT id FROM club_group RETURNING group_id
+       ), membership AS (
+         INSERT INTO member (group_id, user_id, joined_at)
+         SELECT group_id, $1, '2026-11-12 12:00Z' FROM club
+       )
+       INSERT INTO book_club_rounds (book_club_id, book_id, round_number, start, deadline)
+       SELECT group_id, $2, 1, '2026-11-10', '2026-11-17' FROM club`,
+      [READER, books[0]],
+    );
+    await pool.query(
+      `UPDATE users SET current_streak = 0, longest_streak = 30,
+       last_read_date = (now() AT TIME ZONE 'UTC')::date - 10 WHERE id = $1`,
+      [READER],
+    );
+    await pool.query(
+      `INSERT INTO reading_sessions (user_id, book_id, started_at, ended_at, counted_minutes)
+       VALUES ($1, $3, now() - interval '23 hours', now() - interval '11 hours', 720),
+              ($1, $3, now() - interval '6 hours', now(), 280),
+              ($2, $3, now(), NULL, 1000)`,
+      [READER, STRANGER, books[0]],
+    );
+    const legacyDate = new Date('2026-11-17T00:00:00Z');
+    await pool.query(
+      "INSERT INTO badge_awards (user_id, badge_id, earned_at) VALUES ($1, 'first-book', $2)",
+      [READER, legacyDate],
+    );
+    const awards = () =>
+      pool.query<{ badge_id: string; earned_at: Date; user_id: string }>(
+        'SELECT badge_id, earned_at, user_id FROM badge_awards ORDER BY badge_id',
+      );
+    assert.equal((await awards()).rowCount, 1);
+
+    assert.deepEqual(await backfillBadges(db), { readers: 3, awards: 6 });
+    const firstRun = (await awards()).rows;
+    assert.deepEqual(
+      firstRun.map(({ badge_id }) => badge_id),
+      [
+        'first-book',
+        'group-reader',
+        'marathon',
+        'month-master',
+        'ten-books',
+        'thousand-minutes',
+        'week-warrior',
+      ],
+    );
+    assert.ok(
+      firstRun.every(({ earned_at, user_id }) => earned_at instanceof Date && user_id === READER),
+    );
+    assert.deepEqual(firstRun[0]?.earned_at, legacyDate);
+
+    assert.deepEqual(await backfillBadges(db), { readers: 3, awards: 0 });
+    assert.deepEqual((await awards()).rows, firstRun);
+  });
+
+  const completedSession = async (bookId: string, endedAt: Date) => {
+    const reader = UserId.of(READER);
+    const session = ReadingSession.start(
+      reader,
+      BookId.of(bookId),
+      new Date(endedAt.getTime() - 600_000),
+    );
+    const repository = new DrizzleReadingSessionRepository(db);
+    await repository.save(session);
+    session.finish(reader, endedAt);
+    await repository.save(session);
+  };
 
   const secretAwards = async () => {
     const { rows } = await pool.query<{ badge_id: string; earned_at: Date }>(
@@ -398,54 +514,32 @@ describe('Reading badges (F-GAM-01)', () => {
     assert.ok((await secretAwards()).some(({ badge_id }) => badge_id === 'comeback'));
   });
 
-  test('the secret migration skips past completions and uses them for a later Comeback', async () => {
-    const migration = await readFile(
-      new URL('../../src/database/migrations/0031_secret_reading_badges.sql', import.meta.url),
-      'utf8',
-    );
+  test('release backfill ignores historical secret eligibility and history establishes a later Comeback', async () => {
     const [bookId] = await addBooks(1);
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN');
-      await client.query(`
-        DROP FUNCTION public.award_secret_reading_badges() CASCADE;
-        DROP INDEX public.reading_sessions_reader_end_idx;
-      `);
-      const historicalFinish = new Date(Date.now() - 31 * DAY_MS);
-      historicalFinish.setUTCHours(1, 0, 0, 0); // qualifies for Night Reader at any Lisbon offset
-      const {
-        rows: [historical],
-      } = await client.query<{ id: string }>(
-        `INSERT INTO reading_sessions (user_id, book_id, started_at, ended_at)
-         VALUES ($1, $2, $3::timestamptz - interval '10 minutes', $3) RETURNING id`,
-        [READER, bookId, historicalFinish],
-      );
-      assert.ok(historical);
-      await client.query(migration);
-      await client.query('UPDATE reading_sessions SET ended_at = ended_at WHERE id = $1', [
-        historical.id,
-      ]);
-      const afterRelease = new Date(Date.now() + DAY_MS);
-      afterRelease.setUTCHours(12, 0, 0, 0);
-      await client.query(
-        `INSERT INTO reading_sessions (user_id, book_id, started_at, ended_at)
-         VALUES ($1, $2, $3::timestamptz - interval '10 minutes', $3),
-                ($1, $2, $4::timestamptz - interval '10 minutes', $4)`,
-        [READER, bookId, historicalFinish, afterRelease],
-      );
-      await client.query('UPDATE reading_sessions SET ended_at = $2 WHERE id = $1', [
-        historical.id,
-        new Date(`${LISBON_SUMMER}T00:40:00+01:00`),
-      ]);
-      const awards = await client.query<{ badge_id: string; earned_at: Date }>(
-        'SELECT badge_id, earned_at FROM badge_awards WHERE user_id = $1',
-        [READER],
-      );
-      assert.deepEqual(awards.rows, [{ badge_id: 'comeback', earned_at: afterRelease }]);
-    } finally {
-      await client.query('ROLLBACK');
-      client.release();
+    assert.ok(bookId);
+    const endedAt = new Date('2027-07-01T12:00:00Z');
+    await pool.query(
+      `INSERT INTO reading_sessions (user_id, book_id, started_at, ended_at, counted_minutes)
+       VALUES ($1, $2, '2027-04-01T00:00Z', '2027-04-01T00:10Z', 10),
+              ($1, $2, '2027-05-31T04:00Z', '2027-05-31T04:10Z', 10)`,
+      [READER, bookId],
+    );
+    for (let run = 0; run < 2; run++) {
+      assert.deepEqual(await backfillBadges(db), { readers: 3, awards: 0 });
+      assert.deepEqual(await secretAwards(), []);
     }
+
+    const historical = ReadingSession.start(
+      UserId.of(READER),
+      BookId.of(bookId),
+      new Date('2027-05-31T04:20Z'),
+    );
+    historical.finish(UserId.of(READER), new Date('2027-05-31T04:30Z'));
+    await new DrizzleReadingSessionRepository(db).save(historical);
+    assert.deepEqual(await secretAwards(), []);
+
+    await completedSession(bookId, endedAt);
+    assert.deepEqual(await secretAwards(), [{ badge_id: 'comeback', earned_at: endedAt }]);
   });
 
   test('the catalogue masks secrets until earned, and retrying a finish keeps the award', async (t) => {
@@ -477,7 +571,22 @@ describe('Reading badges (F-GAM-01)', () => {
       assert.deepEqual((await profile(url, STRANGER)).badges, []);
 
       const finish = () => call(url, 'PATCH', `/reading-sessions/${session.id}/finish`, READER);
-      assert.equal((await finish()).status, 200);
+      t.mock.method(console, 'error', () => {});
+      await pool.query(
+        "ALTER TABLE badge_awards ADD CONSTRAINT test_reject_night CHECK (badge_id <> 'night-reader')",
+      );
+      try {
+        assert.equal((await finish()).status, 500);
+        const { rows } = await pool.query('SELECT ended_at FROM reading_sessions WHERE id = $1', [
+          session.id,
+        ]);
+        assert.equal(rows[0]?.ended_at, null);
+        assert.deepEqual(await secretAwards(), []);
+      } finally {
+        await pool.query('ALTER TABLE badge_awards DROP CONSTRAINT test_reject_night');
+      }
+      const retries = await Promise.all([finish(), finish()]);
+      assert.deepEqual(retries.map(({ status }) => status).sort(), [200, 409]);
       const unlocked = await badge(url, 'night-reader');
       assert.match(unlocked.iconUrl ?? '', /^data:image\/svg\+xml,%3Csvg/);
       const earned = {

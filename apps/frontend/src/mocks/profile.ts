@@ -1,7 +1,6 @@
 import type { Book, CoverStyle, UnbuiltProfileSections } from '@/types/profile';
 
-// Mock data only for the profile sections whose features are not built yet: the unread
-// notification count (F-NOTIF), the chapter and XP level and the monthly recap.
+// The profile still uses mock data for the chapter, XP level and monthly recap.
 // The user, books, shelf, folders, streak, reading time and challenges won come from the
 // API. Remove each part when its endpoint exists.
 
@@ -10,7 +9,6 @@ function book(id: string, title: string, author: string, cover: CoverStyle): Boo
 }
 
 export const mockProfile: UnbuiltProfileSections = {
-  unreadNotifications: 3,
   chapter: {
     number: 'VII',
     title: 'The Quiet Explorer',

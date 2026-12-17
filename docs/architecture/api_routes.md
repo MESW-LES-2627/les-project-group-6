@@ -36,9 +36,11 @@ Wiring: [`apps/backend/src/api/api-builder.ts`](../../apps/backend/src/api/api-b
 
 `/profile` reads `GET /me/badges`. Earned badges show the UTC calendar date from `earnedAt`. Unearned visible badges show `description` and progress such as `4/7 days` from `progress`, `target` and `unit`. Locked secret badges use the API's opaque key and `???` label with a generic lock icon. Earned secret cards display the API's image from `iconUrl` and the unlock condition from `description`.
 
-Secret badges (#244) unlock on the first completed save of a timed session with an end time after the migration cutoff. Each unlocked secret reports one qualifying session (`progress: 1`, `target: 1`, `unit: "sessions"`). It uses the real badge ID and the saved session end time as `earnedAt`. Later sessions preserve that timestamp. Comeback can use sessions completed before the cutoff as its earlier session.
+Secret badges (#244) unlock when a saved active timer is completed by the backend after release, using the persisted session end and reader timezone. Each unlocked secret reports one qualifying session (`progress: 1`, `target: 1`, `unit: "sessions"`). It uses the real badge ID and the saved session end time as `earnedAt`. Later sessions preserve that timestamp. Comeback uses the latest earlier completed session, including history saved before release.
 
 `/users/:username` reads `badges` from the existing profile response. Visible profiles receive earned awards only. The view uses the same earned cards as the owner, including `iconUrl` and `description` for earned secret badges. The section has an empty state for `[]`. Profiles with `isVisible: false` omit the section.
+
+Badge eligibility and thresholds are defined in the backend. A qualifying reading status, session or streak save commits its new awards in the same transaction. The release backfill uses the seven visible badge rules and leaves secret slots locked until a qualifying timer is completed. See the [release command](../../README.md#production-deploy-and-versions).
 
 ### Books (`features/book/book-routes.ts`)
 
@@ -160,6 +162,18 @@ The home page's "From your circle" feed includes events from accepted friends. A
 |---|---|---|
 | GET | `/me/activity` | Friends' events, newest first: `200 { events: [{ id, kind, occurredAt, actor: { id, username, displayName, photoUrl }, book: { id, title, coverUrl }, rating }], nextCursor }`. Optional `limit` (1 to 50, default 10) and `cursor` (the previous page's `nextCursor`, keyset pagination); `nextCursor` is `null` on the last page. A malformed cursor or limit is `400`. |
 
+### In-app notifications (#200, F-NOT-01)
+
+The inbox belongs to the signed-in reader. New friend requests, group invitations, and newly saved user messages can create entries. Each recipient gets at most one entry per event. The inbox carries the sender and group labels but omits chat text and attachments.
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/me/notifications` | Returns `{ items, nextCursor }` with up to 30 entries, newest first. Each entry has `id`, `kind` (`friend-request`, `group-invite`, or `chat-message`), `sourceId`, nullable `actorName`, `groupId`, `groupName`, ISO `createdAt`, and nullable ISO `readAt`. Pass `?before=<nextCursor>` for older entries. An unknown or another reader's cursor returns `404`. |
+| GET | `/me/notifications/unread-count` | Returns `{ count }` for the reader's entries where `readAt` is null. |
+| PATCH | `/me/notifications/:id/read` | Marks an entry read and returns `{ readAt }`. Repeated calls return the original read timestamp. An unknown or another reader's notification returns `404`. |
+
+The bell refreshes every 10 seconds in the foreground and on window focus. Opening an entry marks it read before navigating. Friend requests open `/home?friendRequest=<sourceId>`. Invitations open `/groups?invite=<sourceId>`, including for invite-only groups, and reuse the pending invite actions. Chat entries open `/groups/<groupId>#conversation-title`.
+
 ### Challenge groups (`features/groups/challenge/challenge-group-routes.ts`)
 
 | Method | Path | Description |
@@ -276,6 +290,8 @@ The chat uses **Socket.IO** on the same host and port as the HTTP API. The socke
 2. It opens the socket and emits `group:join`. Rooms are lost when the connection drops, so the client joins again on every `connect`.
 3. After each successful join, the client fetches what it missed with `GET ...?after=<last seq>`.
 4. New messages, edits and deletions arrive as `message:new` / `message:edited` / `message:deleted`. The client dedupes by `id` and `clientId` (its own sends) and orders by `seq`; an edit replaces the stored item with the same `id`.
+
+For in-app notifications, a chat is open while any authenticated tab has joined that group's room. The chat component joins when it mounts and disconnects on unmount. Leaving a group removes all of the reader's tabs from that room. An open chat in another group has no effect. The server checks room membership when saving a new user message and skips the sender and readers already in that room. System messages, edits and send retries do not create inbox entries.
 
 ## Frontend routes (Vue Router)
 

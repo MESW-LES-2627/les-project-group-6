@@ -290,7 +290,8 @@ describe('UserView', () => {
           iconUrl,
         },
         // Simulate a stray catalogue entry in a response that should only contain awards.
-        { id: 'opaque-slot', name: '???', earnedAt: null },
+        { id: 'opaque-slot-a', name: '???', earnedAt: null },
+        { id: 'opaque-slot-b', name: '???', earnedAt: null },
       ],
     } as ApiUserProfile);
 
