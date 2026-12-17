@@ -26,6 +26,14 @@ describe('router', () => {
     expect(login.meta.public).toBe(true);
   });
 
+  it('keeps the settings page for signed-in readers only (#285)', () => {
+    const settings = router.getRoutes().find((r) => r.name === 'settings')!;
+
+    expect(settings.path).toBe('/settings');
+    // Not public, so the guard sends a signed-out visit to the login page.
+    expect(settings.meta.public).toBeFalsy();
+  });
+
   it('routes to the home page', async () => {
     await router.push('/home');
 
