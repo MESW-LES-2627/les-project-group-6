@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
-import { RouterLink } from 'vue-router';
+import { computed, ref, watch } from 'vue';
+import { RouterLink, useRoute } from 'vue-router';
 
 import PageSkeleton from '@/components/layout/PageSkeleton.vue';
 import {
@@ -15,6 +15,7 @@ import BookClubGroupView from '@/views/BookClubGroupView.vue';
 import ChallengeGroupView from '@/views/ChallengeGroupView.vue';
 
 const props = defineProps<{ groupId: string }>();
+const route = useRoute();
 
 // The group is loaded from the API, as a challenge first and then as a book club.
 const apiChallenge = ref<ChallengeDetail | null>(null);
@@ -26,27 +27,57 @@ const loading = ref(true);
 const meId = computed(() => session.state.me?.id ?? '');
 
 async function loadClub() {
-  apiClub.value = mapApiClubToDetail(await getBookClub(props.groupId), meId.value);
+  const id = props.groupId;
+  const club = await getBookClub(id);
+  if (id !== props.groupId) return;
+  apiClub.value = mapApiClubToDetail(club, meId.value);
   version.value += 1;
 }
 
-onMounted(async () => {
-  loading.value = true;
+async function reloadChallenge() {
+  const id = props.groupId;
   try {
-    apiChallenge.value = mapApiGroupToChallengeDetail(
-      await getChallengeGroup(props.groupId),
-      meId.value,
-    );
+    const challenge = await getChallengeGroup(id);
+    if (id === props.groupId)
+      apiChallenge.value = mapApiGroupToChallengeDetail(challenge, meId.value);
   } catch {
-    try {
-      await loadClub();
-    } catch {
-      // Unknown group: show the missing page
-    }
-  } finally {
-    loading.value = false;
+    // Keep the page as it is; the action already showed its error
   }
-});
+}
+
+watch(
+  () => props.groupId,
+  async (id, _previous, onCleanup) => {
+    let current = true;
+    onCleanup(() => {
+      current = false;
+    });
+    loading.value = true;
+    apiChallenge.value = null;
+    apiClub.value = null;
+    try {
+      const challenge = await getChallengeGroup(id);
+      if (current) apiChallenge.value = mapApiGroupToChallengeDetail(challenge, meId.value);
+    } catch {
+      if (!current) return;
+      try {
+        const club = await getBookClub(id);
+        if (current) apiClub.value = mapApiClubToDetail(club, meId.value);
+      } catch {
+        // Unknown group: show the missing page
+      }
+    } finally {
+      if (current) loading.value = false;
+    }
+  },
+  { immediate: true },
+);
+
+function focusConversation() {
+  if (route.hash === '#conversation-title') document.getElementById('conversation-title')?.focus();
+}
+
+watch(() => route.hash, focusConversation, { flush: 'post' });
 
 async function reloadClub() {
   try {
@@ -58,12 +89,13 @@ async function reloadClub() {
 </script>
 
 <template>
-  <Transition name="skeleton-swap" mode="out-in">
+  <Transition name="skeleton-swap" mode="out-in" @after-enter="focusConversation">
     <ChallengeGroupView
       v-if="apiChallenge"
       :key="apiChallenge.id"
       :challenge="apiChallenge"
       :me-id="meId"
+      @changed="reloadChallenge"
     />
     <BookClubGroupView
       v-else-if="apiClub"

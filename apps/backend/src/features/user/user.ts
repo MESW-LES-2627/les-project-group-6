@@ -1,5 +1,4 @@
 import crypto from 'node:crypto';
-import { parseIsoDay, previousIsoDay } from '../../utils/calendar.js';
 import { BusinessRuleViolationError, InvalidValueError } from '../../utils/errors.js';
 import { Uuid } from '../../utils/uuid.js';
 
@@ -43,6 +42,11 @@ export class InvalidUsernameError extends InvalidValueError {
   }
 }
 
+/** Text as a reader types a username or a search for one: trimmed, without a leading `@`. */
+export function withoutHandle(raw: string): string {
+  return raw.trim().replace(/^@/, '');
+}
+
 export class Username {
   private constructor(readonly value: string) {}
 
@@ -51,6 +55,14 @@ export class Username {
       throw new InvalidUsernameError(raw);
     }
     return new Username(raw);
+  }
+
+  /**
+   * A username as a reader types it (`  @ana_reads `): the spaces around it and a
+   * leading `@` are ignored before it is validated.
+   */
+  static parse(raw: unknown): Username {
+    return Username.of(typeof raw === 'string' ? withoutHandle(raw) : raw);
   }
 
   equals(other: Username): boolean {
@@ -102,19 +114,9 @@ export interface UserState {
   bio: string | null;
   timezone: string;
   profileVisibility: ProfileVisibility;
-  streakType: string;
-  currentStreak: number;
-  longestStreak: number;
-  /** Last calendar day (`YYYY-MM-DD`, in the reader's timezone) that counted for the streak. */
-  lastReadDate: string | null;
+  /** #180: may moderate reader-added books. Granted with SQL, never by the app. */
+  isPlatformAdmin?: boolean;
   createdAt: Date;
-}
-
-/** The streak as seen on a given day: a streak is alive while the reader read today or yesterday. */
-export interface StreakSnapshot {
-  currentStreak: number;
-  longestStreak: number;
-  readToday: boolean;
 }
 
 export class User {
@@ -126,10 +128,7 @@ export class User {
   private _bio: string | null;
   private _timezone: string;
   private _profileVisibility: ProfileVisibility;
-  private _streakType: string;
-  private _currentStreak: number;
-  private _longestStreak: number;
-  private _lastReadDate: string | null;
+  readonly isPlatformAdmin: boolean;
   readonly createdAt: Date;
 
   private constructor(state: UserState) {
@@ -141,14 +140,11 @@ export class User {
     this._bio = state.bio;
     this._timezone = state.timezone;
     this._profileVisibility = state.profileVisibility;
-    this._streakType = state.streakType;
-    this._currentStreak = state.currentStreak;
-    this._longestStreak = state.longestStreak;
-    this._lastReadDate = state.lastReadDate;
+    this.isPlatformAdmin = state.isPlatformAdmin ?? false;
     this.createdAt = state.createdAt;
   }
 
-  /** A new reader joins: private profile and no streak yet. */
+  /** A new reader joins with a private profile. Their streak lives in `ReadingStreak`. */
   static register(props: NewUserProps): User {
     return new User({
       id: props.id,
@@ -159,10 +155,6 @@ export class User {
       bio: null,
       timezone: props.timezone === undefined ? DEFAULT_TIMEZONE : validTimezone(props.timezone),
       profileVisibility: 'private',
-      streakType: 'daily',
-      currentStreak: 0,
-      longestStreak: 0,
-      lastReadDate: null,
       createdAt: new Date(),
     });
   }
@@ -190,22 +182,6 @@ export class User {
 
   get profileVisibility(): ProfileVisibility {
     return this._profileVisibility;
-  }
-
-  get streakType(): string {
-    return this._streakType;
-  }
-
-  get currentStreak(): number {
-    return this._currentStreak;
-  }
-
-  get longestStreak(): number {
-    return this._longestStreak;
-  }
-
-  get lastReadDate(): string | null {
-    return this._lastReadDate;
   }
 
   rename(displayName: string): void {
@@ -241,38 +217,6 @@ export class User {
 
   makeProfilePrivate(): void {
     this._profileVisibility = 'private';
-  }
-
-  /**
-   * Counts `today` (`YYYY-MM-DD` in the reader's timezone) as a reading day (F-READ-04):
-   * - already counted today: nothing changes;
-   * - last counted yesterday: the streak grows by one;
-   * - otherwise (first read, or a day was missed): the streak restarts at 1.
-   * The longest streak keeps its best value. Returns whether anything changed.
-   */
-  recordReadingDay(today: string): boolean {
-    if (!parseIsoDay(today)) throw new InvalidValueError(`Invalid reading day: ${today}`);
-    if (this._lastReadDate === today) return false;
-
-    this._currentStreak =
-      this._lastReadDate === previousIsoDay(today) ? this._currentStreak + 1 : 1;
-    this._longestStreak = Math.max(this._longestStreak, this._currentStreak);
-    this._lastReadDate = today;
-    return true;
-  }
-
-  /**
-   * The streak as it stands on `today`: the stored streak is still alive when the last
-   * reading day is today or yesterday, and is 0 once a whole day has been missed.
-   */
-  streakOn(today: string): StreakSnapshot {
-    const readToday = this._lastReadDate === today;
-    const alive = readToday || this._lastReadDate === previousIsoDay(today);
-    return {
-      currentStreak: alive ? this._currentStreak : 0,
-      longestStreak: this._longestStreak,
-      readToday,
-    };
   }
 
   private static validDisplayName(raw: string): string {

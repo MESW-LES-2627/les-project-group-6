@@ -48,7 +48,7 @@ See the [product vision](docs/iterations/0/Vision.md) and the [requirements](doc
 ```
 
 - **Frontend** (`apps/frontend`): Vue 3 single-page app. The reader logs in with Supabase Auth, and every API call sends the Supabase access token. Group chat uses Socket.IO.
-- **Backend** (`apps/backend`): Express API organised by feature (`src/features/<feature>/` with routes, service, repository and domain model). It checks the Supabase JWT on every route except `/health`, holds the business rules and is the only part that talks to the database and to Open Library.
+- **Backend** (`apps/backend`): Express API organised by bounded context and feature (`src/features/<context>/<feature>/` with routes, service, repository and domain model). It checks the Supabase JWT on every route except `/health`, holds the business rules and is the only part that talks to the database and to Open Library.
 - **Book catalogue**: books come from the public [Open Library API](https://openlibrary.org/developers/api). The backend searches it, saves the books readers use in its own `books` table and caches queries, so the frontend never calls Open Library directly.
 - **Database**: PostgreSQL. Supabase hosts it in staging and production; `docker-compose.yml` runs it locally. The schema lives in Drizzle (`apps/backend/src/database/`) with SQL migrations.
 - **Deploy**: GitHub Actions run CI on every pull request and deploy both apps to Render (production on every push to `main`, staging on demand).
@@ -65,7 +65,8 @@ See [docs/architecture/](docs/architecture/) for the infrastructure, API routes 
 │   │   │   ├── api/               # router and health route
 │   │   │   ├── config/            # environment variables
 │   │   │   ├── database/          # Drizzle schema, migrations, seed, backfill scripts, pool
-│   │   │   ├── features/          # one folder per feature: routes, service, repository, domain
+│   │   │   ├── features/          # bounded contexts (reading, library, groups, social, ...): routes, service, repository, domain
+│   │   │   │   └── social/notifications/  # signed-in reader's inbox and notification delivery
 │   │   │   ├── middleware/        # auth (Supabase JWT), CORS, error handling
 │   │   │   ├── utils/
 │   │   │   ├── app.ts             # Express app
@@ -79,7 +80,7 @@ See [docs/architecture/](docs/architecture/) for the infrastructure, API routes 
 │       │   ├── components/
 │       │   ├── views/             # one component per page
 │       │   ├── router/            # routes and auth guard
-│       │   ├── services/          # API client, auth, chat socket, image uploads
+│       │   ├── services/          # API client (api.ts re-exports + api/ per feature), home.ts facade, auth, chat socket, image uploads
 │       │   ├── stores/            # session store
 │       │   ├── utils/
 │       │   ├── types/
@@ -87,14 +88,15 @@ See [docs/architecture/](docs/architecture/) for the infrastructure, API routes 
 │       │   └── assets/
 │       ├── e2e/                   # Playwright end-to-end tests
 │       ├── playwright.config.ts
+│       ├── playwright.friends.config.ts # isolated desktop/mobile friends tests
 │       ├── playwright.session.config.ts # isolated desktop/mobile session tests
 │       ├── vitest.config.ts
 │       └── stryker.config.mjs     # mutation testing
 ├── docs/
 │   ├── README.md                  # documentation index
-│   ├── architecture/              # includes password-recovery.md
+│   ├── architecture/              # includes password-recovery.md and adr/ (decision records)
 │   ├── requirements/
-│   ├── iterations/                # 0–4; active iteration 3
+│   ├── iterations/                # 0–4; active iteration 4
 │   ├── oop_assets/
 │   ├── design.md
 │   └── superpowers/               # specs and implementation plans
@@ -106,7 +108,7 @@ See [docs/architecture/](docs/architecture/) for the infrastructure, API routes 
 ├── .claude/skills/            # project skills for Claude Code (e.g. oop-ddd-review)
 ├── AGENTS.md
 ├── Makefile
-│   ├── architecture/              # infrastructure, API routes, data model
+│   ├── architecture/              # infrastructure, API routes, data model, adr/ (decision records)
 │   ├── iterations/                # one folder per iteration: CLAIM, log, LLM_LOG, release notes
 │   │   ├── 0/ … 4/
 │   ├── requirements/              # requirements and feature priority
@@ -131,7 +133,7 @@ See [docs/architecture/](docs/architecture/) for the infrastructure, API routes 
 
 The application source code. Each app is a pnpm workspace with its own `package.json`, `tsconfig.json` (extending the root base) and ESLint config. Tooling shared by every app lives in the repository root (see [Root config](#root-config)).
 
-- `apps/frontend/`: the Vue 3 web client with shared CSS tokens, a home page prototype, a profile page prototype and groups pages (list, create, challenge, book club) backed by the API with mock groups kept for the design demo, and other prototypes with mock data, router and component tests, ESLint, Prettier, vue-tsc and Vitest. See [apps/frontend/README.md](apps/frontend/README.md) for commands and production API routing.
+- `apps/frontend/`: the Vue 3 web client with shared CSS tokens, a home page prototype, a profile page prototype and groups pages (list, create, challenge, book club) backed by the API with mock groups kept for the design demo, a friends list, and other prototypes with mock data, router and component tests, ESLint, Prettier, vue-tsc and Vitest. See [apps/frontend/README.md](apps/frontend/README.md) for commands and production API routing.
   Authentication uses Supabase Auth: `/login` (log in / sign up), a session store in `src/stores/`, a router guard, `/forgot-password`, `/reset-password`, `/complete-profile` and sign out from the header. Every API call sends the Supabase token. See the frontend guide for the environment variables.
 - `apps/backend/`: the server, API and business logic (TypeScript, Node.js, Express). Every route except `/health` verifies the Supabase JWT and takes the user from it; `/me` creates and reads the reader's profile. See [apps/backend/README.md](apps/backend/README.md) for how to run it.
 
@@ -154,9 +156,9 @@ Per-app files stay in each app: `package.json`, `tsconfig.json`, ESLint config, 
 
 All project documentation. See [docs/README.md](docs/README.md) for an index that explains each folder and file.
 
-- `docs/architecture/`: API routes, infrastructure, table UML and the [password recovery guide](docs/architecture/password-recovery.md), including external Supabase setup and live verification steps.
+- `docs/architecture/`: API routes, infrastructure, table UML, architecture decision records (`adr/`) and the [password recovery guide](docs/architecture/password-recovery.md), including external Supabase setup and live verification steps.
 - `docs/requirements/`: [requirements](docs/requirements/requirements.md) and [feature priorities](docs/requirements/features_priority.md).
-- `docs/iterations/`: iteration deliverables and running project/AI logs (active iteration 3).
+- `docs/iterations/`: iteration deliverables and running project/AI logs (active iteration 4).
 - `docs/oop_assets/` and `docs/design.md`: diagrams, analysis and design references.
 - `docs/superpowers/`: feature specifications and implementation plans.
 
@@ -215,6 +217,7 @@ A pull request must be green before review. Run `make check` locally to run the 
 Configuration and instructions for AI coding agents working on this repository.
 
 - `.claude/skills/oop-ddd-review/SKILL.md`: reviews `apps/backend` for raw OOP, DDD and design-pattern usage (no ORM-driven design, rich domain model, value objects, aggregates, layering) and recommends which OOP/DDD/GoF pattern to add or substitute.
+- `.claude/skills/decoupling-patterns/SKILL.md`: measures coupling in `apps/backend` and `apps/frontend` (fan-in/fan-out, cross-context imports, concrete construction, growing `switch`es) and recommends the [refactoring.guru](https://refactoring.guru/design-patterns/catalog) design pattern that would loosen it, checked against the patterns already in `docs/design.md` §5.
 - `.claude/skills/before-and-after/`: adds before/after screenshots of a pull request's visual changes to its description (copied unchanged from [vercel-labs/before-and-after](https://github.com/vercel-labs/before-and-after) at `8306d34`, PolyForm Shield license in the folder). See "Show visual changes in the pull request" in `AGENTS.md`. Screenshots go to `captures/` (git-ignored).
 
 ## Getting started

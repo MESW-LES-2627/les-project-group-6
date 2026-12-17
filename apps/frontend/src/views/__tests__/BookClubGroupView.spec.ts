@@ -18,6 +18,7 @@ const api = vi.hoisted(() => ({
   voteForProposal: vi.fn<typeof import('@/services/api').voteForProposal>(),
   searchBooks: vi.fn<typeof import('@/services/api').searchBooks>(),
   getGroupMessages: vi.fn<typeof import('@/services/api').getGroupMessages>(),
+  joinGroup: vi.fn<typeof import('@/services/api').joinGroup>(),
 }));
 
 vi.mock('@/services/api', async (importOriginal) => ({
@@ -199,5 +200,33 @@ describe('BookClubGroupView', () => {
 
     expect(wrapper.get('.invite-error').text()).toBe('Failed to load friends');
     expect(wrapper.text()).not.toContain('You have no friends to invite yet.');
+  });
+
+  it('shows a public club to a non-member, who joins it', async () => {
+    const club = liveClub({
+      privacy: 'public',
+      isAdmin: false,
+      members: testClub.members.slice(1),
+    });
+    const wrapper = mount(BookClubGroupView, {
+      props: { club, meId: testClub.members[0]!.id },
+      global: { plugins: [router] },
+    });
+
+    expect(wrapper.text()).toContain('Public · anyone can join');
+    expect(wrapper.text()).not.toContain('Club conversation');
+    expect(wrapper.text()).not.toContain('Start reading');
+    api.joinGroup.mockResolvedValue();
+
+    await button(wrapper, 'Join this group').trigger('click');
+    await flushPromises();
+
+    expect(api.joinGroup).toHaveBeenCalledWith(club.id);
+    expect(wrapper.emitted('changed')).toHaveLength(1);
+  });
+
+  it('marks an invite-only club as such', () => {
+    const wrapper = mountClub(liveClub({ privacy: 'invite-only' }));
+    expect(wrapper.text()).toContain('Invite only · invited readers only');
   });
 });

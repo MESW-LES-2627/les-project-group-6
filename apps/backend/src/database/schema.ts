@@ -38,6 +38,8 @@ export const users = pgTable(
     longestStreak: integer('longest_streak').default(0).notNull(),
     // Last day (in the user's timezone) that counted for the streak (F-READ-04).
     lastReadDate: date('last_read_date', { mode: 'string' }),
+    // #180: may open the moderation queue. Granted with SQL only, never written by the app.
+    isPlatformAdmin: boolean('is_platform_admin').default(false).notNull(),
   },
   (table) => [
     unique('users_email_key').on(table.email),
@@ -109,6 +111,40 @@ export const friendships = pgTable(
   ],
 );
 
+export const notifications = pgTable(
+  'notifications',
+  {
+    id: uuid().defaultRandom().primaryKey(),
+    recipientId: uuid('recipient_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    actorId: uuid('actor_id').references(() => users.id, { onDelete: 'set null' }),
+    kind: varchar({ length: 20 })
+      .$type<'friend-request' | 'group-invite' | 'chat-message'>()
+      .notNull(),
+    sourceId: uuid('source_id').notNull(),
+    groupId: uuid('group_id').references(() => groups.id, { onDelete: 'set null' }),
+    groupName: text('group_name'),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull(),
+    readAt: timestamp('read_at', { withTimezone: true, mode: 'string' }),
+  },
+  (table) => [
+    unique('notifications_recipient_event_key').on(table.recipientId, table.kind, table.sourceId),
+    index('notifications_recipient_created_idx').on(
+      table.recipientId,
+      table.createdAt.desc(),
+      table.id.desc(),
+    ),
+    index('notifications_recipient_unread_idx')
+      .on(table.recipientId)
+      .where(sql`${table.readAt} IS NULL`),
+    check(
+      'notifications_kind_check',
+      sql`${table.kind} IN ('friend-request', 'group-invite', 'chat-message')`,
+    ),
+  ],
+).enableRLS();
+
 export const books = pgTable(
   'books',
   {
@@ -124,9 +160,17 @@ export const books = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' })
       .default(sql`CURRENT_TIMESTAMP`)
       .notNull(),
+    // #180, #181: moderation of a reader-added book; null for catalogue books.
+    moderationStatus: varchar('moderation_status', { length: 20 }),
+    moderationReason: text('moderation_reason'),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
   },
   (table) => [
     unique('books_isbn13_key').on(table.isbn13),
+    check(
+      'books_moderation_status_check',
+      sql`${table.moderationStatus} IN ('pending-review', 'flagged', 'checks-passed', 'approved', 'rejected')`,
+    ),
     // F-EXP-01: fuzzy title search (pg_trgm), accent- and case-insensitive. Created in 0009.
     index('books_title_trgm_idx').using('gin', sql`f_unaccent(lower(${table.title})) gin_trgm_ops`),
   ],
@@ -189,6 +233,9 @@ export const groups = pgTable(
     description: text().notNull(),
     /** 'challenge' or 'book-club', owned by the group kernel (see GROUP_KINDS). */
     kind: varchar({ length: 20 }).notNull(),
+    // Public groups let any signed-in reader join; invite-only groups (the default,
+    // including every group created before this option) only accept invitations.
+    privacy: varchar({ length: 12 }).default('invite-only').notNull(),
     adminId: uuid('admin_id').notNull(),
     // #217: public URL in the group-covers bucket; null shows the default cover.
     coverUrl: text('cover_url'),
@@ -202,6 +249,7 @@ export const groups = pgTable(
       foreignColumns: [users.id],
       name: 'groups_admin_id_fkey',
     }).onDelete('restrict'),
+    check('groups_privacy_check', sql`${table.privacy} IN ('public', 'invite-only')`),
   ],
 );
 

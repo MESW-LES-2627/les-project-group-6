@@ -1,10 +1,15 @@
-// @req F-AUTH-01
+// @req F-AUTH-01 F-BOOK-02
 import { beforeEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../../src/app.js';
 import { DenyAllAuthProvider } from '../../src/features/auth/auth-provider.js';
 import { Email, User, UserId, Username } from '../../src/features/user/user.js';
-import { bearerToken } from '../../src/middleware/auth.js';
+import type { Request, Response } from 'express';
+import {
+  bearerToken,
+  PlatformAdminRequiredError,
+  requirePlatformAdmin,
+} from '../../src/middleware/auth.js';
 import { UnauthenticatedError } from '../../src/utils/errors.js';
 import { authHeader, FakeAuthProvider } from '../helpers/auth.js';
 import { withApp } from '../helpers/http.js';
@@ -109,5 +114,55 @@ describe('authentication middleware', () => {
     assert.equal(bearerToken('bearer abc'), 'abc');
     assert.throws(() => bearerToken(undefined), UnauthenticatedError);
     assert.throws(() => bearerToken('Bearer a b'), UnauthenticatedError);
+  });
+});
+
+// #180: only platform admins pass `requirePlatformAdmin`.
+describe('requirePlatformAdmin', () => {
+  function run(user: User | undefined): unknown {
+    const res = { locals: { user } } as unknown as Response;
+    let passed = false;
+    try {
+      requirePlatformAdmin({} as Request, res, () => {
+        passed = true;
+      });
+    } catch (error) {
+      return error;
+    }
+    return passed;
+  }
+
+  const reader = (isPlatformAdmin: boolean) =>
+    User.reconstitute({
+      id: UserId.of(READER),
+      email: Email.of('reader@example.com'),
+      username: Username.of('reader'),
+      displayName: 'Reader',
+      photoUrl: null,
+      bio: null,
+      timezone: 'Europe/Lisbon',
+      profileVisibility: 'private',
+      isPlatformAdmin,
+      createdAt: new Date(),
+    });
+
+  test('lets a platform admin through', () => {
+    assert.equal(run(reader(true)), true);
+  });
+
+  test('refuses a regular reader with PLATFORM_ADMIN_REQUIRED', () => {
+    const error = run(reader(false));
+    assert.ok(error instanceof PlatformAdminRequiredError);
+    assert.equal(error.code, 'PLATFORM_ADMIN_REQUIRED');
+  });
+
+  test('a new reader is never a platform admin', () => {
+    const user = User.register({
+      id: UserId.of(NEWCOMER),
+      email: Email.of('new@example.com'),
+      username: Username.of('newcomer'),
+      displayName: 'New',
+    });
+    assert.equal(user.isPlatformAdmin, false);
   });
 });

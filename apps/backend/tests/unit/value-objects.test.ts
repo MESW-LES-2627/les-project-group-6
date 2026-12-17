@@ -13,7 +13,7 @@ import {
 import {
   InvalidPageProgressError,
   PageProgress,
-} from '../../src/features/reading-status/reading-state.js';
+} from '../../src/features/reading/status/reading-state.js';
 import {
   Email,
   InvalidEmailError,
@@ -75,6 +75,13 @@ describe('Value objects', () => {
     assert.strictEqual(Username.of('page_turner').value, 'page_turner');
     assert.throws(() => Username.of('no spaces'), InvalidUsernameError);
     assert.throws(() => Username.of('ab'), InvalidUsernameError);
+  });
+
+  test('Username.parse ignores the spaces around it and a leading @', () => {
+    assert.strictEqual(Username.parse('  @page_turner ').value, 'page_turner');
+    assert.strictEqual(Username.parse('page_turner').value, 'page_turner');
+    assert.throws(() => Username.parse('@@page_turner'), InvalidUsernameError);
+    assert.throws(() => Username.parse(42), InvalidUsernameError);
   });
 
   test('every validation error is an InvalidValueError', () => {

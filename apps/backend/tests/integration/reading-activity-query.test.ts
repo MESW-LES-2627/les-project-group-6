@@ -8,13 +8,14 @@ import {
   ChallengeGroup,
   ChallengePeriod,
   WinMetric,
-} from '../../src/features/challenge-group/challenge-group.js';
-import { CountedMinutesScore } from '../../src/features/challenge-group/standings-query.js';
-import { GroupName } from '../../src/features/group/group.js';
-import { DrizzleReadingActivityQuery } from '../../src/features/reading-session/reading-activity-query.js';
+} from '../../src/features/groups/challenge/challenge-group.js';
+import { CountedMinutesScore } from '../../src/features/groups/challenge/standings-query.js';
+import { GroupName } from '../../src/features/groups/group/group.js';
+import { DrizzleReadingActivityQuery } from '../../src/features/reading/session/reading-activity-query.js';
 import { DrizzleUserRepository } from '../../src/features/user/user-repository.js';
 import { Email, User, UserId, Username } from '../../src/features/user/user.js';
 import { createTestPool, truncateTables } from '../helpers/test-db.js';
+import { drizzleReadingSources } from '../helpers/reading-queries.js';
 
 const ANA = 'a1eebc99-9c0b-4ef8-bb6d-6bb9bd380a11';
 const BEN = 'b2eebc99-9c0b-4ef8-bb6d-6bb9bd380a22';
@@ -208,7 +209,9 @@ describe('DrizzleReadingActivityQuery Integration', () => {
       new Date('2026-10-20T00:00:00Z'), // Ana joined before the challenge
     );
 
-    const byUser = await new CountedMinutesScore(db).byBook(challenge);
+    const byUser = await new CountedMinutesScore(db, drizzleReadingSources(db).activity).byBook(
+      challenge,
+    );
 
     assert.deepEqual(byUser.get(ANA), [
       { bookId: emma.id.value, title: 'Emma', coverUrl: null, minutes: 45 },

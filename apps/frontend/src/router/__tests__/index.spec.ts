@@ -1,8 +1,8 @@
-// @req F-AUTH-01 F-AUTH-02
+// @req F-AUTH-01 F-AUTH-02 F-BOOK-02
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { describe, expect, it, vi } from 'vitest';
 import { createSession } from '@/stores/session';
-import { fakeAuth, fakeProfileApi, TEST_ACCOUNT } from '@/stores/__tests__/fake-session';
+import { fakeAuth, fakeProfileApi, TEST_ACCOUNT, TEST_ME } from '@/stores/__tests__/fake-session';
 import router, { installAuthGuard } from '../index';
 
 // The app router runs with a signed-in reader; the guard itself is tested below.
@@ -135,6 +135,29 @@ describe('auth guard (F-AUTH-01)', () => {
     await target.push('/library');
     expect(target.currentRoute.value.name).toBe('library');
   });
+
+  // #180: the moderation queue is for platform admins only.
+  it.each([
+    [true, 'moderation'],
+    [false, 'home'],
+  ] as const)(
+    'a reader with isPlatformAdmin=%s opening /admin/moderation lands on %s',
+    async (isPlatformAdmin, expected) => {
+      const account = { ...TEST_ACCOUNT, username: null, displayName: null };
+      const session = createSession(
+        fakeAuth(account).auth,
+        fakeProfileApi({ ...TEST_ME, isPlatformAdmin }),
+      );
+      const target = createRouter({
+        history: createMemoryHistory(),
+        routes: router.options.routes,
+      });
+      installAuthGuard(target, session);
+      await target.push('/admin/moderation');
+
+      expect(target.currentRoute.value.name).toBe(expected);
+    },
+  );
 
   it('shows the login page again after logging out', async () => {
     const { target, session } = guarded('ready');

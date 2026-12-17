@@ -114,6 +114,24 @@ split this pr in 2. one with the genre backfill and migration and the other with
 
 Moved the subjects and genres storage, migration `0024`, the backfill script, the genre chips and the Library genre filter out of the For you PR into their own PR; the recommender and the For you row stay in the original PR, stacked on this one. [Iteration log](log.md#2026-12-09-book-genres-from-open-library-subjects-218)
 
+### 2026-12-10: Friends list (#185, F-SOC-01)
+
+- **Date:** 2026-12-10
+- **Author:** Nimot Imran
+- **Model:** DeepSeek V4.1 Flash Free
+- **Tool:** OpenCode
+- **Domain:** frontend, testing, docs
+
+#### Prompt
+
+```text
+As a reader, I want a place that lists my friends, so that I can see who I am connected to and open their profiles.
+```
+
+#### Explanation of Changes
+
+Added `/friends` and a **Friends** navigation item. The new `FriendsView` loads `GET /me/friends` through a new `getFriendList()` client helper, shows each friend's name and `@username`, links the name to `/users/:username`, and removes a friend through `DELETE /friends/:userId` with an inline status message; the empty state links to Explore. The backend already had both routes, so it was left unchanged. Added view, router, header and API-client tests. The e2e suite is deterministic (`playwright.friends.config.ts`): a synthetic Supabase session and mocked API cover all four acceptance scenarios on desktop and mobile without touching the shared database or another reader's friendship. Updated the API route table, the frontend and e2e guides, and the iteration 4 log. [Iteration log](log.md#2026-12-10-friends-list-185-f-soc-01)
+
 ### 2026-12-11: Public and private profile (#252)
 
 - **Date:** 2026-12-11
@@ -204,21 +222,41 @@ Implement GitHub issue #253 "[Story] See which friends are reading now" (require
 
 Added `FriendsReadingNowService` and `GET /me/friends/reading-now` (friends only, running sessions only), the `FriendsReadingNow` Home component with an empty and an error state, and removed the mock; with backend unit and integration tests, a frontend spec and docs. [Iteration log](log.md#2026-12-11-friends-reading-now-on-home-253)
 
-### 2026-12-11: Friends' activity on the home page (#254)
+### 2026-12-11: Public and invite-only groups (F-GRP-01)
 
 - **Date:** 2026-12-11
-- **Author:** Robert Gleison
-- **Model:** Claude Opus 5.5
-- **Tool:** Claude Code
-- **Domain:** backend, frontend, testing, docs
+- **Author:** Nimot Imran
+- **Model:** DeepSeek V4.1 Flash Free
+- **Tool:** OpenCode
+- **Domain:** database, backend, frontend, testing, docs
 
 #### Prompt
 
 ```text
-Implement GitHub issue #254 "[Story] See my friends' activity on the home page" (requirement F-SOC-03) and open a PR. Replace the mocked activity component on the home page (apps/frontend) with a real feed of friends' events: reviews added (with rating), books finished, badges earned. Newest first, paginated ("load more", e.g. 10 per page with a cursor), empty state when none. Only friends' activity; respect profile visibility (F-PROF-02, `profile_visibility` on users, existing `CanViewProfile` rule) — a friend can always see. If badges do not exist in the codebase yet, implement reviews + finished books only, design so badges can be added later, and say so clearly in the PR and log. Prefer deriving events from existing tables (reviews, library/reading status finish dates) over a new events table unless the code strongly suggests otherwise; document the decision and what was rejected.
+As a group creator, I want to choose whether my group is public or invite only, so that I decide who can join it. 
 ```
 
 #### Explanation of Changes
+
+Added migration `0027_group_privacy.sql` (`groups.privacy`, default `invite-only`, check constraint), the `GroupPrivacy` value object threaded through both aggregates, repositories, DTOs and routes, `POST /groups/:id/join`, and public visibility in both group reads. On the frontend, the create form now has Public/Invite only radio cards (invite only by default) and both group pages show the privacy and a join action for non-members of public groups. Added unit, integration and frontend tests tagged `F-GRP-01`, plus API route docs. Integration tests need a live PostgreSQL and were not run in this environment. [Iteration log](log.md#2026-12-11-public-and-invite-only-groups-f-grp-01)
+
+### 2026-12-12: Confirm before removing a friend (F-SOC-01)
+
+- **Date:** 2026-12-12
+- **Author:** Nimot Imran
+- **Model:** DeepSeek V4.1 Flash Free
+- **Tool:** OpenCode
+- **Domain:** frontend, testing, docs
+
+#### Prompt
+
+```text
+implement this on the "feat-185-friends-list" branch "A confirmation dialog before removing a friend would help prevent accidental removals, especially on mobile."
+```
+
+#### Explanation of Changes
+
+Added a `window.confirm` check before removing a friend in both `FriendsView.vue` (friends list) and `UserView.vue` (friend's profile), naming the friend in the question. Cancelling leaves the list and sends no request. Updated both specs to cover confirming and cancelling, and logged the change in the iteration log. [Iteration log](log.md#2026-12-12-confirm-before-removing-a-friend-f-soc-01)
 
 Added the `activity` backend feature (`GET /me/activity`, a `union all` query over `reviews` and finished `reading_status` rows with a keyset cursor, friends only) and the `FriendActivity` Home component with load more and an empty state, replacing the mock. Badges do not exist yet, so they are left for later. Tests and docs updated. [Iteration log](log.md#2026-12-11-friends-activity-on-the-home-page-254)
 
@@ -254,5 +292,436 @@ yeah alter that on the home page to support the ones that are not mocked and all
 
 #### Explanation of Changes
 
-Rewrote migration `0027` to one row per goal (`id`, `metric`, `target`, unique per reader, year and metric); added the `reading-goal` backend feature with the five `/profile/goals` routes, progress computed on read from finished books and session minutes of that year, and `409 GOAL_EXISTS` for a third goal; added the shared `ReadingGoals` component on the profile and Home (add, edit, delete, on-schedule summary) and removed the Home goals mock; with backend unit and integration tests, frontend specs and the API routes and table UML docs. [Iteration log](log.md#2026-12-13-personal-reading-goals-263)
+Rewrote the goals migration (now `0031`) to one row per goal (`id`, `metric`, `target`, unique per reader, year and metric); added the `reading-goal` backend feature with the five `/profile/goals` routes, progress computed on read from finished books and session minutes of that year, and `409 GOAL_EXISTS` for a third goal; added the shared `ReadingGoals` component on the profile and Home (add, edit, delete, on-schedule summary) and removed the Home goals mock; with backend unit and integration tests, frontend specs and the API routes and table UML docs. [Iteration log](log.md#2026-12-13-personal-reading-goals-263)
 
+### 2026-12-14: Backend features grouped by bounded context
+
+- **Date:** 2026-12-14
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** architecture, backend, docs
+
+#### Prompt
+
+```text
+I need you to look at my repo structure of folders an the code and see if the structure is good or if we can improve. I am looking here on document Document 4–8 existing design patterns for my OOP classes and to solve 3-6 existing code smells that already exists and possible refactorations. Also amybe simplify or improve the folder structure with the best practices
+
+ok, so, first of all lets reestructure the features by bounded contexts like you said. Thes belong together is in sync with component diagram? do you think we need to rename the features name of the folder?
+```
+
+#### Explanation of Changes
+
+Reviewed the backend for patterns, code smells and folder structure, then compared the proposed bounded contexts with the iteration 3 component diagram. The author chose to put reading status with reading sessions, to shorten subfolder names but keep file names, and to move the streak to `statistics/` now. A script moved the folders with `git mv` and updated every relative import in `src/` and `tests/`; Stryker and the doc links were updated as well. No behaviour changed. [Iteration log](log.md#2026-12-14-backend-features-grouped-by-bounded-context)
+
+### 2026-12-14: Streak moved out of the User entity
+
+- **Date:** 2026-12-14
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** backend, architecture, testing, docs
+
+#### Prompt
+
+```text
+can you already to the migration of streak out of user entity?
+```
+
+#### Explanation of Changes
+
+Extracted the `ReadingStreak` aggregate and `IStreakRepository` (Drizzle and in-memory) into `features/statistics/`, removed the streak state and behaviour from `User` and `DrizzleUserRepository`, and updated `StreakService`, the `/me` routes, `UserService`, the router, `server.ts`, the seed and the tests. The data stays in the `users` columns (no migration). [Iteration log](log.md#2026-12-14-streak-moved-out-of-the-user-entity)
+
+### 2026-12-14: Code smells fixed: streak, periods, membership, friendship, usernames
+
+- **Date:** 2026-12-14
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** backend, architecture, testing, docs
+
+#### Prompt
+
+```text
+I already merged the pr that reestructure the folder structure by bounded contexts. Now, Can we focus on fix 3-6 codings smells and refactorings?
+
+Create an PR, each commit must be an smell refactoring, add a commit description and also explain each one in the PR description
+```
+
+#### Explanation of Changes
+
+Refactored five smells from the earlier review: the streak now observes `ProgressRecorded` and `SessionCompleted` instead of being called by the reading services; `DatePeriod` holds the period rules shared by `ChallengePeriod` and `RoundPeriod`; `MembershipList` holds the membership rules of the three group types; `Friendship.relationTo` moves the friendship status logic into the aggregate; and `Username.parse` replaces the repeated `@` cleaning. Added unit tests, updated the existing tests, and documented each smell in `design.md` §6 (6.5 and 6.6 are new). The long-parameter-list smell was left for later. The work was then split into one commit per smell, each with a description of the smell and the refactoring, and opened as a pull request. [Iteration log](log.md#2026-12-14-code-smells-fixed-streak-periods-membership-friendship-usernames)
+
+
+### 2026-12-14: Builder for the API router and Decorator for the catalogue cache
+
+- **Date:** 2026-12-14
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** backend, architecture, testing, docs
+
+#### Prompt
+
+```text
+ok, so, we made 3-6 code smells, now, I need to document 4-8 design patterns we are using in this repo, can you see where we are usind design patterns that are not already catalogued in desing.md'
+
+I was thinking in Design pattenrns only such as: sinlgeton, strategy, factory, builder, oberserver and etc. But I would keep the query object /cqrs read side
+
+can we do extra ones in the code? for instance, builder in router?
+
+apply the builder and decorator in this repo
+```
+
+#### Explanation of Changes
+
+Listed the GoF patterns already in the backend but missing from `design.md` §5 (Template Method, Factory, Null Object, plus Query Object/CQRS) and the ones that would only be decoration (Singleton, Command, Builder for test books). Then applied two new ones where the code already had the problem: a `CachedBookCatalog` Decorator that takes the cache out of the Open Library adapter, and an `ApiBuilder` that assembles the API router one bounded context at a time. Added unit tests for both and updated the docs that pointed at the old wiring. [Iteration log](log.md#2026-12-14-builder-for-the-api-router-and-decorator-for-the-catalogue-cache)
+
+### 2026-12-14: Skill to find coupling that design patterns could reduce
+
+- **Date:** 2026-12-14
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** docs, architecture
+
+#### Prompt
+
+```text
+Create for me an claude skill to look at the repo code and see if we can use some of these design patterns: https://refactoring.guru/design-patterns/catalog to reduce the coupling
+```
+
+#### Explanation of Changes
+
+Created the `decoupling-patterns` skill in `.claude/skills/`. It has coupling-measurement commands tested on this repository, a table that maps each kind of coupling to one of the 22 refactoring.guru patterns, rules that limit patterns to cases where they pay for themselves, and a report format. Listed it in the root README and the [iteration log](log.md#2026-12-14-skill-to-find-coupling-that-design-patterns-could-reduce).
+
+### 2026-12-14: Decoupling with design patterns
+
+- **Date:** 2026-12-14
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** backend, frontend, architecture, testing
+
+#### Prompt
+
+```text
+/decoupling-patterns
+i liked the change 1, 5 because they apply patterns, more usage of design pattenrs explicitly?
+add the 3, 6 too, implement them in this branch
+```
+
+#### Explanation of Changes
+
+Ran the `decoupling-patterns` review on both apps and applied four of its findings, one commit each. Observer: the group services publish `GroupEvent`s and a `GroupAnnouncer` writes the chat text. Factory Method: `createScoreStrategies` builds the leaderboard strategies from injected Reading ports. Observer: the reading status listens to `SessionCompleted` to move to the session's end page. Facade: the frontend `services/api.ts` became a re-export of one module per feature. See the [iteration log](log.md#2026-12-14-decoupling-with-design-patterns).
+
+### 2026-12-14: Move the friends list onto the profile (#185, F-SOC-01)
+
+- **Date:** 2026-12-14
+- **Author:** Nimot Imran
+- **Model:** DeepSeek V4.1 Flash Free
+- **Tool:** OpenCode
+- **Domain:** frontend, testing, docs
+
+#### Prompt
+
+```text
+Remove the Friends tab from the app and move the friends list and its implementation into the profile section. Keep the work on feat-185-friends-list.
+```
+
+#### Explanation of Changes
+
+Extracted the friends list from `FriendsView.vue` into the new `FriendsList.vue` profile section and embedded it in `ProfileView.vue`; removed the **Friends** navigation item and the `/friends` route and deleted the old view. Moved its spec to the profile components, added a profile embedding test, and updated the header, router and deterministic e2e checks. Updated the frontend route table, the frontend and e2e guides, and the iteration log. [Iteration log](log.md#2026-12-14-friends-list-moves-onto-the-profile-185-f-soc-01)
+
+### 2026-12-14: Implement the in-app notification inbox (#200)
+
+- **Date:** 2026-12-14
+- **Author:** Segun Israel Adesanya
+- **Model:** GPT-6
+- **Tool:** Codex
+- **Domain:** database, backend, frontend, testing
+
+#### Prompt
+
+```text
+Implement GitHub issue #200 (F-NOT-01) in Bookmarked. Read AGENTS.md first
+and inspect the current frontend, backend, and test conventions. Work on
+feat/200-in-app-notifications from up-to-date main. Leave the changes
+local for my review.
+
+Acceptance criteria
+- A new friend request creates an in-app notification for the recipient
+  and increases their unread count.
+- A group invite creates a notification that opens the specific invite,
+  including when the group is invite-only.
+- A new group chat message notifies group members who do not have that
+  specific chat open. Opening it takes them to the chat.
+- Opening a notification marks it as read and decreases the unread
+  count. Read state persists after refresh.
+
+Implement in this order
+1. Add a migration and recipient-scoped endpoints for listing
+   notifications, getting the unread count, and marking one as read.
+2. Connect new friend requests to the notification service. Replace the
+   mocked badge in App.vue with real data and make the AppHeader bell
+   open an accessible notification list. Show new notifications while
+   the recipient is signed in, without requiring a manual refresh.
+3. Connect group invites. Reuse existing request and invite views and
+   actions. Handle items that have already been answered or removed.
+4. Connect newly saved user chat messages. Inspect the authenticated
+   Socket.IO room lifecycle and confirm it represents the target chat
+   being open. Handle multiple tabs and disconnects. Exclude the sender,
+   system messages, edits, and duplicate sends.
+5. Add targeted tests for the four acceptance scenarios, recipient
+   isolation, duplicate events, and marking the same item read twice.
+   Run the relevant backend and frontend checks and update the
+   applicable project docs and iteration logs.
+
+Keep the scope to the three event types in #200. Leave email, browser
+push, notification preferences, and the Friends page redesign out of
+this PR. Summarize the changes, tests run, and remaining staging checks.
+Do not commit, push, deploy, or open a PR.
+```
+
+#### Explanation of Changes
+
+Added migration 0030 and a recipient-scoped REST inbox. Connected friend requests, invites, and saved chat messages to transactional notification delivery. Reused the chat room lifecycle to suppress delivery across a reader's open tabs and reused the Home and Groups actions for the notification destinations. Replaced the header mock with an accessible bell and foreground polling. Added backend and frontend regression tests and left the changes local. [Iteration log](log.md#2026-12-14-in-app-notifications-for-requests-invitations-and-chat-200-f-not-01)
+
+### 2026-12-15: ADR for moderating manually added books (#180, #181, F-BOOK-02)
+
+- **Date:** 2026-12-15
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** architecture, docs
+
+#### Prompt
+
+```text
+Draft a new ADR that records the design-pattern decision for moderating manually added books, covering GitHub issues #180 and #181 (F-BOOK-02). Documentation only. Ground it in the real code (ReadingState, the Observer listeners, the BookCatalog port and adapters, the Null Objects, GroupBookRequest, the Express middleware chain). Decision: State for the moderation lifecycle, Observer to trigger AI pre-moderation after the book is saved, Chain of Responsibility for the automatic checks (cheap checks first, AI last), Adapter + Null Object for the AI, and a platform-admin middleware for the queue. Reject CoR for the whole AI-to-admin escalation, a status string with a switch, and a synchronous AI check. Include consequences and a state diagram.
+```
+
+#### Explanation of Changes
+
+Wrote [ADR-0007](../../architecture/adr/0007-moderation-of-manually-added-books.md) (Proposed) with the decision, TypeScript sketches of the state class, the listener, the list-based check chain and the `ContentModerator` port, a Mermaid state diagram, the rejected options and the consequences (new classes, wiring in `ApiBuilder`, a migration, and the F-BOOK-02 rule 5 / Q10 conflict to resolve). Used a similar-title check instead of a duplicate-ISBN check because ISBNs are already unique in `books`. Added it under `docs/architecture/adr/` and updated the root README, the docs index and the [iteration log](log.md#2026-12-15-design-patterns-for-moderating-manually-added-books-180-181-f-book-02). No code changed.
+
+### 2026-12-15: Spec for moderating manually added books without AI (#180, #181, F-BOOK-02)
+
+- **Date:** 2026-12-15
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** architecture, docs
+
+#### Prompt
+
+```text
+docs/architecture/adr/0007-moderation-of-manually-added-books.md can we create an spec and implement this into another pr?
+We cant add a true llm to do the verifications because this is a university project, not a real product. I would like to keep the chain of responsibility to check if the book is true or a scam, but without using AI yet.
+```
+
+#### Explanation of Changes
+
+Brainstormed the scope (checks: duplicate title and ISBN vs Open Library; backend plus admin queue page and creator badge; platform admin as a DB column) and wrote the [design spec](../../superpowers/specs/2026-12-15-book-moderation-design.md). Updated the docs index and the [iteration log](log.md). No code changed yet.
+
+### 2026-12-15: Implement moderation of manually added books (#180, #181, F-BOOK-02)
+
+- **Date:** 2026-12-15
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** database, backend, frontend, testing, docs
+
+#### Prompt
+
+```text
+its good, implement
+```
+
+(Following the approved [book moderation spec](../../superpowers/specs/2026-12-15-book-moderation-design.md).)
+
+#### Explanation of Changes
+
+Wrote the [implementation plan](../../superpowers/plans/2026-12-15-book-moderation.md) and implemented it test-first on `feat/book-moderation`:
+
+- the migration and the `ModerationState` classes
+- the shared visibility predicate
+- `lookupIsbn` on the catalogue port
+- the check chain and its two checks
+- the pre-moderation listener
+- the platform-admin middleware and the moderation API
+- the Vue queue page, the route guard, the header link and the creator's badge
+
+Two deviations from the spec were found while building and recorded in the spec:
+
+- The CHECK constraint only limits the allowed values, because other branches share the dev database.
+- States are written with a compare-and-set update, to avoid races with deleted books and admin decisions.
+
+Updated ADR-0007 (accepted, with an amendment), the requirements, the API routes doc, the docs index and the [iteration log](log.md).
+
+### 2026-12-15: Iteration 4 domain model, architecture and OOP presentation
+
+- **Date:** 2026-12-15
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** docs, architecture
+
+#### Prompt
+
+```text
+I need to create a slide to present the OOP patterns. 15 min presentation, create a Claude artifact. Present the escalation pattern and state of moderation of manually added books, the strategy/factory of creating groups with different metrics (minutes, pages, books), the observer patterns we have and the CQRS-like friends activity. Also add the folder structure divided by bounded contexts and aggregates.
+Then: update docs/design.md with the new domain model and architecture model with the changes of this iteration. This should also be in the presentation.
+Then: simplify the text, increase the architecture image, and add the design patterns and code smells of the latest PRs (#267, #269).
+```
+
+#### Explanation of Changes
+
+Generated a 16-slide presentation (Claude artifact) on the backend's bounded contexts, aggregates and patterns. Wrote the iteration 4 class and component diagrams as Mermaid ([class](../../oop_assets/class_diagram_iteration_4.md), [component](../../oop_assets/component_diagram_iteration_4.md)), rendered them to PNG, and added [design.md §2.2.5](../../design.md#225-iteration-4) and [§3.5](../../design.md#35-iteration-4) in plain language. Added the Builder and Chain of Responsibility sections to design.md §5, the Decorator to §5.3 and `ModerationState` to §5.1, from the code of PRs #267 and #269.
+
+
+### 2026-12-15: Clearer iteration 4 domain model text
+
+- **Date:** 2026-12-15
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** docs, architecture
+
+#### Prompt
+
+```text
+In docs/design.md section 2.2.5 (domain model of iteration 4) the explanations are hard to understand for people outside the project. Explain: the reading streak moved out of User to decouple statistics from the user; why groups now need a list of members; challenges now have more metrics and manually added books count if the group admin accepts them; remove the date period item; the friends' activity feed (queues/event streaming rejected because our scale is low); book genres and subjects used by the recommendation formula; pictures stored in Supabase buckets.
+```
+
+#### Explanation of Changes
+
+Rewrote the bullets of [design.md §2.2.5](../../design.md#225-iteration-4) in plain language with the reason behind each change, removed the `DatePeriod` bullet, and checked the facts against the code (activity query, storage bucket migrations).
+
+### 2026-12-15: Patterns and code smells split by iteration
+
+- **Date:** 2026-12-15
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** docs, architecture
+
+#### Prompt
+
+```text
+in index 5 and 6, we should also divide by iteration 3 and 4 (just these 2 iterations have code smells and design patterns)
+```
+
+#### Explanation of Changes
+
+Split [design.md §5 and §6](../../design.md#5-existing-design-pattern-instances) into Iteration 3 and Iteration 4 subsections, moved the iteration 4 Decorator and moderation State out of the iteration 3 sections into their own sections, and updated the table of contents and every link to the renumbered sections.
+
+### 2026-12-15: The frontend API split reclassified as a code smell
+
+- **Date:** 2026-12-15
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** docs, frontend
+
+#### Prompt
+
+```text
+The facade is not really a facade, right? When I think in facade I think in having a method that hides complexity, here the api.ts is just exporting everything without calling nothing.
+(then) yes
+```
+
+#### Explanation of Changes
+
+Moved the frontend API client split from design.md §5 (Facade) to §6.2.3 (large module, fixed by Extract Module), renumbered the iteration 4 patterns, fixed the links and removed the Facade wording from the READMEs, the `decoupling-patterns` skill and the `api.ts` comment.
+
+### 2026-12-15: Facade for the home page
+
+- **Date:** 2026-12-15
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** frontend, testing, docs
+
+#### Prompt
+
+```text
+but can we implement a true facade somewhere?
+(then) make sense, add this facade in a PR and add this as a pattern added in iteration 4
+```
+
+#### Explanation of Changes
+
+Generated `apps/frontend/src/services/home.ts` (a Facade with one method per section of the home page), moved the loading rules out of `HomeView.vue` into it, added `home.spec.ts`, and wrote [design.md §5.2.6](../../design.md#526-one-call-per-section-of-the-home-page--facade).
+
+### 2026-12-15: Simpler English for the iteration 4 patterns and smells
+
+- **Date:** 2026-12-15
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** docs
+
+#### Prompt
+
+```text
+ok, so, for now we will not add anything, but, the iteration 4 in sections 5 and 6 of design.md are hard to understand. Can you have a simply b2 english level? with more easy explanation of what we did and why this is benefical?
+```
+
+#### Explanation of Changes
+
+Rewrote design.md §5.2 (Factory Method, Decorator, Builder, Chain of Responsibility, State, Facade) and §6.2 (feature envy, primitive obsession, large module) in simpler English, adding a "Why it helps" paragraph to each section. Headings, tables and links were kept so the table of contents still works.
+
+### 2026-12-15: Chain of Responsibility moved to the GoF form
+
+- **Date:** 2026-12-15
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** backend, testing, docs
+
+#### Prompt
+
+```text
+so, in the chain of responsability desing, arent we supposed to have each step callind another?
+I want to use like gof
+```
+
+#### Explanation of Changes
+
+Turned `ModerationCheck` into an abstract handler with a `next` link, `setNext()` and `handle()`, removed `ModerationChain`, made `DuplicateTitleCheck` and `IsbnCatalogCheck` extend it, and linked them with `setNext` in `ApiBuilder`. Rewrote the chain and listener unit tests for the linked form, and updated design.md §5.2.4, the ADR-0007 amendment and the iteration 4 class diagram source.
+
+### 2026-12-16: Reconcile notifications with main (#200)
+
+- **Date:** 2026-12-16
+- **Author:** Segun Israel Adesanya
+- **Model:** GPT-6
+- **Tool:** Codex
+- **Domain:** database, backend, frontend, testing
+
+#### Prompt
+
+```text
+Resolve the merge already in progress on feat/200-in-app-notifications.
+Preserve the changes from origin/main and keep all #200 notification behavior.
+
+- Keep main's ApiBuilder and wire the notification routes and dependencies
+  into it. Preserve notification delivery for friend requests, group
+  invitations, and chat messages.
+- Keep main's modular frontend API. Move the notification API calls into
+  a module and export them through services/api.ts. Preserve the bell
+  and the links to the existing request, invite, and chat views.
+- Preserve main's Drizzle journal and snapshots through 0029. Remove the
+  superseded feature-branch migration 0028_in_app_notifications.sql from
+  this merge and regenerate the notification migration from the merged
+  schema. The generated SQL should only add the notification schema.
+  Verify its timestamp is greater than 1797333407378.
+- Resolve the documentation conflicts, preserving both branches' entries
+  and updating the notification migration references.
+- Run the relevant checks with a local test database. Leave the merge
+  resolved for my review before committing, pushing, or touching staging.
+```
+
+#### Explanation of Changes
+
+Wired the inbox into the protected social routes in `ApiBuilder`. Moved the notification calls into a module that uses the shared HTTP client and kept the deep links through main's Home facade. Regenerated the inbox migration as `0030` from the main snapshots and verified the upgrade on disposable PostgreSQL. [Iteration log](log.md#2026-12-16-merge-main-into-the-notification-branch-200-f-not-01)

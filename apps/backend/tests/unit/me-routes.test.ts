@@ -2,11 +2,13 @@
 import { beforeEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../../src/app.js';
+import { ReadingStreak } from '../../src/features/statistics/reading-streak.js';
 import { Email, User, UserId, Username } from '../../src/features/user/user.js';
 import { authHeader, FakeAuthProvider } from '../helpers/auth.js';
 import { withApp } from '../helpers/http.js';
 import {
   InMemoryReadingSessionRepository,
+  InMemoryStreakRepository,
   InMemoryUserRepository,
 } from '../helpers/in-memory-repositories.js';
 import type { MeDto } from '../../src/features/user/me-routes.js';
@@ -17,11 +19,13 @@ const USER_ID = 'e0eebc99-9c0b-4ef8-bb6d-6bb9bd380a55';
 describe('/me routes with streak support', () => {
   let users: InMemoryUserRepository;
   let sessions: InMemoryReadingSessionRepository;
+  let streaks: InMemoryStreakRepository;
   let user: User;
 
   beforeEach(async () => {
     users = new InMemoryUserRepository();
     sessions = new InMemoryReadingSessionRepository();
+    streaks = new InMemoryStreakRepository();
     user = User.register({
       id: UserId.of(USER_ID),
       email: Email.of('reader@example.com'),
@@ -30,8 +34,10 @@ describe('/me routes with streak support', () => {
     });
     // The reader read yesterday and today, in their timezone.
     const today = isoDayInTimezone(new Date(), user.timezone);
-    user.recordReadingDay(previousIsoDay(today));
-    user.recordReadingDay(today);
+    const streak = ReadingStreak.startFor(user.id);
+    streak.recordReadingDay(previousIsoDay(today));
+    streak.recordReadingDay(today);
+    await streaks.save(streak);
     await users.save(user);
   });
 
@@ -39,6 +45,7 @@ describe('/me routes with streak support', () => {
     createApp({
       authProvider: new FakeAuthProvider(),
       userRepository: users,
+      streakRepository: streaks,
       readingSessionRepository: sessions,
     });
 

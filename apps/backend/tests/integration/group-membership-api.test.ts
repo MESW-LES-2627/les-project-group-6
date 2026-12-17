@@ -4,14 +4,14 @@ import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { createApp } from '../../src/app.js';
 import { createDb } from '../../src/database/pool.js';
-import { DrizzleChallengeGroupRepository } from '../../src/features/challenge-group/challenge-group-repository.js';
-import { StandingsQuery } from '../../src/features/challenge-group/standings-query.js';
-import { DrizzleGroupRosterRepository } from '../../src/features/group/group-roster-repository.js';
-import { GroupId } from '../../src/features/group/group.js';
+import { DrizzleChallengeGroupRepository } from '../../src/features/groups/challenge/challenge-group-repository.js';
+import { DrizzleGroupRosterRepository } from '../../src/features/groups/group/group-roster-repository.js';
+import { GroupId } from '../../src/features/groups/group/group.js';
 import { DrizzleUserRepository } from '../../src/features/user/user-repository.js';
 import { Email, User, UserId, Username } from '../../src/features/user/user.js';
 import { authHeader, FakeAuthProvider } from '../helpers/auth.js';
 import { createTestPool, truncateTables } from '../helpers/test-db.js';
+import { drizzleStandingsQuery } from '../helpers/reading-queries.js';
 
 const ADMIN = 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11';
 const MAYA = 'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12';
@@ -26,7 +26,7 @@ describe('Leave group API', () => {
     authProvider: new FakeAuthProvider(),
     userRepository: users,
     challengeGroupRepository: new DrizzleChallengeGroupRepository(db),
-    standingsQuery: new StandingsQuery(db),
+    standingsQuery: drizzleStandingsQuery(db),
     groupRosterRepository: rosters,
   });
   const server = app.listen(0);

@@ -7,7 +7,7 @@ import {
   goalMetricOf,
   ReadingGoal,
   ReadingGoalId,
-} from '../../src/features/reading-goal/reading-goal.js';
+} from '../../src/features/reading/goal/reading-goal.js';
 import { UserId } from '../../src/features/user/user.js';
 import { InvalidValueError } from '../../src/utils/errors.js';
 

@@ -13,11 +13,10 @@ const newUser = () =>
   });
 
 describe('User', () => {
-  test('register starts with a private profile and no streak', () => {
+  test('register starts with a private profile', () => {
     const user = newUser();
     assert.strictEqual(user.displayName, 'Reader');
     assert.strictEqual(user.profileVisibility, 'private');
-    assert.strictEqual(user.currentStreak, 0);
   });
 
   test('rename validates the display name', () => {

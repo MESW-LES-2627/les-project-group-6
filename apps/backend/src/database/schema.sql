@@ -332,6 +332,23 @@ CREATE TABLE book_club_votes (
     PRIMARY KEY (poll_id, user_id)
 );
 
+-- The inbox holds one entry per recipient and source event.
+CREATE TABLE notifications (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    recipient_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    actor_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    kind VARCHAR(20) NOT NULL CHECK (kind IN ('friend-request', 'group-invite', 'chat-message')),
+    source_id UUID NOT NULL,
+    group_id UUID REFERENCES groups(id) ON DELETE SET NULL,
+    group_name TEXT,
+    created_at TIMESTAMPTZ NOT NULL,
+    read_at TIMESTAMPTZ,
+    CONSTRAINT notifications_recipient_event_key UNIQUE (recipient_id, kind, source_id)
+);
+
+CREATE INDEX notifications_recipient_created_idx ON notifications (recipient_id, created_at DESC NULLS LAST, id DESC NULLS LAST);
+CREATE INDEX notifications_recipient_unread_idx ON notifications (recipient_id) WHERE read_at IS NULL;
+
 -- Same as migration 0005: deny the Supabase API roles (anon, authenticated)
 -- any access to the app tables; only the Express API reaches them.
 DO $$

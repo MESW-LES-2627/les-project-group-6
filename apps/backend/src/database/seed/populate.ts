@@ -25,8 +25,9 @@ import {
   users,
   userTags,
 } from '../schema.js';
-import { dayMinutesCountForStreak } from '../../features/user/streak-rules.js';
-import { Email, User, UserId, Username } from '../../features/user/user.js';
+import { ReadingStreak } from '../../features/statistics/reading-streak.js';
+import { dayMinutesCountForStreak } from '../../features/statistics/streak-rules.js';
+import { UserId } from '../../features/user/user.js';
 import {
   BOOKS,
   CHALLENGE_MESSAGES,
@@ -69,7 +70,7 @@ function assertIsbn13(isbn: string): void {
 
 /**
  * The reader's streak as the app would have counted it (F-READ-04): each day with a
- * session of 5+ counted minutes is replayed, oldest first, through the User aggregate.
+ * session of 5+ counted minutes is replayed, oldest first, through the ReadingStreak aggregate.
  * The longest streak also keeps the reader's earlier best from the seed data.
  */
 function streakFromSessions(
@@ -77,12 +78,7 @@ function streakFromSessions(
   account: { id: string; email: string },
   clock: Clock,
 ): { currentStreak: number; longestStreak: number; lastReadDate: string | null } {
-  const user = User.register({
-    id: UserId.of(account.id),
-    email: Email.of(account.email),
-    username: Username.of(reader.username),
-    displayName: reader.displayName,
-  });
+  const streak = ReadingStreak.startFor(UserId.of(account.id));
   // A day counts once the reader's sessions that day add up to 5+ minutes.
   const minutesByDaysAgo = new Map<number, number>();
   for (const [key, , days, minutes] of SESSIONS) {
@@ -92,12 +88,12 @@ function streakFromSessions(
     .filter(([, minutes]) => dayMinutesCountForStreak(minutes))
     .map(([days]) => days);
   for (const days of daysAgo.sort((a, b) => b - a)) {
-    user.recordReadingDay(clock.date(-days));
+    streak.recordReadingDay(clock.date(-days));
   }
   return {
-    currentStreak: user.currentStreak,
-    longestStreak: Math.max(user.longestStreak, reader.longestStreak),
-    lastReadDate: user.lastReadDate,
+    currentStreak: streak.currentStreak,
+    longestStreak: Math.max(streak.longestStreak, reader.longestStreak),
+    lastReadDate: streak.lastReadDate,
   };
 }
 
@@ -148,6 +144,7 @@ export async function populate(db: Db, accounts: SeedAccounts, now = new Date())
         bio: reader.bio,
         timezone: 'Europe/Lisbon',
         profileVisibility: reader.visibility,
+        isPlatformAdmin: reader.platformAdmin ?? false,
         createdAt: clock.iso(180 - READERS.indexOf(reader) * 10, 10),
         ...streakFromSessions(reader, accounts[reader.key], clock),
       })),

@@ -2,19 +2,19 @@
 import { test, describe, beforeEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { Book, type BookId } from '../../src/features/book/book.js';
-import { ReadingStatus } from '../../src/features/reading-status/reading-status.js';
-import { ReadingStatusService } from '../../src/features/reading-status/reading-status-service.js';
+import { ReadingStatus } from '../../src/features/reading/status/reading-status.js';
+import { ReadingStatusService } from '../../src/features/reading/status/reading-status-service.js';
 import { UserId } from '../../src/features/user/user.js';
-import type { StreakService } from '../../src/features/user/streak-service.js';
+import { StreakService } from '../../src/features/statistics/streak-service.js';
 import {
   AnotherSessionActiveError,
   ReadingSessionService,
   type SessionCompleted,
-} from '../../src/features/reading-session/reading-session-service.js';
+} from '../../src/features/reading/session/reading-session-service.js';
 import {
   NotSessionOwnerError,
   SessionAlreadyFinishedError,
-} from '../../src/features/reading-session/reading-session.js';
+} from '../../src/features/reading/session/reading-session.js';
 import { InvalidValueError, NotFoundError } from '../../src/utils/errors.js';
 import {
   InMemoryBookRepository,
@@ -193,17 +193,18 @@ describe('ReadingSessionService', () => {
 
     beforeEach(() => {
       recorded = [];
-      const streakService = {
-        recordSession: async (userId: UserId, at: Date, minutes: number) => {
-          recorded.push({ userId: userId.value, at, minutes });
+      // The real listener method, with the write to the streak replaced.
+      const streakService = Object.assign(Object.create(StreakService.prototype), {
+        recordSession: async (userId: string, at: Date, minutes: number) => {
+          recorded.push({ userId, at, minutes });
         },
-      } as unknown as StreakService;
+      }) as StreakService;
       serviceWithStreak = new ReadingSessionService(
         new InMemoryReadingSessionRepository(),
         books,
         () => now,
         undefined,
-        streakService,
+        [streakService],
       );
     });
 
@@ -245,7 +246,6 @@ describe('ReadingSessionService', () => {
         books,
         () => now,
         undefined,
-        undefined,
         [{ sessionCompleted: async (event) => void events.push(event) }],
       );
     });
@@ -268,6 +268,7 @@ describe('ReadingSessionService', () => {
           startedAt,
           endedAt: now,
           countedMinutes: 25,
+          endPage: null,
         },
       ]);
     });
@@ -288,11 +289,13 @@ describe('ReadingSessionService', () => {
     beforeEach(() => {
       statuses = new InMemoryReadingStatusRepository();
       library = new ReadingStatusService(statuses, books);
+      // The library listens for finished sessions to move to the end page (Observer).
       withLibrary = new ReadingSessionService(
         new InMemoryReadingSessionRepository(),
         books,
         () => now,
         library,
+        [library],
       );
     });
 
@@ -452,10 +455,14 @@ describe('ReadingSessionService: steps after a finished session is saved', () =>
       {
         sessionStartPage: async () => 10,
         ensureInProgress: async () => undefined,
-        recordPageReached: boom,
       } as unknown as ReadingStatusService,
-      { recordSession: boom } as unknown as StreakService,
-      [{ sessionCompleted: boom }],
+      [
+        { sessionCompleted: boom }, // the library page
+        Object.assign(Object.create(StreakService.prototype), {
+          recordSession: boom,
+        }) as StreakService,
+        { sessionCompleted: boom },
+      ],
     );
     const errors = mock.method(console, 'error', () => {});
     try {

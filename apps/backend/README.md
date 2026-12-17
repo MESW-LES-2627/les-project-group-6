@@ -47,6 +47,9 @@ Then open <http://localhost:3000/health>, which returns `{ "status": "ok", "db":
 | `POST`   | `/book`                                           | Adds a reader's book (`201 Created`, requires `title`); the server marks it `isCommunityAdded`. There is no `DELETE`: other readers' data cascades from a book                                                                                                                                                      |
 | `GET`    | `/book?q=...`                                     | Searches by title, author or ISBN, tolerating small typos; best match first, at most 20 (`200 OK`)                                                                                                        |
 | `GET`    | `/book/:id`                                       | Returns a single book by UUID (`200 OK` or `404 Not Found`). Every book in a response carries `authors` (names, alphabetical; `[]` when unknown), also in `GET /me/library`, the explore lists and book clubs |
+| `GET`    | `/admin/books/moderation`                         | Platform admins only (`403 PLATFORM_ADMIN_REQUIRED` otherwise): reader-added books waiting for review, flagged first (#180, #181) |
+| `POST`   | `/admin/books/:id/approve`                        | Platform admins: makes a reader-added book public (`200`; `409` if already decided) |
+| `POST`   | `/admin/books/:id/reject`                         | Platform admins: keeps it private to its creator, with `{ reason }` (`200`; `400` without a reason) |
 | `PUT`    | `/reading-status`                                 | Sets reading status, page progress and dates (`startedOn`, `finishedOn`) for a book (`200 OK`; `400` if `finishedOn` is before `startedOn`) |
 | `PATCH`  | `/reading-status/:id`                             | Edits the reader's reading status, progress or dates by ID (`200 OK` or `404 Not Found`, also for another reader's entry) |
 | `PATCH`  | `/reading-status`                                 | Edits status, progress or dates by `id` or `bookId` in the body (`200 OK` or `404 Not Found`) |
@@ -156,28 +159,41 @@ Read from `apps/backend/.env` when it exists. See [`.env.example`](.env.example)
 ```
 apps/backend/
 ├── src/
-│   ├── features/          # One folder per feature, with everything about it
+│   ├── features/          # One folder per bounded context (or per feature when it stands alone)
 │   │   ├── book/          # book.ts (Book + value objects, with its authors), book-repository.ts (interface + Drizzle + mapper),
 │   │   │                  # book-authors-query.ts (author names of many books in one query, shared by the read side),
 │   │   │                  # book-service.ts (get/register/search/remove), book-dto.ts (JSON shape + mapper),
-│   │   │                  # book-routes.ts (routes)
-│   │   ├── reading-status/ # ReadingStatus aggregate, ReadingState (State pattern) + PageProgress, repository, service, DTO, routes
-│   │   ├── challenge-group/ # ChallengeGroup aggregate (groups + member + challenges), repository, standings query, service, DTO, routes
-│   │   ├── group/         # Shared kernel of every group: GroupId, GroupName, memberships, GroupRoster, MemberJoined event
-│   │   ├── group-invite/  # GroupInvite aggregate, repository, service, DTO, routes (any group)
-│   │   ├── book-club/     # BookClub aggregate (rounds), BookPoll aggregate (voting), progress query, services, DTO, routes
-│   │   ├── friend/        # Friend requests (request, accept, decline, remove) and the friends list
-│   │   ├── reading-session/ # ReadingSession aggregate (server-timed), repository + stats, service, DTO, routes
-│   │   ├── group-chat/    # ChatMessage entity, repository, membership query, ChatService, routes, Socket.IO notifier, JoinAnnouncer
+│   │   │                  # book-routes.ts (routes), BookCatalog port + OpenLibraryCatalog adapter,
+│   │   │                  # book-visibility-query.ts (publicBook(): catalogue or approved, #180)
+│   │   │   └── moderation/ # #180, #181: ModerationState (State), check chain (Chain of Responsibility) and its
+│   │   │                  # checks, PreModerationListener (Observer), queue query, service and admin routes
+│   │   ├── reading/       # Reading context
+│   │   │   ├── status/    # ReadingStatus aggregate, ReadingState (State pattern) + PageProgress, repository, service, DTO, routes
+│   │   │   └── session/   # ReadingSession aggregate (server-timed), repository + stats, activity query, service, DTO, routes
+│   │   ├── library/       # Library context: read-side query (CQRS) and the library route
+│   │   │   ├── folders/   # F-LIB-03: Folder aggregate + FolderName, repository (lists/list_books), LibraryMembership port, service, routes
+│   │   │   └── tags/      # F-LIB-04: Tag aggregate + TagName, repository (user_tags/book_tags), service, routes
+│   │   ├── groups/        # Groups context
+│   │   │   ├── group/     # Shared kernel of every group: GroupId, GroupName, memberships, GroupRoster, MemberJoined event, leave, cover
+│   │   │   ├── challenge/ # ChallengeGroup aggregate (groups + member + challenges), repository, standings query, service, DTO, routes
+│   │   │   ├── book-club/ # BookClub aggregate (rounds), BookPoll aggregate (voting), progress query, services, DTO, routes
+│   │   │   ├── invite/    # GroupInvite aggregate, repository, service, DTO, routes (any group)
+│   │   │   ├── chat/      # ChatMessage entity, repository, membership query, ChatService, routes, Socket.IO notifier, JoinAnnouncer
+│   │   │   └── book-requests/ # #178: requests for reader-added books to count in a group
+│   │   ├── social/        # Social context
+│   │   │   ├── friend/    # Friend requests (request, accept, decline, remove), friends list, friends reading now
+│   │   │   ├── activity/  # F-SOC-03: friends' activity feed (query, service, routes)
+│   │   │   └── notifications/ # F-NOT-01: recipient inbox, read state and delivery
+│   │   ├── statistics/    # ReadingStreak aggregate, its repository (streak columns of users), StreakService, streak rules
+│   │   ├── review/        # Review aggregate, repository, review query, service, DTO, routes
+│   │   ├── explore/       # Trending and most-read books; recommendation/ holds the For you recommender
+│   │   ├── user/          # User entity + value objects (UserId, Email, Username), CanViewProfile, repository, UserService, /me routes
 │   │   ├── auth/          # AuthProvider port + SupabaseAuthProvider (JWT verification with JWKS)
-│   │   ├── user/          # User entity + value objects (UserId, Email, Username), repository, UserService, /me routes
-│   │   ├── library/       # Read-side query (CQRS) and the library route
-│   │   └── library-folder/ # F-LIB-03: Folder aggregate + FolderName, repository (lists/list_books), LibraryMembership port, service, DTO, routes
-│   │   └── library-tag/ # F-LIB-04: Tag aggregate + TagName, repository (user_tags/book_tags), service, routes
-│   ├── api/               # router.ts wires each feature's service and mounts its routes; health route
+│   │   └── image-upload/  # ImageStorage port + Supabase adapter, ImageUploads (signed uploads)
+│   ├── api/               # api-builder.ts wires each feature's service and mounts its routes (Builder); router.ts calls its steps; health route
 │   ├── config/            # env.ts: every setting read from the environment
 │   ├── middleware/        # CORS, auth (authenticate, requireUser) and the domain-error to HTTP status mapping
-│   ├── utils/             # DomainError families, the typed Uuid base and the Clock type
+│   ├── utils/             # DomainError families, the typed Uuid base, the DatePeriod value object and the Clock type
 │   ├── database/
 │   │   ├── migrations/    # Drizzle SQL migrations and journal metadata
 │   │   ├── schema.ts      # Tables for the query builder (source of the migrations)
@@ -197,4 +213,4 @@ apps/backend/
 └── tsconfig.build.json  # used by the build (excludes tests)
 ```
 
-`createApp()` is separate from `server.ts` so tests can call the app without opening a port. Each feature keeps the DDD layers as files rather than folders: the entity file (`book.ts`) and the service (`book-service.ts`) are plain TypeScript, and only `*-repository.ts`, `*-query.ts` and `*-routes.ts` may import Drizzle, `pg` or Express. ESLint enforces this with `no-restricted-imports` (see [`eslint.config.js`](eslint.config.js)). A service has one method per use case and receives the repository interfaces, so unit tests use in-memory repositories. Drizzle is used only as a typed query builder; the relational API (`relations()`, `db.query`, `with:`) is not used. Domain errors map to HTTP status codes in [`src/middleware/error-handler.ts`](src/middleware/error-handler.ts): invalid values give 400, a missing or invalid session 401, forbidden actions 403, missing aggregates 404 and forbidden state changes 409; errors with a `code` (e.g. `PROFILE_REQUIRED`) include it in the body.
+`createApp()` is separate from `server.ts` so tests can call the app without opening a port. Folders group features by bounded context (`reading/`, `library/`, `groups/`, `social/`); inside each feature the file names keep their full prefix (`group-invite-service.ts`) so they stay unique. Each feature keeps the DDD layers as files rather than folders: the entity file (`book.ts`) and the service (`book-service.ts`) are plain TypeScript, and only `*-repository.ts`, `*-query.ts` and `*-routes.ts` may import Drizzle, `pg` or Express. ESLint enforces this with `no-restricted-imports` (see [`eslint.config.js`](eslint.config.js)). A service has one method per use case and receives the repository interfaces, so unit tests use in-memory repositories. Drizzle is used only as a typed query builder; the relational API (`relations()`, `db.query`, `with:`) is not used. Domain errors map to HTTP status codes in [`src/middleware/error-handler.ts`](src/middleware/error-handler.ts): invalid values give 400, a missing or invalid session 401, forbidden actions 403, missing aggregates 404 and forbidden state changes 409; errors with a `code` (e.g. `PROFILE_REQUIRED`) include it in the body.

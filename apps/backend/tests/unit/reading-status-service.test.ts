@@ -1,18 +1,18 @@
 // @req F-LIB-01 F-READ-02 F-READ-04 F-BOOK-02
 import { test, describe, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { ReadingStatusService } from '../../src/features/reading-status/reading-status-service.js';
+import { ReadingStatusService } from '../../src/features/reading/status/reading-status-service.js';
 import { Book, BookId } from '../../src/features/book/book.js';
 import {
   InvalidPageProgressError,
   InvalidReadingTransitionError,
-} from '../../src/features/reading-status/reading-state.js';
+} from '../../src/features/reading/status/reading-state.js';
 import {
   ProgressNotAllowedError,
   ReadingStatus,
-} from '../../src/features/reading-status/reading-status.js';
+} from '../../src/features/reading/status/reading-status.js';
 import { UserId } from '../../src/features/user/user.js';
-import type { StreakService } from '../../src/features/user/streak-service.js';
+import { StreakService } from '../../src/features/statistics/streak-service.js';
 import { NotFoundError } from '../../src/utils/errors.js';
 import {
   InMemoryBookRepository,
@@ -35,6 +35,46 @@ describe('ReadingStatusService', () => {
     service = new ReadingStatusService(statuses, books);
     book = Book.create({ title: 'Dune', pageCount: 688 });
     await books.save(book);
+  });
+
+  describe('as a SessionCompleted listener', () => {
+    const finishedSession = (endPage: number | null) => ({
+      sessionId: 'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380c01',
+      userId: USER_ID,
+      bookId: book.id.value,
+      startedAt: new Date('2026-11-04T10:00:00Z'),
+      endedAt: new Date('2026-11-04T10:30:00Z'),
+      countedMinutes: 30,
+      endPage,
+    });
+    const page = async () =>
+      (await statuses.findByUserAndBook(UserId.of(USER_ID), book.id))?.progress.page;
+
+    test('moves the library entry to the page the session ended on', async () => {
+      await service.set({
+        userId: USER_ID,
+        bookId: book.id.value,
+        status: 'in-progress',
+        currentPage: 40,
+      });
+
+      await service.sessionCompleted(finishedSession(70));
+
+      assert.strictEqual(await page(), 70);
+    });
+
+    test('leaves the entry alone when the reader gave no end page', async () => {
+      await service.set({
+        userId: USER_ID,
+        bookId: book.id.value,
+        status: 'in-progress',
+        currentPage: 40,
+      });
+
+      await service.sessionCompleted(finishedSession(null));
+
+      assert.strictEqual(await page(), 40);
+    });
   });
 
   test('set creates the entry once and then updates it', async () => {
@@ -259,12 +299,13 @@ describe('ReadingStatusService', () => {
 
     beforeEach(() => {
       recordedUsers = [];
-      const streakService = {
+      // The real listener method, with the write to the streak replaced.
+      const streakService = Object.assign(Object.create(StreakService.prototype), {
         recordReadToday: async (userId: UserId) => {
           recordedUsers.push(userId.value);
         },
-      } as unknown as StreakService;
-      serviceWithStreak = new ReadingStatusService(statuses, books, streakService);
+      }) as StreakService;
+      serviceWithStreak = new ReadingStatusService(statuses, books, [streakService]);
     });
 
     const startReading = async (currentPage: number) => {

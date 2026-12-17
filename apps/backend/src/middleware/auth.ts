@@ -21,6 +21,13 @@ export class ProfileRequiredError extends ForbiddenError {
   }
 }
 
+/** #180: only a platform admin may moderate reader-added books. */
+export class PlatformAdminRequiredError extends ForbiddenError {
+  constructor() {
+    super('Only platform admins can do this', 'PLATFORM_ADMIN_REQUIRED');
+  }
+}
+
 /** Reads `Authorization: Bearer <token>` and returns the raw token. */
 export function bearerToken(header: string | undefined): string {
   const match = /^Bearer\s+(\S+)$/i.exec(header ?? '');
@@ -46,6 +53,15 @@ export function requireUser(users: IUserRepository | undefined): RequestHandler 
     next();
   };
 }
+
+/**
+ * #180: after `requireUser`, lets only platform admins through (`403 PLATFORM_ADMIN_REQUIRED`).
+ * One more handler in the middleware chain, the same Chain of Responsibility as the others.
+ */
+export const requirePlatformAdmin: RequestHandler = (_req, res, next) => {
+  if (!currentUser(res).isPlatformAdmin) throw new PlatformAdminRequiredError();
+  next();
+};
 
 export function currentIdentity(res: Response): AuthIdentity {
   if (!res.locals.identity) throw new UnauthenticatedError();

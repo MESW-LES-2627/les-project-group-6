@@ -7,10 +7,11 @@ import {
   InvalidValueError,
   NotFoundError,
 } from '../../utils/errors.js';
-import { ReadingStatus } from '../reading-status/reading-status.js';
-import type { IReadingStatusRepository } from '../reading-status/reading-status-repository.js';
+import { ReadingStatus } from '../reading/status/reading-status.js';
+import type { IReadingStatusRepository } from '../reading/status/reading-status-repository.js';
 import { UserId } from '../user/user.js';
 import { Book, BookId, Isbn13, type NewBookProps } from './book.js';
+import type { BookAddedManually, BookAddedManuallyListener } from './book-events.js';
 import type { IBookRepository } from './book-repository.js';
 import type { BookCatalog, CatalogBook } from './book-catalog.js';
 import type { SubjectStore } from './subject-repository.js';
@@ -38,6 +39,9 @@ export class BookService {
     private readonly images?: ImageUploads,
     /** Where catalogue subjects (genres, themes) of imported books go (F-EXP-06). */
     private readonly subjects?: SubjectStore,
+    /** #181: told about each book added by hand, without being waited for. */
+    private readonly addedManuallyListeners: readonly BookAddedManuallyListener[] = [],
+    private readonly logger: Pick<Console, 'warn'> = console,
   ) {}
 
   /** #217: a ticket to upload the cover of a book the reader is about to add. */
@@ -69,18 +73,24 @@ export class BookService {
    */
   async addMissingBook(
     rawUserId: unknown,
-    props: Omit<NewBookProps, 'isCommunityAdded' | 'authors'>,
+    props: Omit<NewBookProps, 'isCommunityAdded' | 'authors' | 'createdBy'>,
     authorNames: readonly string[] = [],
   ): Promise<Book> {
     const userId = UserId.of(rawUserId);
-    const book = Book.create({ ...props, isCommunityAdded: true, authors: authorNames });
+    const book = Book.create({
+      ...props,
+      isCommunityAdded: true,
+      createdBy: userId,
+      authors: authorNames,
+    });
     if (!this.readingStatuses) throw new Error('BookService needs the reading statuses');
     const saved = await this.books.saveWithAuthors(book, book.authors);
     const created = saved.id.equals(book.id);
 
     const shelved = await this.readingStatuses.findByUserAndBook(userId, saved.id);
     if (shelved) return saved;
-    if (!created && saved.isCommunityAdded) throw new IsbnTakenError();
+    // A public book with this ISBN is shelved like a catalogue book (#180).
+    if (!created && !saved.isPublic) throw new IsbnTakenError();
     try {
       await this.readingStatuses.save(ReadingStatus.create(userId, saved.id));
     } catch (error) {
@@ -88,7 +98,17 @@ export class BookService {
       if (created) await this.books.delete(saved.id);
       throw error;
     }
+    if (created) this.announceAddedManually({ bookId: saved.id, addedBy: userId, at: new Date() });
     return saved;
+  }
+
+  // Fire and forget: the reader gets their book at once, and a failing listener is logged.
+  private announceAddedManually(event: BookAddedManually): void {
+    for (const listener of this.addedManuallyListeners) {
+      void listener.bookAddedManually(event).catch((error: unknown) => {
+        this.logger.warn(`BookAddedManually listener failed: ${String(error)}`);
+      });
+    }
   }
 
   /** #178: another reader's private book answers "not found", as if it did not exist. */
@@ -122,7 +142,7 @@ export class BookService {
       if (seen.has(isbn.value)) continue;
       const book = existing.get(isbn.value) ?? (await this.importBook(hit));
       // A reader-added book with this ISBN is private to its readers (#178): not shown.
-      if (!book || book.isCommunityAdded || results.some((b) => b.id.equals(book.id))) continue;
+      if (!book || !book.isPublic || results.some((b) => b.id.equals(book.id))) continue;
       seen.add(isbn.value);
       results.push(book);
     }
@@ -153,7 +173,7 @@ export class BookService {
 
   // A book saved without subjects is still a good result; the backfill fills them later.
   private async linkSubjects(book: Book, raw: readonly string[]): Promise<void> {
-    if (!this.subjects || book.isCommunityAdded) return;
+    if (!this.subjects || !book.isPublic) return;
     try {
       await this.subjects.linkSubjects(book.id.value, raw);
     } catch (error) {

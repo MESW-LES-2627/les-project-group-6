@@ -2,17 +2,18 @@
 import { test, describe, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { Book } from '../../src/features/book/book.js';
-import { RoundStillActiveError } from '../../src/features/book-club/book-club.js';
-import { BookClubService } from '../../src/features/book-club/book-club-service.js';
-import { PollRuleError } from '../../src/features/book-club/book-poll.js';
-import { PrivateBookNotAllowedError } from '../../src/features/book-club/club-book.js';
-import { BookPollService } from '../../src/features/book-club/book-poll-service.js';
-import { InvalidGroupNameError } from '../../src/features/group/group.js';
-import { PageProgress, ReadingState } from '../../src/features/reading-status/reading-state.js';
+import { RoundStillActiveError } from '../../src/features/groups/book-club/book-club.js';
+import { BookClubService } from '../../src/features/groups/book-club/book-club-service.js';
+import { PollRuleError } from '../../src/features/groups/book-club/book-poll.js';
+import { GroupAnnouncer } from '../../src/features/groups/chat/group-announcer.js';
+import { PrivateBookNotAllowedError } from '../../src/features/groups/book-club/club-book.js';
+import { BookPollService } from '../../src/features/groups/book-club/book-poll-service.js';
+import { InvalidGroupNameError } from '../../src/features/groups/group/group.js';
+import { PageProgress, ReadingState } from '../../src/features/reading/status/reading-state.js';
 import {
   ReadingStatus,
   ReadingStatusId,
-} from '../../src/features/reading-status/reading-status.js';
+} from '../../src/features/reading/status/reading-status.js';
 import { Email, User, UserId, Username } from '../../src/features/user/user.js';
 import { NotFoundError } from '../../src/utils/errors.js';
 import {
@@ -78,21 +79,33 @@ describe('BookClubService and BookPollService', () => {
     chat = new RecordingSystemMessages();
     const clubRepo = new InMemoryBookClubRepository();
     const pollRepo = new InMemoryBookPollRepository();
-    clubs = new BookClubService(clubRepo, users, books, statuses, pollRepo, clock, chat);
+    // The real announcer, so these tests also cover the chat text of each event.
+    const listeners = [new GroupAnnouncer(chat, users)];
+    clubs = new BookClubService(clubRepo, users, books, statuses, pollRepo, clock, listeners);
     books.shelvedBy = statuses;
-    polls = new BookPollService(pollRepo, clubRepo, books, clock, chat);
+    polls = new BookPollService(pollRepo, clubRepo, books, clock, listeners);
   });
 
   test('creating a club adds the book to the library and announces round 1', async () => {
     const { club, rounds } = await clubs.create(form());
 
     assert.strictEqual(club.name.value, 'Classics');
+    assert.strictEqual(club.privacy.value, 'invite-only');
     assert.strictEqual(rounds[0]!.outcome, 'active');
     assert.strictEqual(rounds[0]!.daysLeft, 27);
     const status = await statuses.findByUserAndBook(ADMIN, emma.id);
     assert.strictEqual(status?.status, 'not-started');
     assert.match(chat.texts[0]!, /Demo Reader started Classics\. Round 1: Emma/);
     assert.strictEqual((await clubs.forMember(ADMIN.value)).length, 1);
+  });
+
+  test('a public club is visible to any reader, an invite-only one is not', async () => {
+    const { club } = await clubs.create({ ...form(), privacy: 'public' });
+    assert.strictEqual(club.privacy.value, 'public');
+    assert.strictEqual((await clubs.get(club.id.value, MAYA.value)).club.id.value, club.id.value);
+
+    const { club: privateClub } = await clubs.create(form());
+    await assert.rejects(clubs.get(privateClub.id.value, MAYA.value), NotFoundError);
   });
 
   test('a book already in the library keeps its status', async () => {

@@ -1,6 +1,7 @@
-// @req F-GRP-03 F-GRP-07 F-GRP-08 F-GRP-02
+// @req F-GRP-03 F-GRP-07 F-GRP-08 F-GRP-02 F-NOT-01
 import { flushPromises, mount } from '@vue/test-utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createMemoryHistory, createRouter } from 'vue-router';
 
 import router from '@/router';
 import {
@@ -39,6 +40,7 @@ const inviteToGroup = vi.hoisted(() =>
 const voteForProposal = vi.hoisted(() =>
   vi.fn<(groupId: string, proposalId: string) => Promise<ApiPoll>>(),
 );
+const joinGroup = vi.hoisted(() => vi.fn<(groupId: string) => Promise<void>>());
 const sendGroupMessage = vi.hoisted(() =>
   vi.fn<
     (groupId: string, payload: { clientId: string; body: string }) => Promise<ApiChatMessage>
@@ -55,6 +57,7 @@ vi.mock('@/services/api', async (importOriginal) => ({
   inviteToGroup,
   voteForProposal,
   sendGroupMessage,
+  joinGroup,
 }));
 
 // The live chat would open a socket; the page tests only need it to exist.
@@ -191,6 +194,30 @@ describe('GroupDetailView', () => {
     getGroupInvites.mockResolvedValue([]);
   });
 
+  it('focuses the conversation when a chat notification opens the current group', async () => {
+    getChallengeGroup.mockResolvedValueOnce(apiGroup);
+    getGroupMessages.mockResolvedValue([]);
+    const navigation = createRouter({
+      history: createMemoryHistory(),
+      routes: router.options.routes,
+    });
+    const location = { name: 'group-detail', params: { groupId: apiGroup.id } };
+    await navigation.push(location);
+    const wrapper = mount(GroupDetailView, {
+      props: { groupId: apiGroup.id },
+      global: { plugins: [navigation] },
+      attachTo: document.body,
+    });
+    try {
+      await flushPromises();
+      await navigation.push({ ...location, hash: '#conversation-title' });
+      await flushPromises();
+      expect(document.activeElement).toBe(wrapper.get('#conversation-title').element);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('sends a chat message on a challenge from the API', async () => {
     getChallengeGroup.mockResolvedValueOnce(apiGroup);
     getGroupMessages.mockResolvedValue([]);
@@ -244,6 +271,34 @@ describe('GroupDetailView', () => {
 
     expect(wrapper.get('.rank').text()).toBe('#1of 1');
     expect(wrapper.get('.board').text()).toContain('Demo Reader · you');
+    wrapper.unmount();
+  });
+
+  it('shows a public challenge to a non-member, who joins it', async () => {
+    const publicGroup: ApiChallengeGroupDetail = {
+      ...apiGroup,
+      id: 'e0eebc99-9c0b-4ef8-bb6d-6bb9bd380a02',
+      name: 'Summer Challenge',
+      privacy: 'public',
+      adminId: MAYA,
+      members: [{ userId: MAYA, role: 'admin', joinedAt: '2026-10-31T10:00:00Z' }],
+      standings: [],
+    };
+    getChallengeGroup.mockResolvedValueOnce(publicGroup);
+    getChallengeGroup.mockResolvedValueOnce(publicGroup);
+
+    const wrapper = mountGroup(publicGroup.id);
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('Public · anyone can join');
+    expect(wrapper.text()).not.toContain('Group conversation');
+    joinGroup.mockResolvedValue();
+
+    const join = wrapper.findAll('button').find((b) => b.text() === 'Join this group')!;
+    await join.trigger('click');
+    await flushPromises();
+
+    expect(joinGroup).toHaveBeenCalledWith(publicGroup.id);
     wrapper.unmount();
   });
 

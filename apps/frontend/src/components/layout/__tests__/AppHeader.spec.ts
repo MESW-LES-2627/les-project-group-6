@@ -1,4 +1,4 @@
-// @req F-EXP-01
+// @req F-EXP-01 F-SOC-01 F-BOOK-02
 import { mount } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { describe, expect, it, vi } from 'vitest';
@@ -11,7 +11,7 @@ describe('AppHeader', () => {
       routes: [{ path: '/:any(.*)*', component: { template: '<p />' } }],
     });
     const wrapper = mount(AppHeader, {
-      props: { initials: 'EW', unreadNotifications: 0 },
+      props: { initials: 'EW' },
       global: { plugins: [router] },
     });
 
@@ -25,13 +25,32 @@ describe('AppHeader', () => {
     expect(wrapper.find('#account-menu').exists()).toBe(false);
     expect(wrapper.text()).toContain('EW');
   });
+  it('offers no separate Friends tab, because friends live on the profile (F-SOC-01)', () => {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/:any(.*)*', component: { template: '<p />' } }],
+    });
+    const wrapper = mount(AppHeader, {
+      props: { initials: 'EW' },
+      global: { plugins: [router] },
+    });
+
+    expect(wrapper.findAll('.nav-link').map((l) => l.text())).toEqual([
+      'Home',
+      'Library',
+      'Groups',
+      'Explore',
+      'Profile',
+    ]);
+  });
+
   it('links Explore to the explore page', () => {
     const router = createRouter({
       history: createMemoryHistory(),
       routes: [{ path: '/:any(.*)*', component: { template: '<p />' } }],
     });
     const wrapper = mount(AppHeader, {
-      props: { initials: 'EW', unreadNotifications: 0 },
+      props: { initials: 'EW' },
       global: { plugins: [router] },
     });
 
@@ -42,13 +61,13 @@ describe('AppHeader', () => {
   });
 
   describe('account menu', () => {
-    function mountHeader(unreadNotifications = 0) {
+    function mountHeader() {
       const router = createRouter({
         history: createMemoryHistory(),
         routes: [{ path: '/:any(.*)*', component: { template: '<p />' } }],
       });
       return mount(AppHeader, {
-        props: { initials: 'EW', unreadNotifications },
+        props: { initials: 'EW' },
         global: { plugins: [router] },
         attachTo: document.body,
       });
@@ -104,13 +123,23 @@ describe('AppHeader', () => {
       expect(remove).toHaveBeenCalledWith('keydown', expect.any(Function));
       remove.mockRestore();
     });
+  });
 
-    it('announces the unread notification count', () => {
-      const wrapper = mountHeader(3);
-
-      expect(wrapper.find('[aria-label="Notifications, 3 unread"]').exists()).toBe(true);
-      expect(wrapper.get('.badge').text()).toBe('3');
-      wrapper.unmount();
+  // #180: only platform admins see the moderation queue in the navigation.
+  it('adds a Moderation link for platform admins only', () => {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/:any(.*)*', component: { template: '<p />' } }],
     });
+    const links = (showModeration: boolean) =>
+      mount(AppHeader, {
+        props: { initials: 'EW', showModeration },
+        global: { plugins: [router] },
+      })
+        .findAll('.nav-link')
+        .map((l) => l.text());
+
+    expect(links(true)).toEqual(['Home', 'Library', 'Groups', 'Explore', 'Profile', 'Moderation']);
+    expect(links(false)).not.toContain('Moderation');
   });
 });

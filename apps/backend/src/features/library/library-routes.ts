@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { currentUser } from '../../middleware/auth.js';
-import { READING_STATUS_TYPES, type ReadingStatusType } from '../reading-status/reading-state.js';
+import { READING_STATUS_TYPES, type ReadingStatusType } from '../reading/status/reading-state.js';
 import type { LibraryQuery } from './library-query.js';
 
 const isReadingStatusType = (value: unknown): value is ReadingStatusType =>

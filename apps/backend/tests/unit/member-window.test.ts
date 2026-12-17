@@ -1,7 +1,7 @@
 // @req F-GRP-04
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { memberWindows } from '../../src/features/group/member-window.js';
+import { memberWindows } from '../../src/features/groups/group/member-window.js';
 import { UserId } from '../../src/features/user/user.js';
 
 const ANA = UserId.generate();

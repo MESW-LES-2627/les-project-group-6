@@ -1,9 +1,9 @@
 // @req F-READ-05
 import { test, describe, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import type { GoalProgress } from '../../src/features/reading-goal/goal-progress.js';
-import { GoalTakenError } from '../../src/features/reading-goal/reading-goal.js';
-import { ReadingGoalService } from '../../src/features/reading-goal/reading-goal-service.js';
+import type { GoalProgress } from '../../src/features/reading/goal/goal-progress.js';
+import { GoalTakenError } from '../../src/features/reading/goal/reading-goal.js';
+import { ReadingGoalService } from '../../src/features/reading/goal/reading-goal-service.js';
 import { UserId } from '../../src/features/user/user.js';
 import { InvalidValueError, NotFoundError } from '../../src/utils/errors.js';
 import { InMemoryReadingGoalRepository } from '../helpers/in-memory-repositories.js';

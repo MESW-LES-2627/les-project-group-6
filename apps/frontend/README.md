@@ -16,7 +16,7 @@ Open the Vite URL (normally http://localhost:5173) and sign in. Every page shows
 - `/home`: the bedside book (the running session's book, else the latest book in progress), active challenges with the reader's rank, active book clubs, pending friend requests and group invites, and what is trending this week (`GET /explore`).
 - `/library`: the reader's books (`GET /me/library`), folders and tags. `/library/:bookId` shows the book's authors, description, ISBN, reading status, folders, tags, reviews and the club reading it; Home and book-detail actions show “Continue session” whenever a reading session is running, including when viewing another book. They return to that session’s book; otherwise “Start session” opens `/session/:bookId`. The timer reads the active session before creating one, so continuing or refreshing sends no start request and preserves the server timer and session ID (#188, F-READ-01).
 - `/groups`: the reader's challenges and book clubs, `/groups/new` to create one and invite friends, and `/groups/:groupId` for a challenge or club page.
-- `/profile`: the reader's bookplate, books in progress, finished shelf, recently touched books, folders, reading time and reviews.
+- `/profile`: the reader's bookplate, books in progress, finished shelf, recently touched books, folders, reading time, reviews and friends. The friends list shows each accepted friend with their name and username; each one opens their profile and can be removed. With no friends yet, it invites the reader to Explore.
 
 **Still mock data**, only for features that are not built yet (see the comments in [`src/mocks/`](src/mocks/)): on Home the streak, yearly goals, friend activity and friends reading now; on the profile the chapter/XP level, challenges won, imported hours and the monthly recap; the header's unread notification count. Remove each part when its endpoint exists.
 
@@ -46,7 +46,7 @@ pnpm --filter @bookmarked/frontend build
 
 Lint uses Oxlint and ESLint with `eslint-plugin-vue`. Formatting uses the root Prettier configuration. Typechecking uses `vue-tsc`, including tests. `test` runs Vitest once with jsdom and `@vue/test-utils`; use `test:watch` for watch mode and `format` to apply Prettier. Frontend CI runs these checks on frontend and shared config changes.
 
-End-to-end tests: `pnpm test:e2e`, see [e2e/README.md](e2e/README.md). Deterministic session navigation tests run separately with `corepack pnpm --filter @bookmarked/frontend exec playwright test --config playwright.session.config.ts` (desktop/mobile Chromium, mocked API, no shared account or database).
+End-to-end tests: `pnpm test:e2e`, see [e2e/README.md](e2e/README.md). Deterministic session navigation tests run separately with `corepack pnpm --filter @bookmarked/frontend exec playwright test --config playwright.session.config.ts` (desktop/mobile Chromium, mocked API, no shared account or database). The friends list has its own deterministic suite: `pnpm --filter @bookmarked/frontend test:e2e:friends`.
 
 ## Source layout and design
 
@@ -56,14 +56,14 @@ End-to-end tests: `pnpm test:e2e`, see [e2e/README.md](e2e/README.md). Determini
 - `src/components/layout/`: `AppHeader` and `AppFooter`, hidden on routes with `meta.hideAppChrome` (Login), and `PagePlate`, the burgundy band that opens the library and groups pages (the same plate as the profile's bookplate).
 - `src/components/library/`: book card, `BookCoverImage` (a 2:3 cover that shows the title when the image is missing), folders and tags sidebar, and book-detail panels.
 - `src/components/groups/`: the groups building blocks (`GroupCard`, `GroupLeaderboard`, `GroupChat`, `GroupsPageHeader`, `InfoNote`, `ToggleSwitch`, `MemberAvatar`).
-- `src/components/profile/`: profile sections with their empty states.
+- `src/components/profile/`: profile sections with their empty states, including the friends list (`FriendsList`).
 - `src/components/session/`: reading timer with pause, resume and stop events.
 - `src/types/`, `src/utils/`: domain types and helpers; `utils/home.ts` and `utils/profile.ts` turn API responses into the Home and profile sections.
 - `src/mocks/`: mock data only for the Home and profile sections whose features are not built yet.
 - `src/__tests__/`: shared test fixtures (library books, a book club page) used by component and view tests.
 - `src/router/`: routes, the auth guard and router tests.
 - `src/stores/`: the session store (`session.ts`) and its test doubles.
-- `src/services/api.ts`: health request and response validation; `src/services/auth.ts`: the Supabase adapter (see [Authentication](#authentication)); `src/services/chat-socket.ts`: the listen-only Socket.IO wrapper for the group chat (ADR-0006); `src/services/__tests__/`: adapter tests.
+- `src/services/api.ts`: the single import path every view uses for the backend API; it only re-exports the feature modules in `src/services/api/` (`account`, `library`, `reading-sessions`, `groups`, `book-clubs`, `chat`, `uploads`, `books`, `reviews`, `social`, `moderation`, `notifications`, `health`), which share the HTTP core in `src/services/api/http.ts`; `src/services/home.ts`: the Facade of the home page, one call per section (see [docs/design.md §5.2.6](../../docs/design.md#526-one-call-per-section-of-the-home-page--facade)); `src/services/auth.ts`: the Supabase adapter (see [Authentication](#authentication)); `src/services/chat-socket.ts`: the listen-only Socket.IO wrapper for the group chat (ADR-0006); `src/services/__tests__/`: adapter tests.
 
 The [Home](../../docs/design/screens/05-home.png) and [authentication](../../docs/design/screens/01-authentication.png) screenshots guide typography: [Lora](https://fonts.google.com/specimen/Lora) for book titles, quotes and editorial text; [Inter](https://fonts.google.com/specimen/Inter) for body copy, navigation, labels and controls, and for page and section titles on the profile, library, groups and login pages, which share the profile's look (see `PRODUCT.md`). `index.html` loads both with `display=swap`, with local serif/sans-serif fallbacks. Warm neutral background, surface, muted text and border tokens follow the screenshots; the five brand colors are unchanged.
 
@@ -85,7 +85,7 @@ How it fits together:
 - `src/services/auth.ts`: the Supabase adapter (`AuthProvider`): sign in, sign up, sign out, the current account, the access token and session changes, all in our own types. One client; “Keep me signed in” picks local storage, otherwise session storage (`rememberAwareStorage`).
 - `src/stores/session.ts`: the session store (`session.state.status` is `signed-out`, `profile-required`, `ready`, `recovery` or `error`, plus `me`). Sign-up first checks `GET /usernames/:username/availability`, so a taken username never creates a Supabase account. When Supabase returns a session at once, it calls `POST /me` with the browser timezone and opens Home. With email confirmation on, the reader confirms, logs in and the store finishes the profile from the sign-up metadata; if that fails (e.g. the username was taken meanwhile), they land on `/complete-profile`.
 - `src/router/index.ts`: `installAuthGuard` sends visitors to `/login?redirect=…` (only same-site paths are followed, `src/utils/redirect.ts`), readers without a profile to `/complete-profile`, and signed-in readers away from both.
-- `src/services/api.ts`: every request goes through `apiFetch`, which adds `Authorization: Bearer <token>`; the API takes the user from the token, so no call sends a `userId`. A `401` signs the reader out and shows the login page. The chat socket sends the token in its handshake.
+- `src/services/api/http.ts`: every request goes through `apiFetch`, which adds `Authorization: Bearer <token>`; the API takes the user from the token, so no call sends a `userId`. A `401` signs the reader out and shows the login page. The chat socket sends the token in its handshake.
 - **Sign out** is in the header's account menu (and on the complete-profile page).
 
 Login is by email and password only: Supabase signs in by email, and a public username → email lookup would leak emails, so username login is not offered. Password recovery (F-AUTH-02) uses `/forgot-password` and `/reset-password`; see the [recovery guide](../../docs/architecture/password-recovery.md) for the adapter/session design, required Supabase redirect allowlist and one-hour expiry configuration, and live verification steps. Social login is not implemented.

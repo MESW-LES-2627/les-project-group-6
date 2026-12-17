@@ -1,4 +1,4 @@
-// @req F-PROF-01 F-READ-04 F-GRP-04 F-PROF-02 F-READ-05
+// @req F-PROF-01 F-READ-04 F-GRP-04 F-PROF-02 F-SOC-01 F-READ-05
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -7,6 +7,7 @@ import {
   ApiError,
   type ApiChallengeGroup,
   type ApiChallengeGroupDetail,
+  type ApiFriend,
   type ApiLibraryItem,
   type ApiMe,
   type ApiProfileReview,
@@ -38,6 +39,8 @@ const api = vi.hoisted(() => ({
   getLibraryFolders: vi.fn<() => Promise<FolderSummary[]>>(async () => []),
   getUserGroups: vi.fn<() => Promise<ApiChallengeGroup[]>>(async () => []),
   getChallengeGroup: vi.fn<(id: string) => Promise<ApiChallengeGroupDetail>>(),
+  getFriendList: vi.fn<() => Promise<ApiFriend[]>>(async () => []),
+  removeFriend: vi.fn<(userId: string) => Promise<void>>(async () => {}),
   updateMe: vi.fn<(payload: { profileVisibility: 'public' | 'private' }) => Promise<ApiMe>>(),
   getReadingGoals: vi.fn<(year?: number) => Promise<unknown[]>>(async () => []),
 }));
@@ -388,6 +391,26 @@ describe('ProfileView challenges won', () => {
     await flushPromises();
 
     expect(wrapper.get('.challenges').text()).toContain('No challenges won yet');
+  });
+});
+
+describe('ProfileView friends (F-SOC-01)', () => {
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('shows the reader’s friends inside the profile', async () => {
+    getReadingStats.mockResolvedValueOnce({ totalMinutes: 0, sessionsCount: 0 });
+    api.getFriendList.mockResolvedValueOnce([
+      { userId: 'u-ana', displayName: 'Ana Silva', username: 'ana.silva' },
+    ]);
+    const wrapper = mountView();
+    await flushPromises();
+
+    expect(api.getFriendList).toHaveBeenCalledOnce();
+    expect(wrapper.get('#friends-title').text()).toBe('Friends');
+    expect(wrapper.get('.friend').text()).toContain('Ana Silva');
+    expect(wrapper.get('.friend').text()).toContain('@ana.silva');
   });
 });
 

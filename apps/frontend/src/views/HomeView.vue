@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
-import { RouterLink } from 'vue-router';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { RouterLink, useRoute } from 'vue-router';
 
 import FriendActivity from '@/components/home/FriendActivity.vue';
 import FriendsReadingNow from '@/components/home/FriendsReadingNow.vue';
@@ -8,24 +8,8 @@ import ReadingGoals from '@/components/profile/ReadingGoals.vue';
 import PageSkeleton from '@/components/layout/PageSkeleton.vue';
 import BookCoverImage from '@/components/library/BookCoverImage.vue';
 import SessionCard from '@/components/session/SessionCard.vue';
-import {
-  acceptFriendRequest,
-  answerInvite,
-  declineFriendRequest,
-  getActiveReadingSession,
-  getBook,
-  getChallengeGroup,
-  getExplore,
-  getFriendRequests,
-  getPendingInvites,
-  getStreak,
-  getUserBookClubs,
-  getUserGroups,
-  getUserLibrary,
-  type ApiLibraryItem,
-  type ApiStreak,
-  type ApiReadingSession,
-} from '@/services/api';
+import { ApiError, type ApiReadingSession, type ApiStreak } from '@/services/api';
+import { home } from '@/services/home';
 import { session } from '@/stores/session';
 import type {
   BedsideBook,
@@ -36,19 +20,9 @@ import type {
   HomeSession,
   TrendingBook,
 } from '@/types/home';
-import {
-  firstNameOf,
-  greetingFor,
-  pickBedside,
-  toChallengeSummary,
-  toClubSummary,
-  toFriendRequest,
-  toHomeSession,
-  toInvitation,
-  toTrending,
-} from '@/utils/home';
+import { firstNameOf, greetingFor } from '@/utils/home';
 
-// Every section loads from the API on its own, so one failing request does not blank
+// Every section loads through the home facade (services/home.ts) on its own, so one failing request does not blank
 // the page. Friends' activity (F-SOC-03) and "reading now" (F-SOC-04) load in their own
 // components, and so do the yearly goals (#263, shared with the profile).
 
@@ -82,64 +56,78 @@ const groupsState = ref<Load>('loading');
 const friendRequests = ref<HomeFriendRequest[]>([]);
 const invitations = ref<HomeInvitation[]>([]);
 const message = ref('');
+const route = useRoute();
+const requestTarget = computed(() => {
+  const id = route.query.friendRequest;
+  return typeof id === 'string' ? id : null;
+});
+const requestsState = ref<Load>('loading');
 
 const trending = ref<TrendingBook[]>([]);
 const trendingState = ref<Load>('loading');
 
 async function loadBedside() {
   try {
-    const [library, active, myClubs] = await Promise.all([
-      getUserLibrary(),
-      getActiveReadingSession(),
-      getUserBookClubs().catch(() => []),
-    ]);
-    activeSession.value = active;
-    bedside.value = pickBedside(library, active, myClubs);
-    libraryEmpty.value = library.length === 0;
+    const result = await home.bedside();
+    activeSession.value = result.activeSession;
+    bedside.value = result.book;
+    libraryEmpty.value = result.libraryEmpty;
     bedsideState.value = 'ready';
-    if (active) void loadSessionCard(active, library);
+    void result.sessionCard?.then((card) => (sessionCard.value = card));
   } catch {
     bedsideState.value = 'error';
   }
 }
 
-// A session can run on a book that is no longer on the shelf: fetch it then, and still
-// show the card without details if that fails.
-async function loadSessionCard(active: ApiReadingSession, library: ApiLibraryItem[]) {
-  const shelved = library.find((item) => item.book.id === active.bookId)?.book;
-  const book = shelved ?? (await getBook(active.bookId).catch(() => null));
-  sessionCard.value = toHomeSession(active, book);
-}
-
 async function loadGroups() {
   try {
-    const meId = session.state.me?.id ?? '';
-    const [groups, myClubs] = await Promise.all([getUserGroups(), getUserBookClubs()]);
-    const active = groups.filter((group) => group.status === 'active');
-    const details = await Promise.all(active.map((group) => getChallengeGroup(group.id)));
-    challenges.value = details.map((detail) => toChallengeSummary(detail, meId, now));
-    clubs.value = myClubs
-      .filter((club) => club.round.outcome === 'active')
-      .map((club) => toClubSummary(club));
+    const result = await home.groups(session.state.me?.id ?? '', now);
+    challenges.value = result.challenges;
+    clubs.value = result.clubs;
     groupsState.value = 'ready';
   } catch {
     groupsState.value = 'error';
   }
 }
 
-async function loadRequests() {
-  // Invites are optional on Home: a failure just shows nothing to answer.
-  const [requests, invites] = await Promise.all([
-    getFriendRequests().catch(() => []),
-    getPendingInvites().catch(() => []),
-  ]);
-  friendRequests.value = requests.map(toFriendRequest);
-  invitations.value = invites.map(toInvitation);
+watch(
+  requestTarget,
+  async (id, _previous, onCleanup) => {
+    let current = true;
+    onCleanup(() => {
+      current = false;
+    });
+    requestsState.value = 'loading';
+    message.value = '';
+    try {
+      const requests = await home.friendRequests();
+      if (!current) return;
+      friendRequests.value = requests;
+      requestsState.value = 'ready';
+    } catch {
+      if (!current) return;
+      friendRequests.value = [];
+      requestsState.value = 'error';
+    }
+    if (id) {
+      await nextTick();
+      if (current)
+        (
+          document.getElementById(`friend-request-${id}`) ??
+          document.getElementById('friend-request-status')
+        )?.focus();
+    }
+  },
+  { immediate: true },
+);
+
+async function loadInvitations() {
+  invitations.value = await home.invitations().catch(() => []);
 }
 
 async function loadStreak() {
   try {
-    streak.value = await getStreak();
+    streak.value = await home.streak();
     streakState.value = 'ready';
   } catch {
     streakState.value = 'error';
@@ -148,7 +136,7 @@ async function loadStreak() {
 
 async function loadTrending() {
   try {
-    trending.value = toTrending(await getExplore());
+    trending.value = await home.trending();
     trendingState.value = 'ready';
   } catch {
     trendingState.value = 'error';
@@ -158,7 +146,7 @@ async function loadTrending() {
 onMounted(() => {
   void loadBedside();
   void loadGroups();
-  void loadRequests();
+  void loadInvitations();
   void loadTrending();
   void loadStreak();
 });
@@ -197,20 +185,24 @@ const hasGroups = computed(() => challenges.value.length > 0 || clubs.value.leng
 
 async function respondToFriend(request: HomeFriendRequest, accept: boolean) {
   try {
-    if (accept) await acceptFriendRequest(request.id);
-    else await declineFriendRequest(request.id);
+    await home.answerFriendRequest(request.id, accept);
     friendRequests.value = friendRequests.value.filter((r) => r.id !== request.id);
     message.value = accept
       ? `You and ${request.name} are now friends.`
       : `You declined ${request.name}'s request.`;
   } catch (error) {
-    message.value = (error as Error).message;
+    if (error instanceof ApiError && [404, 409].includes(error.status)) {
+      friendRequests.value = friendRequests.value.filter(({ id }) => id !== request.id);
+      message.value = 'This friend request is no longer pending.';
+    } else {
+      message.value = (error as Error).message;
+    }
   }
 }
 
 async function respondToInvite(invite: HomeInvitation, accept: boolean) {
   try {
-    await answerInvite(invite.id, accept ? 'accept' : 'decline');
+    await home.answerGroupInvite(invite.id, accept);
     invitations.value = invitations.value.filter((i) => i.id !== invite.id);
     message.value = accept ? `You joined ${invite.title}.` : `You declined ${invite.title}.`;
     if (accept) void loadGroups();
@@ -425,12 +417,34 @@ async function respondToInvite(invite: HomeInvitation, accept: boolean) {
           <FriendsReadingNow />
         </section>
 
-        <section v-if="hasRequests" class="section" aria-labelledby="waiting-title">
+        <section
+          v-if="hasRequests || requestTarget"
+          class="section"
+          aria-labelledby="waiting-title"
+        >
           <h2 id="waiting-title" class="section-title heading-gap">Waiting for you</h2>
+          <p
+            v-if="
+              requestTarget && !message && !friendRequests.some(({ id }) => id === requestTarget)
+            "
+            id="friend-request-status"
+            tabindex="-1"
+            role="status"
+          >
+            {{
+              requestsState === 'loading'
+                ? 'Loading the friend request…'
+                : requestsState === 'error'
+                  ? 'Could not load the friend request.'
+                  : 'This friend request is no longer pending.'
+            }}
+          </p>
           <div class="requests">
             <div
               v-for="request in friendRequests"
               :key="request.id"
+              :id="`friend-request-${request.id}`"
+              tabindex="-1"
               :class="['request', { 'clickable-card clickable-row': request.username }]"
             >
               <p class="request-line">
