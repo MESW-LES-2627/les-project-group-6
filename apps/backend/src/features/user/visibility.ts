@@ -18,6 +18,25 @@ export type Audience = (typeof AUDIENCES)[number];
 /** A part with no stored choice counts as `friends`, the same as a private profile. */
 export const DEFAULT_AUDIENCE: Audience = 'friends';
 
+/**
+ * Parts that never reach strangers (#287): there is no public feed or "reading now", so
+ * strangers would only see them through a recommendation rule that does not exist yet.
+ * They take `only_me` or `friends`.
+ */
+export const FRIENDS_ONLY_PARTS: readonly ProfilePart[] = ['activity', 'readingNow'];
+
+/** The widest audience a part can have. */
+export const widestAudience = (part: ProfilePart): Audience =>
+  FRIENDS_ONLY_PARTS.includes(part) ? 'friends' : 'everyone';
+
+/** The audiences a reader may choose for a part. */
+export const audiencesFor = (part: ProfilePart): readonly Audience[] =>
+  widestAudience(part) === 'everyone' ? AUDIENCES : AUDIENCES.filter((a) => a !== 'everyone');
+
+/** Caps an audience at what the part allows: `everyone` on a friends-only part is `friends`. */
+const capped = (part: ProfilePart, audience: Audience): Audience =>
+  audience === 'everyone' ? widestAudience(part) : audience;
+
 export type VisibilityMap = Record<ProfilePart, Audience>;
 export type VisibilityChange = Partial<VisibilityMap>;
 
@@ -36,10 +55,12 @@ const isObject = (raw: unknown): raw is Record<string, unknown> =>
 export class Visibility {
   private constructor(private readonly parts: VisibilityMap) {}
 
-  /** Every part shown to the same audience. */
+  /** Every part shown to the same audience, capped where a part allows less. */
   static all(audience: Audience): Visibility {
     return new Visibility(
-      Object.fromEntries(PROFILE_PARTS.map((part) => [part, audience])) as VisibilityMap,
+      Object.fromEntries(
+        PROFILE_PARTS.map((part) => [part, capped(part, audience)]),
+      ) as VisibilityMap,
     );
   }
 
@@ -64,7 +85,7 @@ export class Visibility {
       Object.fromEntries(
         PROFILE_PARTS.map((part) => [
           part,
-          isAudience(stored[part]) ? stored[part] : DEFAULT_AUDIENCE,
+          isAudience(stored[part]) ? capped(part, stored[part]) : DEFAULT_AUDIENCE,
         ]),
       ) as VisibilityMap,
     );
@@ -85,9 +106,9 @@ export class Visibility {
           `Unknown profile part: ${key}. Use ${PROFILE_PARTS.join(', ')}`,
         );
       }
-      if (!isAudience(value)) {
+      if (!isAudience(value) || !audiencesFor(key).includes(value)) {
         throw new InvalidValueError(
-          `Visibility of ${key} must be ${AUDIENCES.join(', ')}, got ${String(value)}`,
+          `Visibility of ${key} must be ${audiencesFor(key).join(', ')}, got ${String(value)}`,
         );
       }
       change[key] = value;
@@ -101,16 +122,23 @@ export class Visibility {
 
   /** A copy with the changed parts; the others keep their audience. */
   with(change: VisibilityChange): Visibility {
-    return new Visibility({ ...this.parts, ...change });
+    const parts = { ...this.parts };
+    for (const part of PROFILE_PARTS) {
+      const audience = change[part];
+      if (audience) parts[part] = capped(part, audience);
+    }
+    return new Visibility(parts);
   }
 
   /**
-   * The old switch, worked out from the parts: `public` only when every part is shown to
-   * everyone. A mixed profile reads as `private`, so code that only knows the switch
-   * hides rather than shows.
+   * The old switch, worked out from the parts: `public` only when every part is as open
+   * as it can be (friends-only parts at `friends`). A mixed profile reads as `private`,
+   * so code that only knows the switch hides rather than shows.
    */
   get shortcut(): 'public' | 'private' {
-    return PROFILE_PARTS.every((part) => this.parts[part] === 'everyone') ? 'public' : 'private';
+    return PROFILE_PARTS.every((part) => this.parts[part] === widestAudience(part))
+      ? 'public'
+      : 'private';
   }
 
   toJSON(): VisibilityMap {

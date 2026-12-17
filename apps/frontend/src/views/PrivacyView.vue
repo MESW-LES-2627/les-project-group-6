@@ -7,12 +7,24 @@ import { session } from '@/stores/session';
 
 // #287: who can see each part of the reader's profile. Saved with PATCH /me, sending
 // only the parts that changed; the server applies the choices wherever the data shows.
-const PARTS: { part: ProfilePart; label: string; help: string }[] = [
+// Activity and "reading now" never reach strangers (there is no public feed), so they
+// offer only "Only me" and "Friends".
+const PARTS: { part: ProfilePart; label: string; help: string; friendsOnly?: boolean }[] = [
   { part: 'books', label: 'Books and shelves', help: 'What you are reading and have finished.' },
   { part: 'stats', label: 'Reading stats and streak', help: 'Reading time, sessions and streak.' },
   { part: 'reviews', label: 'Ratings and reviews', help: 'On your profile and on book pages.' },
-  { part: 'activity', label: 'Activity', help: 'Finished books and reviews in friends’ feeds.' },
-  { part: 'readingNow', label: 'Reading now', help: 'Shown to friends while a session runs.' },
+  {
+    part: 'activity',
+    label: 'Activity',
+    help: 'Finished books and reviews in friends’ feeds.',
+    friendsOnly: true,
+  },
+  {
+    part: 'readingNow',
+    label: 'Reading now',
+    help: 'Shown to friends while a session runs.',
+    friendsOnly: true,
+  },
   { part: 'friendsList', label: 'Friends list', help: 'Who your friends are.' },
 ];
 
@@ -21,6 +33,9 @@ const AUDIENCES: { value: Audience; label: string }[] = [
   { value: 'friends', label: 'Friends' },
   { value: 'everyone', label: 'Everyone' },
 ];
+
+const audiencesFor = (friendsOnly?: boolean) =>
+  friendsOnly ? AUDIENCES.filter((a) => a.value !== 'everyone') : AUDIENCES;
 
 /** Every part for friends: what a reader without saved choices has. */
 const withDefaults = (stored: Partial<ApiVisibility> | undefined): ApiVisibility =>
@@ -80,7 +95,11 @@ async function save(): Promise<void> {
               <small class="help">{{ item.help }}</small>
             </legend>
             <div class="options">
-              <label v-for="audience in AUDIENCES" :key="audience.value" class="choice">
+              <label
+                v-for="audience in audiencesFor(item.friendsOnly)"
+                :key="audience.value"
+                class="choice"
+              >
                 <input
                   v-model="choices[item.part]"
                   type="radio"

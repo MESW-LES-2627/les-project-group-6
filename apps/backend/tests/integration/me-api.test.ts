@@ -229,7 +229,10 @@ describe('/me API', () => {
       ).json()) as MeDto;
 
       assert.equal(pub.profileVisibility, 'public');
-      assert.ok(Object.values(pub.visibility).every((audience) => audience === 'everyone'));
+      assert.equal(pub.visibility.books, 'everyone');
+      // Activity and "reading now" stop at friends, even on a public profile (#287).
+      assert.equal(pub.visibility.activity, 'friends');
+      assert.equal(pub.visibility.readingNow, 'friends');
       assert.equal(mixed.visibility.friendsList, 'only_me');
       assert.equal(mixed.visibility.books, 'everyone');
       // Not every part is for everyone, so the old switch reads private.
@@ -249,11 +252,15 @@ describe('/me API', () => {
         visibility: { books: 'public' },
       });
       const notObject = await send(url, 'PATCH', '/me', ANA, { visibility: 'everyone' });
+      const publicActivity = await send(url, 'PATCH', '/me', ANA, {
+        visibility: { activity: 'everyone' },
+      });
       const stored = (await userRepository.findById(UserId.of(ANA)))!;
 
       assert.equal(unknownPart.status, 400);
       assert.equal(badAudience.status, 400);
       assert.equal(notObject.status, 400);
+      assert.equal(publicActivity.status, 400);
       assert.equal(stored.displayName, 'Ana');
       assert.ok(Object.values(stored.visibility.toJSON()).every((a) => a === 'friends'));
     });

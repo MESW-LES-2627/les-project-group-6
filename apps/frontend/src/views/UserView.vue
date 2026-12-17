@@ -5,6 +5,7 @@ import { RouterLink, useRouter } from 'vue-router';
 import PageSkeleton from '@/components/layout/PageSkeleton.vue';
 import BookShelf from '@/components/profile/BookShelf.vue';
 import CurrentlyReading from '@/components/profile/CurrentlyReading.vue';
+import FriendsList from '@/components/profile/FriendsList.vue';
 import HiddenPart from '@/components/profile/HiddenPart.vue';
 import ProfileBookplate from '@/components/profile/ProfileBookplate.vue';
 import ReadingTime from '@/components/profile/ReadingTime.vue';
@@ -414,6 +415,21 @@ onMounted(() => void loadProfile());
             <HiddenPart v-else title="Reviews" :message="hiddenMessage('ratings and reviews')" />
           </div>
         </div>
+
+        <!-- #287: their friends, when their friends list is shared with me. -->
+        <FriendsList
+          v-if="shows('friendsList') && profile.friends"
+          :key="profile.id"
+          class="top-rule"
+          :of="streakReader.name"
+          :friends="profile.friends"
+        />
+        <HiddenPart
+          v-else-if="!shows('friendsList')"
+          class="top-rule"
+          title="Friends"
+          :message="hiddenMessage('friends list')"
+        />
       </div>
     </template>
   </main>
@@ -602,6 +618,10 @@ onMounted(() => void loadProfile());
 
 .divided {
   border-bottom: 1px solid var(--color-border);
+}
+
+.top-rule {
+  border-top: 1px solid var(--color-border);
 }
 
 @media (max-width: 899px) {

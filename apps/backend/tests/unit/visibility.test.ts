@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { CanSeeProfilePart } from '../../src/features/user/profile-visibility.js';
 import { Email, User, UserId, Username } from '../../src/features/user/user.js';
 import {
-  AUDIENCES,
+  audiencesFor,
   PROFILE_PARTS,
   Visibility,
   type Audience,
@@ -24,14 +24,19 @@ describe('Visibility', () => {
   });
 
   test('the public and private shortcuts set every part at once', () => {
-    assert.deepEqual(
-      Object.values(Visibility.fromShortcut('public').toJSON()),
-      PROFILE_PARTS.map(() => 'everyone'),
-    );
+    // Activity and "reading now" stop at friends, even on a public profile.
+    assert.deepEqual(Visibility.fromShortcut('public').toJSON(), {
+      books: 'everyone',
+      stats: 'everyone',
+      reviews: 'everyone',
+      activity: 'friends',
+      readingNow: 'friends',
+      friendsList: 'everyone',
+    });
     assert.ok(Visibility.fromShortcut('private').equals(Visibility.default()));
   });
 
-  test('the shortcut reads public only when every part is for everyone', () => {
+  test('the shortcut reads public only when every part is as open as it can be', () => {
     const everyone = Visibility.all('everyone');
 
     assert.equal(everyone.shortcut, 'public');
@@ -69,6 +74,24 @@ describe('Visibility', () => {
     assert.deepEqual(Visibility.parseChange({}), {});
   });
 
+  test('activity and reading now offer only only_me and friends', () => {
+    assert.deepEqual(audiencesFor('activity'), ['only_me', 'friends']);
+    assert.deepEqual(audiencesFor('readingNow'), ['only_me', 'friends']);
+    assert.deepEqual(audiencesFor('books'), ['only_me', 'friends', 'everyone']);
+    assert.deepEqual(Visibility.parseChange({ activity: 'only_me', readingNow: 'friends' }), {
+      activity: 'only_me',
+      readingNow: 'friends',
+    });
+  });
+
+  test('a stored or merged everyone on a friends-only part counts as friends', () => {
+    assert.equal(Visibility.fromStored({ activity: 'everyone' }).audienceOf('activity'), 'friends');
+    assert.equal(
+      Visibility.default().with({ readingNow: 'everyone' }).audienceOf('readingNow'),
+      'friends',
+    );
+  });
+
   test('parseChange refuses anything else', () => {
     for (const bad of [
       null,
@@ -79,6 +102,9 @@ describe('Visibility', () => {
       { books: 'everyone ' },
       { books: 1 },
       { books: null },
+      // #287: activity and "reading now" never reach strangers.
+      { activity: 'everyone' },
+      { readingNow: 'everyone' },
     ]) {
       assert.throws(() => Visibility.parseChange(bad), InvalidValueError, JSON.stringify(bad));
     }
@@ -121,13 +147,13 @@ describe('User visibility', () => {
       createdAt: new Date(),
     });
 
-    assert.ok(user.visibility.equals(Visibility.all('everyone')));
+    assert.ok(user.visibility.equals(Visibility.fromShortcut('public')));
   });
 });
 
 describe('CanSeeProfilePart', () => {
-  // Every part × audience × viewer: the owner always, a friend unless only_me, a
-  // stranger only when everyone.
+  // Every part × the audiences it offers × viewer: the owner always, a friend unless
+  // only_me, a stranger only when everyone.
   const expected: Record<Audience, { owner: boolean; friend: boolean; stranger: boolean }> = {
     only_me: { owner: true, friend: false, stranger: false },
     friends: { owner: true, friend: true, stranger: false },
@@ -135,7 +161,7 @@ describe('CanSeeProfilePart', () => {
   };
 
   for (const part of PROFILE_PARTS) {
-    for (const audience of AUDIENCES) {
+    for (const audience of audiencesFor(part)) {
       test(`${part} set to ${audience}`, () => {
         const rule = new CanSeeProfilePart(OWNER, Visibility.default().with({ [part]: audience }));
 

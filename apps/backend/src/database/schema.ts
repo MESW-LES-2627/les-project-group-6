@@ -68,10 +68,11 @@ export const users = pgTable(
       'users_profile_visibility_check',
       sql`${table.profileVisibility} IN ('private', 'public')`,
     ),
-    // #287: an object whose every value is one of the three audiences.
+    // #287: an object whose every value is one of the three audiences; activity and
+    // "reading now" never reach strangers, so they stop at friends.
     check(
       'users_visibility_check',
-      sql`jsonb_typeof(${table.visibility}) = 'object' AND NOT jsonb_path_exists(${table.visibility}, '$.* ? (@.type() != "string" || (@ != "only_me" && @ != "friends" && @ != "everyone"))')`,
+      sql`jsonb_typeof(${table.visibility}) = 'object' AND NOT jsonb_path_exists(${table.visibility}, '$.* ? (@.type() != "string" || (@ != "only_me" && @ != "friends" && @ != "everyone"))') AND coalesce(${table.visibility}->>'activity', '') <> 'everyone' AND coalesce(${table.visibility}->>'readingNow', '') <> 'everyone'`,
     ),
   ],
 );

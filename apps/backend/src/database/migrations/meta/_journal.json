@@ -232,6 +232,13 @@
       "when": 1797518548889,
       "tag": "0032_public_profiles_everyone",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797532922725,
+      "tag": "0033_friends_only_activity",
+      "breakpoints": true
     }
   ]
 }

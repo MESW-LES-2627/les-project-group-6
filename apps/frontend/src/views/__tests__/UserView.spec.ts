@@ -647,6 +647,36 @@ describe('UserView', () => {
       expect(api.getUserReviews).toHaveBeenCalledWith('u-123');
     });
 
+    it("shows the reader's friends when they share them, read-only", async () => {
+      api.getUserProfile.mockResolvedValueOnce({
+        ...mockProfile,
+        friends: [{ userId: 'u-rui', displayName: 'Rui Costa', username: 'rui' }],
+      });
+
+      const wrapper = await mountView('alice_reads');
+      await flushPromises();
+
+      const friends = wrapper.get('[aria-labelledby="friends-title"]');
+      expect(friends.text()).toContain('Rui Costa');
+      expect(friends.find('button').exists()).toBe(false);
+    });
+
+    it('shows a lock card when the friends list is hidden from me', async () => {
+      api.getUserProfile.mockResolvedValueOnce({
+        ...mockProfile,
+        hiddenParts: ['friendsList'],
+        friends: null,
+      });
+
+      const wrapper = await mountView('alice_reads');
+      await flushPromises();
+
+      expect(wrapper.find('[aria-labelledby="friends-title"]').exists()).toBe(false);
+      expect(wrapper.get('[aria-label="Friends"]').text()).toContain(
+        'Alice only shares their friends list with friends.',
+      );
+    });
+
     it('tells a friend when the whole profile is kept to the reader', async () => {
       api.getUserProfile.mockResolvedValueOnce({
         ...mockProfile,

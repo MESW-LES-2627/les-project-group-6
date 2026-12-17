@@ -488,6 +488,37 @@ describe('UserService', () => {
         assert.equal(profile.streak, null);
       });
 
+      test('the friends list follows its own setting (#287, F-SOC-01)', async () => {
+        const stranger = await seed('stranger');
+        const rui = await seed('rui');
+        const ana = await seed('ana');
+        await befriend(rui, ana);
+
+        // Default (friends): Rui sees Ana's friends, a stranger does not.
+        const asFriend = await withAll().getProfileByUsername('ana', rui.id.value);
+        const asStranger = await withAll().getProfileByUsername('ana', stranger.id.value);
+        assert.deepEqual(
+          asFriend.friends?.map((f) => f.userId),
+          [rui.id.value],
+        );
+        assert.equal(asStranger.friends, null);
+
+        ana.changeVisibility({ friendsList: 'everyone' });
+        await users.save(ana);
+        const shared = await withAll().getProfileByUsername('ana', stranger.id.value);
+        assert.deepEqual(
+          shared.friends?.map((f) => f.userId),
+          [rui.id.value],
+        );
+        assert.deepEqual(shared.hiddenParts, ['books', 'stats', 'reviews']);
+
+        ana.changeVisibility({ friendsList: 'only_me' });
+        await users.save(ana);
+        const hidden = await withAll().getProfileByUsername('ana', rui.id.value);
+        assert.equal(hidden.friends, null);
+        assert.ok(hidden.hiddenParts.includes('friendsList'));
+      });
+
       test('the owner always sees every part', async () => {
         const ana = await seed('ana');
         ana.changeVisibility(Visibility.all('only_me').toJSON());

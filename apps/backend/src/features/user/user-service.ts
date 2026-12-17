@@ -4,7 +4,7 @@ import {
   NotFoundError,
 } from '../../utils/errors.js';
 import type { AuthIdentity } from '../auth/auth-provider.js';
-import type { IFriendRepository } from '../social/friend/friend-repository.js';
+import type { FriendView, IFriendRepository } from '../social/friend/friend-repository.js';
 import type { FriendshipRelation } from '../social/friend/friend.js';
 import type { LibraryItemView, LibraryQuery } from '../library/library-query.js';
 import type { IReadingSessionRepository } from '../reading/session/reading-session-repository.js';
@@ -59,6 +59,8 @@ export interface UserProfileView {
    * tags; null when the profile is hidden.
    */
   books: LibraryItemView[] | null;
+  /** #287: the reader's friends (F-SOC-01); null when their friends list is hidden. */
+  friends: FriendView[] | null;
   totalMinutes: number;
   sessionsCount: number;
 }
@@ -81,7 +83,10 @@ const shownBooks = (library: LibraryItemView[], isSelf: boolean): LibraryItemVie
     .map((item) => ({ ...item, folderIds: [], tagIds: [] }));
 
 /** The part of a profile that only a viewer allowed to see it gets (F-PROF-02). */
-type ProfileContent = Pick<UserProfileView, 'streak' | 'books' | 'totalMinutes' | 'sessionsCount'>;
+type ProfileContent = Pick<
+  UserProfileView,
+  'streak' | 'books' | 'friends' | 'totalMinutes' | 'sessionsCount'
+>;
 
 /** The parts the profile page shows; activity and "reading now" live on Home (#287). */
 const PROFILE_PAGE_PARTS: ProfilePart[] = ['books', 'stats', 'reviews', 'friendsList'];
@@ -168,6 +173,7 @@ export class UserService {
     const content = await this.visibleContent(target, isSelf, {
       books: !hiddenParts.includes('books'),
       stats: !hiddenParts.includes('stats'),
+      friendsList: !hiddenParts.includes('friendsList'),
     });
 
     return {
@@ -236,12 +242,13 @@ export class UserService {
 
   /**
    * What a profile shows of the parts the viewer may see (#287): stats and streak under
-   * `stats`, the shelf under `books`. A hidden part is never even loaded.
+   * `stats`, the shelf under `books`, the friends under `friendsList`. A hidden part is
+   * never even loaded.
    */
   private async visibleContent(
     target: User,
     isSelf: boolean,
-    shows: { books: boolean; stats: boolean },
+    shows: { books: boolean; stats: boolean; friendsList: boolean },
   ): Promise<ProfileContent> {
     const stats =
       shows.stats && this.sessions
@@ -258,6 +265,10 @@ export class UserService {
     if (shows.books) {
       books = this.library ? shownBooks(await this.library.forUser(target.id), isSelf) : [];
     }
-    return { streak, books, ...stats };
+    let friends: ProfileContent['friends'] = null;
+    if (shows.friendsList) {
+      friends = this.friends ? await this.friends.friendsOf(target.id) : [];
+    }
+    return { streak, books, friends, ...stats };
   }
 }

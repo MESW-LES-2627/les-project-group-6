@@ -52,7 +52,10 @@ beforeEach(() => {
   // The server merges the parts sent into what is stored, like PATCH /me does.
   api.updateMe.mockImplementation(async (payload) => {
     const visibility = { ...ALL_FRIENDS, ...session.state.me?.visibility, ...payload.visibility };
-    const isPublic = Object.values(visibility).every((a) => a === 'everyone');
+    // Public: every part as open as it can be; activity and reading now stop at friends.
+    const isPublic = Object.entries(visibility).every(([part, audience]) =>
+      ['activity', 'readingNow'].includes(part) ? audience === 'friends' : audience === 'everyone',
+    );
     return { ...TEST_ME, visibility, profileVisibility: isPublic ? 'public' : 'private' };
   });
   session.updateMe({ visibility: undefined, profileVisibility: 'private' });
@@ -73,7 +76,18 @@ describe('PrivacyView (#287)', () => {
       expect(option(wrapper, part, 'friends').element.checked).toBe(true);
       // `get` fails the test when the option is missing.
       expect(option(wrapper, part, 'only_me').element.checked).toBe(false);
+    }
+    for (const part of ['books', 'stats', 'reviews', 'friendsList']) {
       expect(option(wrapper, part, 'everyone').element.checked).toBe(false);
+    }
+  });
+
+  it('offers only Only me and Friends for activity and reading now', async () => {
+    const wrapper = await mountView();
+
+    for (const part of ['activity', 'readingNow']) {
+      expect(wrapper.find(`input[name="${part}"][value="everyone"]`).exists()).toBe(false);
+      expect(wrapper.findAll(`input[name="${part}"]`)).toHaveLength(2);
     }
   });
 
@@ -92,12 +106,12 @@ describe('PrivacyView (#287)', () => {
     expect(saveButton(wrapper).attributes('disabled')).toBeDefined();
 
     await option(wrapper, 'reviews', 'only_me').setValue(true);
-    await option(wrapper, 'activity', 'everyone').setValue(true);
+    await option(wrapper, 'activity', 'only_me').setValue(true);
     await saveButton(wrapper).trigger('submit');
     await flushPromises();
 
     expect(api.updateMe).toHaveBeenCalledWith({
-      visibility: { reviews: 'only_me', activity: 'everyone' },
+      visibility: { reviews: 'only_me', activity: 'only_me' },
     });
     expect(session.state.me?.visibility?.reviews).toBe('only_me');
     expect(wrapper.get('[role="status"]').text()).toBe('Your privacy settings are saved.');
@@ -107,7 +121,7 @@ describe('PrivacyView (#287)', () => {
   it('keeps the public/private shortcut in step with the parts', async () => {
     const wrapper = await mountView();
 
-    for (const part of Object.keys(ALL_FRIENDS)) {
+    for (const part of ['books', 'stats', 'reviews', 'friendsList']) {
       await option(wrapper, part, 'everyone').setValue(true);
     }
     await wrapper.get('form').trigger('submit');

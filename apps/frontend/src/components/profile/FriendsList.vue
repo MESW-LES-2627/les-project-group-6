@@ -10,14 +10,20 @@ import { initialsOf } from '@/utils/groups';
 // F-SOC-01: the readers the signed-in reader is connected to, shown on their profile.
 // The API lists them by display name; opening one goes to the same profile page as any
 // other reader.
-const friends = ref<ApiFriend[]>([]);
-const loading = ref(true);
+// #287: on another reader's profile the friends come with the profile (`of` is their first
+// name) and the list is read-only: no Remove, no Explore link.
+const props = defineProps<{ of?: string; friends?: ApiFriend[] }>();
+const readOnly = props.friends !== undefined;
+
+const friends = ref<ApiFriend[]>(props.friends ?? []);
+const loading = ref(!readOnly);
 const loadError = ref('');
 const actionError = ref('');
 const message = ref('');
 const removing = ref<string | null>(null);
 
 onMounted(async () => {
+  if (readOnly) return;
   try {
     friends.value = await getFriendList();
   } catch {
@@ -49,12 +55,16 @@ async function remove(friend: ApiFriend) {
   <section class="friends" aria-labelledby="friends-title">
     <div class="heading">
       <h2 id="friends-title" class="section-title">Friends</h2>
-      <RouterLink class="text-link" :to="{ name: 'explore' }">Find people in Explore</RouterLink>
+      <RouterLink v-if="!readOnly" class="text-link" :to="{ name: 'explore' }">
+        Find people in Explore
+      </RouterLink>
     </div>
 
     <PageSkeleton v-if="loading" variant="rows" :count="4" label="Loading your friends…" />
 
     <p v-else-if="loadError" class="empty" role="alert">{{ loadError }}</p>
+
+    <p v-else-if="readOnly && !friends.length" class="empty">{{ of }} has no friends here yet.</p>
 
     <section v-else-if="!friends.length" class="empty-state" aria-labelledby="friends-empty">
       <h3 id="friends-empty" class="empty-title">No friends yet</h3>
@@ -82,6 +92,7 @@ async function remove(friend: ApiFriend) {
             <span class="handle">@{{ friend.username }}</span>
           </div>
           <button
+            v-if="!readOnly"
             type="button"
             class="button-outline remove"
             :disabled="removing === friend.userId"

@@ -114,6 +114,8 @@ export interface ApiUserProfile {
   streak: ApiStreak | null;
   /** Books in progress and finished, without folders or tags (F-PROF-01); null when hidden. */
   books: ApiLibraryItem[] | null;
+  /** #287: their friends (F-SOC-01); null when their friends list is hidden from me. */
+  friends?: ApiFriend[] | null;
   totalMinutes: number;
   sessionsCount: number;
 }

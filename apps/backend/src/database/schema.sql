@@ -30,7 +30,10 @@ CREATE TABLE users (
     -- A missing part counts as friends.
     visibility JSONB NOT NULL DEFAULT '{"books":"friends","stats":"friends","reviews":"friends","activity":"friends","readingNow":"friends","friendsList":"friends"}'
         CHECK (jsonb_typeof(visibility) = 'object'
-            AND NOT jsonb_path_exists(visibility, '$.* ? (@.type() != "string" || (@ != "only_me" && @ != "friends" && @ != "everyone"))'))
+            AND NOT jsonb_path_exists(visibility, '$.* ? (@.type() != "string" || (@ != "only_me" && @ != "friends" && @ != "everyone"))')
+            -- Activity and "reading now" never reach strangers: at most friends.
+            AND coalesce(visibility->>'activity', '') <> 'everyone'
+            AND coalesce(visibility->>'readingNow', '') <> 'everyone')
 );
 
 -- Usernames are unique ignoring case (F-AUTH-01).
