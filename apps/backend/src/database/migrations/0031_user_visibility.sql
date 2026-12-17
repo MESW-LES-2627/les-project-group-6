@@ -1,0 +1,2 @@
+ALTER TABLE "users" ADD COLUMN "visibility" jsonb DEFAULT '{"books":"friends","stats":"friends","reviews":"friends","activity":"friends","readingNow":"friends","friendsList":"friends"}'::jsonb NOT NULL;--> statement-breakpoint
+ALTER TABLE "users" ADD CONSTRAINT "users_visibility_check" CHECK (jsonb_typeof("users"."visibility") = 'object' AND NOT jsonb_path_exists("users"."visibility", '$.* ? (@.type() != "string" || (@ != "only_me" && @ != "friends" && @ != "everyone"))'));

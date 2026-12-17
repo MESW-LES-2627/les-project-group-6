@@ -24,7 +24,13 @@ CREATE TABLE users (
     current_streak INTEGER NOT NULL DEFAULT 0,
     longest_streak INTEGER NOT NULL DEFAULT 0,
     -- Last day (in the user's timezone) that counted for the streak (F-READ-04).
-    last_read_date DATE
+    last_read_date DATE,
+    -- Who can see each part of the profile (#287, F-PROF-02): "only_me", "friends" or
+    -- "everyone" per part (books, stats, reviews, activity, readingNow, friendsList).
+    -- A missing part counts as friends.
+    visibility JSONB NOT NULL DEFAULT '{"books":"friends","stats":"friends","reviews":"friends","activity":"friends","readingNow":"friends","friendsList":"friends"}'
+        CHECK (jsonb_typeof(visibility) = 'object'
+            AND NOT jsonb_path_exists(visibility, '$.* ? (@.type() != "string" || (@ != "only_me" && @ != "friends" && @ != "everyone"))'))
 );
 
 -- Usernames are unique ignoring case (F-AUTH-01).

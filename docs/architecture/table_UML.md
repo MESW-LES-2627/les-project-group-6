@@ -74,6 +74,7 @@ erDiagram
         string bio
         string role "user | admin (Q10)"
         string profile_visibility "private (default) | public"
+        json visibility "#287: only_me | friends | everyone per part (books, stats, reviews, activity, readingNow, friendsList), default friends"
         string preferences_label "F-PROF-04, e.g. Fiction / Action"
         string persona_label "F-PROF-05"
         bool persona_hidden
