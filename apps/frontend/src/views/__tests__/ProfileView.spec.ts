@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import router from '@/router';
 import {
   ApiError,
-  type ApiBadgeProgress,
+  type ApiBadgeCatalogueEntry,
   type ApiChallengeGroup,
   type ApiChallengeGroupDetail,
   type ApiFriend,
@@ -34,7 +34,7 @@ const ME: ApiMe = {
 
 const api = vi.hoisted(() => ({
   getMe: vi.fn<() => Promise<ApiMe>>(),
-  getBadges: vi.fn<() => Promise<ApiBadgeProgress[]>>(),
+  getBadges: vi.fn<() => Promise<ApiBadgeCatalogueEntry[]>>(),
   getUserProfile: vi.fn<(username: string) => Promise<ApiUserProfile>>(),
   getUserReviews: vi.fn<(userId: string) => Promise<ApiProfileReview[]>>(async () => []),
   getUserLibrary: vi.fn<() => Promise<ApiLibraryItem[]>>(async () => []),
@@ -152,6 +152,48 @@ describe('ProfileView reader and books', () => {
     expect(section.text()).toContain('Reach a seven-day reading streak.');
     expect(section.text()).toContain('4/7 days');
     expect(section.find('time').exists()).toBe(false);
+  });
+
+  it('uses the opaque secret placeholder with a generic icon and no details', async () => {
+    api.getBadges.mockResolvedValueOnce([{ id: 'opaque-slot', name: '???', earnedAt: null }]);
+
+    const wrapper = mountView();
+    await flushPromises();
+
+    const card = wrapper.get('section[aria-labelledby="achievements-title"] li');
+    expect(card.text()).toBe('???');
+    expect(card.get('svg.locked-icon').attributes('aria-hidden')).toBe('true');
+    expect(card.find('img, .note, .progress, time').exists()).toBe(false);
+  });
+
+  it('shows the icon, condition and earned date supplied by the API after a secret unlocks', async () => {
+    const iconUrl =
+      'data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%2F%3E';
+    const earnedAt = '2026-11-14T00:15:00.000Z';
+    api.getBadges.mockResolvedValueOnce([
+      {
+        id: 'sample-award',
+        name: 'Sample award',
+        description: 'Complete the sample milestone.',
+        icon: 'sample',
+        iconUrl,
+        earnedAt,
+        progress: 1,
+        target: 1,
+        unit: 'sessions',
+      },
+    ]);
+
+    const wrapper = mountView();
+    await flushPromises();
+
+    const card = wrapper.get('section[aria-labelledby="achievements-title"] li.earned');
+    expect(card.get('h3').text()).toBe('Sample award');
+    expect(card.get('img').attributes('src')).toBe(iconUrl);
+    expect(card.text()).toContain('Complete the sample milestone.');
+    expect(card.get('time').text()).toBe('14 Nov 2026');
+    expect(card.get('time').attributes('datetime')).toBe(earnedAt);
+    expect(card.find('.locked-icon, .progress').exists()).toBe(false);
   });
 
   it('switches the profile to private from the bookplate (F-PROF-02)', async () => {

@@ -275,6 +275,37 @@ describe('UserView', () => {
     expect(section.text()).not.toContain(firstBook.description);
   });
 
+  it('shows an earned secret badge and omits locked slots on another reader’s visible profile', async () => {
+    const iconUrl =
+      'data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%2F%3E';
+    api.getUserProfile.mockResolvedValueOnce({
+      ...mockProfile,
+      badges: [
+        {
+          id: 'sample-award',
+          name: 'Sample award',
+          description: 'Complete the sample milestone.',
+          earnedAt: firstBook.earnedAt,
+          icon: 'sample',
+          iconUrl,
+        },
+        // Simulate a stray catalogue entry in a response that should only contain awards.
+        { id: 'opaque-slot', name: '???', earnedAt: null },
+      ],
+    } as ApiUserProfile);
+
+    const wrapper = await mountView();
+    await flushPromises();
+
+    const section = wrapper.get('section[aria-labelledby="achievements-title"]');
+    expect(section.findAll('li')).toHaveLength(1);
+    expect(section.text()).not.toContain('???');
+    expect(section.get('h3').text()).toBe('Sample award');
+    expect(section.get('img').attributes('src')).toBe(iconUrl);
+    expect(section.text()).toContain('Complete the sample milestone.');
+    expect(section.get('time').attributes('datetime')).toBe(firstBook.earnedAt);
+  });
+
   it('shows my own rating under a friend review of a book we both rated', async () => {
     api.getUserProfile.mockResolvedValueOnce({ ...mockProfile, friendshipStatus: 'friends' });
     const review = (id: string, title: string, rating: number): ApiProfileReview => ({

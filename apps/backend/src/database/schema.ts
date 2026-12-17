@@ -364,6 +364,9 @@ export const readingSessions = pgTable(
       foreignColumns: [books.id],
       name: 'reading_sessions_book_id_fkey',
     }).onDelete('cascade'),
+    index('reading_sessions_reader_end_idx')
+      .on(table.userId, table.endedAt.desc())
+      .where(sql`${table.endedAt} IS NOT NULL`),
   ],
 );
 

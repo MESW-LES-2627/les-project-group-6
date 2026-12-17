@@ -218,6 +218,13 @@
       "when": 1797420016272,
       "tag": "0030_reading_badges",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1797434310885,
+      "tag": "0031_secret_reading_badges",
+      "breakpoints": true
     }
   ]
 }

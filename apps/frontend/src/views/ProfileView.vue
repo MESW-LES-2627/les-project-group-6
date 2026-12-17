@@ -29,7 +29,7 @@ import {
   getUserProfile,
   getUserReviews,
   updateMe,
-  type ApiBadgeProgress,
+  type ApiBadgeCatalogueEntry,
   type ApiLibraryItem,
   type ApiProfileReview,
   type ApiReadingStats,
@@ -73,7 +73,7 @@ const library = ref<ApiLibraryItem[]>([]);
 const folderSummaries = ref<FolderSummary[]>([]);
 const streakData = ref<ApiStreak | null>(null);
 const readingStats = ref<ApiReadingStats | null>(null);
-const badges = ref<ApiBadgeProgress[] | null>(null);
+const badges = ref<ApiBadgeCatalogueEntry[] | null>(null);
 // F-LIB-02: my rated books. `null` (hidden) when the API cannot be reached or refuses.
 const reviews = ref<ApiProfileReview[] | null>(null);
 // #124: finished challenges where the reader holds the top score (ties count for everyone).

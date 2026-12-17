@@ -606,7 +606,7 @@ Turned `ModerationCheck` into an abstract handler with a `next` link, `setNext()
 ### 2026-12-16: Reading badge backend and backfill (#219)
 
 - **Date:** 2026-12-16
-- **Author:** raindas
+- **Author:** Segun Israel Adesanya
 - **Model:** GPT-6
 - **Tool:** Codex
 - **Domain:** backend, database, testing, docs
@@ -644,7 +644,7 @@ Added transactional badge awards and backfilled eligible readers. Added the auth
 ### 2026-12-16: Badges and achievements on reader profiles (#219)
 
 - **Date:** 2026-12-16
-- **Author:** raindas
+- **Author:** Segun Israel Adesanya
 - **Model:** GPT-6
 - **Tool:** Codex
 - **Domain:** frontend, testing, docs
@@ -670,3 +670,82 @@ requires. Leave changes local for review.
 #### Explanation of Changes
 
 Built a shared profile badge section using the profile styles and the existing API responses. The owner's catalogue shows conditions and progress for unearned badges. Visible reader profiles show earned awards only. Tests exercise date display, live progress and the visibility gate. The API docs explain how each profile uses the badge data.
+
+### 2026-12-16: Secret reading badges (#244)
+
+- **Date:** 2026-12-16
+- **Author:** Segun Israel Adesanya
+- **Model:** GPT-6
+- **Tool:** Codex
+- **Domain:** backend, database, testing, docs
+
+#### Prompt
+
+```text
+Implement the backend for issue #244 (F-GAM-01) on the current branch.
+Read AGENTS.md first. Inspect #219's badge catalogue, award logic, and
+profile visibility checks. Extend that implementation.
+
+Add three secret badges earned from completed timed reading sessions.
+Use the persisted session end time and the reader's saved timezone.
+
+- Night Reader: from 00:00 inclusive to 04:00 exclusive.
+- Early Bird: from 04:00 inclusive to 06:00 exclusive.
+- Comeback: at least 30 elapsed days since the previous completed
+  session ended. Exclude the current session when finding the previous
+  one. A reader's first session cannot earn Comeback.
+
+Preserve #219's permanent award and earned-date behavior. Award once,
+even if a session finish is retried. For #244, evaluate secret badges on
+sessions completed after release. Use earlier history to measure the
+Comeback gap, without retroactively revealing secret badges.
+
+On GET /me/badges, return an unearned secret as a generic placeholder.
+If the UI needs a stable key, use an opaque slot identifier. The
+response must withhold the real badge ID, name, icon, condition,
+threshold, and progress until the badge is earned. Return full details
+after unlock. Another reader's visible profile should include only
+earned badges. Reuse the existing profile visibility rule.
+
+Add backend tests for Lisbon session ends at 00:40 and 05:30, the
+00:00/04:00/06:00 boundaries, Comeback at 31 days, first sessions,
+retries, and the API response before and after earning a secret.
+Generate any migration after the latest migration in the branch.
+Leave changes local for review.
+```
+
+#### Explanation of Changes
+
+Extended the timed session save with secret badge awards and a release cutoff. Added generic locked entries to the catalogue and full metadata for earned secrets. The existing profile rule guards earned awards. Added tests for local time boundaries, elapsed gaps, pre-release sessions, retries and API visibility.
+
+### 2026-12-16: Secret badge cards on profiles (#244)
+
+- **Date:** 2026-12-16
+- **Author:** Segun Israel Adesanya
+- **Model:** GPT-6
+- **Tool:** Codex
+- **Domain:** frontend, backend, testing, docs
+
+#### Prompt
+
+```text
+Finish the frontend for #244. Reuse the badge section built in #219.
+
+On my profile, render an unearned secret badge as "???" with a generic
+icon and no hint or progress. Use the placeholder supplied by the API.
+Keep real secret badge names, assets, and unlock rules out of the
+frontend bundle.
+
+After a badge is earned, show its name, icon, condition, and earned date
+using the existing earned-badge card. On another reader's profile,
+render earned badges only. Keep the existing private-profile behavior.
+
+Add tests for the owner seeing "???" before unlock, the full card after
+unlock, and another reader's profile showing no unearned secret badge.
+Update the API docs and iteration logs per AGENTS.md. Leave changes
+local for review.
+```
+
+#### Explanation of Changes
+
+Extended the shared badge section to render generic locked slots and earned secret details. Added earned-only filtering to reader profiles. The API supplies each earned secret's SVG as an image URL, keeping the artwork on the backend. Added frontend render tests and an API assertion for the earned image.

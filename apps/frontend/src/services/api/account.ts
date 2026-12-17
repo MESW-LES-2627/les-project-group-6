@@ -43,14 +43,26 @@ export interface ApiEarnedBadge {
   name: string;
   description: string;
   earnedAt: string;
+  icon?: string;
+  /** Image data supplied only for an unlocked badge with an icon. */
+  iconUrl?: string;
 }
 
 export interface ApiBadgeProgress extends Omit<ApiEarnedBadge, 'earnedAt'> {
   earnedAt: string | null;
   progress: number;
   target: number;
-  unit: 'books' | 'days' | 'minutes';
+  unit: 'books' | 'days' | 'minutes' | 'sessions';
 }
+
+export interface ApiSecretBadgePlaceholder {
+  /** The opaque slot identifier supplied by the API. */
+  id: string;
+  name: '???';
+  earnedAt: null;
+}
+
+export type ApiBadgeCatalogueEntry = ApiBadgeProgress | ApiSecretBadgePlaceholder;
 
 export interface CreateProfilePayload {
   username: string;
@@ -71,8 +83,8 @@ export async function getStreak(): Promise<ApiStreak> {
 }
 
 /** The signed-in reader's badge catalogue, including live progress (F-GAM-01). */
-export function getBadges(): Promise<ApiBadgeProgress[]> {
-  return getJson<ApiBadgeProgress[]>('/me/badges', 'Failed to load your badges');
+export function getBadges(): Promise<ApiBadgeCatalogueEntry[]> {
+  return getJson<ApiBadgeCatalogueEntry[]>('/me/badges', 'Failed to load your badges');
 }
 
 /** What the reader can change on their own profile (F-PROF-01). */
