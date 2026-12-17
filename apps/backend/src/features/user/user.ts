@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { BusinessRuleViolationError, InvalidValueError } from '../../utils/errors.js';
 import { Uuid } from '../../utils/uuid.js';
+import { Visibility, type VisibilityChange } from './visibility.js';
 
 export class UserId extends Uuid {
   declare private readonly brand: 'UserId';
@@ -113,7 +114,13 @@ export interface UserState {
   photoUrl: string | null;
   bio: string | null;
   timezone: string;
-  profileVisibility: ProfileVisibility;
+  /**
+   * The old public/private switch. Only read when `visibility` is not given, so code
+   * that builds a user the old way keeps working (#287).
+   */
+  profileVisibility?: ProfileVisibility;
+  /** #287: who can see each part of the profile. */
+  visibility?: Visibility;
   /** #180: may moderate reader-added books. Granted with SQL, never by the app. */
   isPlatformAdmin?: boolean;
   createdAt: Date;
@@ -127,7 +134,7 @@ export class User {
   private _photoUrl: string | null;
   private _bio: string | null;
   private _timezone: string;
-  private _profileVisibility: ProfileVisibility;
+  private _visibility: Visibility;
   readonly isPlatformAdmin: boolean;
   readonly createdAt: Date;
 
@@ -139,7 +146,8 @@ export class User {
     this._photoUrl = state.photoUrl;
     this._bio = state.bio;
     this._timezone = state.timezone;
-    this._profileVisibility = state.profileVisibility;
+    this._visibility =
+      state.visibility ?? Visibility.fromShortcut(state.profileVisibility ?? 'private');
     this.isPlatformAdmin = state.isPlatformAdmin ?? false;
     this.createdAt = state.createdAt;
   }
@@ -154,7 +162,7 @@ export class User {
       photoUrl: null,
       bio: null,
       timezone: props.timezone === undefined ? DEFAULT_TIMEZONE : validTimezone(props.timezone),
-      profileVisibility: 'private',
+      visibility: Visibility.default(),
       createdAt: new Date(),
     });
   }
@@ -180,8 +188,19 @@ export class User {
     return this._timezone;
   }
 
+  /** The old switch, worked out from the parts: `public` only when all are `everyone`. */
   get profileVisibility(): ProfileVisibility {
-    return this._profileVisibility;
+    return this._visibility.shortcut;
+  }
+
+  /** #287: who can see each part of the profile. */
+  get visibility(): Visibility {
+    return this._visibility;
+  }
+
+  /** #287: changes the parts given; the others keep their audience. */
+  changeVisibility(change: VisibilityChange): void {
+    this._visibility = this._visibility.with(change);
   }
 
   rename(displayName: string): void {
@@ -211,12 +230,14 @@ export class User {
     this._timezone = validTimezone(timezone);
   }
 
+  /** The "public" shortcut: every part shown to every reader. */
   makeProfilePublic(): void {
-    this._profileVisibility = 'public';
+    this._visibility = Visibility.fromShortcut('public');
   }
 
+  /** The "private" shortcut: every part shown to friends only. */
   makeProfilePrivate(): void {
-    this._profileVisibility = 'private';
+    this._visibility = Visibility.fromShortcut('private');
   }
 
   private static validDisplayName(raw: string): string {

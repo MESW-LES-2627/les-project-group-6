@@ -5,6 +5,7 @@ import { ReadingStreak } from '../statistics/reading-streak.js';
 import { StreakService, type StreakStatusDto } from '../statistics/streak-service.js';
 import type { User } from './user.js';
 import type { UserService } from './user-service.js';
+import type { VisibilityMap } from './visibility.js';
 
 export interface MeDto {
   id: string;
@@ -15,6 +16,8 @@ export interface MeDto {
   timezone: string;
   photoUrl: string | null;
   profileVisibility: string;
+  /** #287: who can see each part of the profile. */
+  visibility: VisibilityMap;
   /** #180: may open the moderation queue. */
   isPlatformAdmin: boolean;
   createdAt: string;
@@ -35,6 +38,7 @@ export const toMeDto = (user: User, streak: StreakStatusDto): MeDto => ({
   timezone: user.timezone,
   photoUrl: user.photoUrl,
   profileVisibility: user.profileVisibility,
+  visibility: user.visibility.toJSON(),
   isPlatformAdmin: user.isPlatformAdmin,
   createdAt: user.createdAt.toISOString(),
   streakType: streak.streakType,
@@ -101,12 +105,13 @@ export function meRoutes(
   });
 
   router.patch('/me', authenticated, withUser, async (req, res) => {
-    const { displayName, timezone, bio, profileVisibility } = req.body ?? {};
+    const { displayName, timezone, bio, profileVisibility, visibility } = req.body ?? {};
     const updated = await users.updateProfile(currentUser(res), {
       displayName,
       timezone,
       bio,
       profileVisibility,
+      visibility,
     });
     res.status(200).json(toMeDto(updated, await streakOf(updated)));
   });

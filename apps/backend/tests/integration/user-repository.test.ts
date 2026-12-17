@@ -1,4 +1,4 @@
-// @req F-AUTH-01
+// @req F-AUTH-01 F-PROF-02
 import { test, describe, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createDb } from '../../src/database/pool.js';
@@ -40,6 +40,31 @@ describe('DrizzleUserRepository Integration', () => {
     assert.strictEqual(found.username.value, 'bookworm');
     assert.strictEqual(found.displayName, 'Book Worm');
     assert.strictEqual(found.profileVisibility, 'public');
+  });
+
+  test('saves and reads back who can see each part, keeping the old column in step', async () => {
+    const user = User.register({
+      id: UserId.of('a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a19'),
+      email: Email.of('parts@example.com'),
+      username: Username.of('parts'),
+      displayName: 'Parts',
+    });
+    user.changeVisibility({ reviews: 'everyone', friendsList: 'only_me' });
+    await repo.save(user);
+
+    const found = (await repo.findById(user.id))!;
+    assert.equal(found.visibility.audienceOf('reviews'), 'everyone');
+    assert.equal(found.visibility.audienceOf('friendsList'), 'only_me');
+    assert.equal(found.visibility.audienceOf('books'), 'friends');
+
+    found.makeProfilePublic();
+    await repo.save(found);
+    const { rows } = await pool.query(
+      'SELECT profile_visibility, visibility FROM users WHERE id = $1',
+      [user.id.value],
+    );
+    assert.equal(rows[0].profile_visibility, 'public');
+    assert.equal(rows[0].visibility.friendsList, 'everyone');
   });
 
   test('finds user by username', async () => {

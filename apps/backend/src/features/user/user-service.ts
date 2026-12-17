@@ -13,6 +13,7 @@ import { CanViewProfile } from './profile-visibility.js';
 import { StreakService, type StreakSummaryDto } from '../statistics/streak-service.js';
 import type { IUserRepository } from './user-repository.js';
 import { User, UserId, Username, UsernameTakenError, withoutHandle } from './user.js';
+import { Visibility } from './visibility.js';
 
 export interface CreateProfileInput {
   username: unknown;
@@ -24,8 +25,10 @@ export interface UpdateProfileInput {
   displayName?: unknown;
   timezone?: unknown;
   bio?: unknown;
-  /** `public` or `private` (F-PROF-02). */
+  /** `public` or `private` (F-PROF-02): the shortcut that sets every part at once. */
   profileVisibility?: unknown;
+  /** #287: some parts and their audience, e.g. `{ reviews: 'only_me' }`. */
+  visibility?: unknown;
 }
 
 export type FriendshipStatusWithViewer = 'self' | FriendshipRelation;
@@ -128,6 +131,10 @@ export class UserService {
     else if (input.profileVisibility === 'private') user.makeProfilePrivate();
     else if (input.profileVisibility !== undefined) {
       throw new InvalidValueError("Profile visibility must be 'public' or 'private'");
+    }
+    // After the shortcut, so "public, but reviews only me" can be sent at once.
+    if (input.visibility !== undefined) {
+      user.changeVisibility(Visibility.parseChange(input.visibility));
     }
     await this.users.save(user);
     return user;

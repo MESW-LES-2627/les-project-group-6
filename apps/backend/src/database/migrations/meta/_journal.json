@@ -225,6 +225,13 @@
       "when": 1797518019855,
       "tag": "0031_user_visibility",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797518548889,
+      "tag": "0032_public_profiles_everyone",
+      "breakpoints": true
     }
   ]
 }

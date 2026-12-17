@@ -3,6 +3,7 @@ import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { users } from '../../database/schema.js';
 import { BusinessRuleViolationError } from '../../utils/errors.js';
 import { Email, User, UserId, Username, UsernameTakenError, withoutHandle } from './user.js';
+import { Visibility } from './visibility.js';
 
 export interface IUserRepository {
   findById(id: UserId): Promise<User | null>;
@@ -43,7 +44,8 @@ function toDomain(row: UserRow): User {
     photoUrl: row.photoUrl,
     bio: row.bio,
     timezone: row.timezone,
-    profileVisibility: row.profileVisibility === 'public' ? 'public' : 'private',
+    // #287: the parts are the truth; `profile_visibility` is only kept in step for now.
+    visibility: Visibility.fromStored(row.visibility),
     // Read only: `toRow` never writes it, so only SQL grants or removes the role (#180).
     isPlatformAdmin: row.isPlatformAdmin,
     createdAt: row.createdAt ? new Date(row.createdAt) : new Date(),
@@ -59,7 +61,9 @@ function toRow(user: User): typeof users.$inferInsert {
     photoUrl: user.photoUrl,
     bio: user.bio,
     timezone: user.timezone,
+    // Kept in step with the parts (#287) until every reader of the old column is gone.
     profileVisibility: user.profileVisibility,
+    visibility: user.visibility.toJSON(),
     createdAt: user.createdAt.toISOString(),
   };
 }
@@ -129,6 +133,7 @@ export class DrizzleUserRepository implements IUserRepository {
           bio: row.bio,
           timezone: row.timezone,
           profileVisibility: row.profileVisibility,
+          visibility: row.visibility,
         },
       });
   }
