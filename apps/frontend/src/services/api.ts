@@ -12,6 +12,8 @@ export * from './api/groups';
 export * from './api/health';
 export * from './api/library';
 export * from './api/moderation';
+export * from './api/notifications';
+export * from './api/reading-goals';
 export * from './api/reading-sessions';
 export * from './api/recaps';
 export * from './api/reviews';

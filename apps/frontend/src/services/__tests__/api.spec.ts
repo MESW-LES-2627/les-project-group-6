@@ -1,4 +1,4 @@
-// @req F-AUTH-01 F-GRP-03 F-PROF-01 F-RET-01
+// @req F-AUTH-01 F-GRP-03 F-PROF-01 F-RET-01 F-READ-05
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const auth = vi.hoisted(() => ({
@@ -191,6 +191,43 @@ interface Endpoint {
 }
 
 const endpoints: Endpoint[] = [
+  {
+    name: 'getReadingGoals',
+    call: () => api.getReadingGoals(),
+    method: 'GET',
+    url: '/api/profile/goals',
+    error: 'nope',
+  },
+  {
+    name: 'getReadingGoals for a year',
+    call: () => api.getReadingGoals(2026),
+    method: 'GET',
+    url: '/api/profile/goals?year=2026',
+    error: 'nope',
+  },
+  {
+    name: 'updateReadingGoal',
+    call: () => api.updateReadingGoal('g1', { target: 30 }),
+    method: 'PUT',
+    url: '/api/profile/goals/g1',
+    body: { target: 30 },
+    error: 'nope',
+  },
+  {
+    name: 'deleteReadingGoal',
+    call: () => api.deleteReadingGoal('g1'),
+    method: 'DELETE',
+    url: '/api/profile/goals/g1',
+    error: 'nope',
+  },
+  {
+    name: 'createReadingGoal',
+    call: () => api.createReadingGoal({ metric: 'books', target: 24 }),
+    method: 'POST',
+    url: '/api/profile/goals',
+    body: { metric: 'books', target: 24 },
+    error: 'nope',
+  },
   {
     name: 'getUserLibrary',
     call: () => api.getUserLibrary(),

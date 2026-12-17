@@ -88,6 +88,5 @@ export interface Folder {
 
 /** The profile sections still on mock data until their features exist. */
 export interface UnbuiltProfileSections {
-  unreadNotifications: number;
   chapter: ChapterProgress;
 }

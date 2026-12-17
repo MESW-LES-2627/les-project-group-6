@@ -182,7 +182,8 @@ apps/backend/
 │   │   │   └── book-requests/ # #178: requests for reader-added books to count in a group
 │   │   ├── social/        # Social context
 │   │   │   ├── friend/    # Friend requests (request, accept, decline, remove), friends list, friends reading now
-│   │   │   └── activity/  # F-SOC-03: friends' activity feed (query, service, routes)
+│   │   │   ├── activity/  # F-SOC-03: friends' activity feed (query, service, routes)
+│   │   │   └── notifications/ # F-NOT-01: recipient inbox, read state and delivery
 │   │   ├── statistics/    # ReadingStreak aggregate, its repository (streak columns of users), StreakService, streak rules; recap/ for the monthly recap (F-RET-01)
 │   │   ├── review/        # Review aggregate, repository, review query, service, DTO, routes
 │   │   ├── explore/       # Trending and most-read books; recommendation/ holds the For you recommender

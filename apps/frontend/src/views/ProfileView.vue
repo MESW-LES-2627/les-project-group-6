@@ -14,6 +14,7 @@ import MonthRecap from '@/components/profile/MonthRecap.vue';
 import ReadingTime from '@/components/profile/ReadingTime.vue';
 import BookShelf from '@/components/profile/BookShelf.vue';
 import ReviewList from '@/components/profile/ReviewList.vue';
+import ReadingGoals from '@/components/profile/ReadingGoals.vue';
 import ReadingStreak from '@/components/profile/ReadingStreak.vue';
 import { mockProfile } from '@/mocks/profile';
 import {
@@ -254,6 +255,7 @@ onMounted(async () => {
         <ReviewList v-if="reviews" class="top-rule" :reviews="reviews" />
         <FriendsList class="top-rule" />
         <MonthRecap class="top-rule" :recap="recap" />
+        <ReadingGoals class="top-rule" />
       </div>
     </template>
   </main>

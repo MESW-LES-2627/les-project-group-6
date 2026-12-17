@@ -1,4 +1,4 @@
-// @req F-PROF-01 F-READ-04 F-GRP-04 F-PROF-02 F-SOC-01 F-RET-01
+// @req F-PROF-01 F-READ-04 F-GRP-04 F-PROF-02 F-SOC-01 F-RET-01 F-READ-05
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -46,6 +46,7 @@ const api = vi.hoisted(() => ({
   updateMe: vi.fn<(payload: { profileVisibility: 'public' | 'private' }) => Promise<ApiMe>>(),
   getRecaps: vi.fn<() => Promise<ApiRecapList>>(async () => ({ monthly: [] })),
   getRecap: vi.fn<(period: string) => Promise<ApiRecap>>(),
+  getReadingGoals: vi.fn<(year?: number) => Promise<unknown[]>>(async () => []),
 }));
 
 vi.mock('@/services/api', async (importOriginal) => ({
@@ -480,5 +481,16 @@ describe('ProfileView monthly recap (F-RET-01)', () => {
 
     expect(wrapper.get('#recap-title').text()).toBe('Monthly recap');
     expect(api.getRecap).not.toHaveBeenCalled();
+  });
+});
+
+describe('ProfileView reading goals (#263)', () => {
+  it("shows this year's goals as the last section of the profile", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+
+    const sections = wrapper.findAll('section');
+    expect(sections[sections.length - 1]!.attributes('aria-labelledby')).toBe('goals-title');
+    expect(api.getReadingGoals).toHaveBeenCalledWith(new Date().getUTCFullYear());
   });
 });
