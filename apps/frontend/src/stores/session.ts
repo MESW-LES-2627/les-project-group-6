@@ -200,8 +200,10 @@ export function createSession(
     }
   }
 
-  /** Keeps the header in step after the reader edits their profile (F-PROF-01). */
-  function updateMe(changes: Partial<Pick<ApiMe, 'photoUrl' | 'bio'>>): void {
+  /** Keeps the header in step after the reader edits their profile or privacy (#287). */
+  function updateMe(
+    changes: Partial<Pick<ApiMe, 'photoUrl' | 'bio' | 'profileVisibility' | 'visibility'>>,
+  ): void {
     if (state.me) state.me = { ...state.me, ...changes };
   }
 

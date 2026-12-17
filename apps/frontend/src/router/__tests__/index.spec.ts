@@ -58,6 +58,12 @@ describe('router', () => {
     expect(router.currentRoute.value.name).toBe('profile');
   });
 
+  it('routes to the privacy page (#287)', async () => {
+    await router.push('/privacy');
+
+    expect(router.currentRoute.value.name).toBe('privacy');
+  });
+
   it('routes to another reader profile page with username', async () => {
     await router.push('/users/jane_doe');
 

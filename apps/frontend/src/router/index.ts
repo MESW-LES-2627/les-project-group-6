@@ -79,6 +79,12 @@ const router = createRouter({
       component: () => import('../views/ProfileView.vue'),
     },
     {
+      // #287: who can see each part of the profile.
+      path: '/privacy',
+      name: 'privacy',
+      component: () => import('../views/PrivacyView.vue'),
+    },
+    {
       path: '/users/:username',
       name: 'user-profile',
       component: () => import('../views/UserView.vue'),

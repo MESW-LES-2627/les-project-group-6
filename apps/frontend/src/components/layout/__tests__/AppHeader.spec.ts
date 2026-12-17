@@ -99,6 +99,16 @@ describe('AppHeader', () => {
       wrapper.unmount();
     });
 
+    it('links Privacy to the privacy page (#287)', async () => {
+      const wrapper = mountHeader();
+      await wrapper.get('[aria-label="Account menu"]').trigger('click');
+
+      const privacy = wrapper.findAll('[role="menuitem"]').find((m) => m.text() === 'Privacy')!;
+
+      expect(privacy.attributes('href')).toBe('/privacy');
+      wrapper.unmount();
+    });
+
     it('closes after choosing Settings or Privacy', async () => {
       const wrapper = mountHeader();
 

@@ -1,6 +1,15 @@
 // The signed-in reader's profile (F-AUTH-01).
 import { JSON_HEADERS, apiFetch, ensureOk, sendJson } from './http';
 
+/** The parts of a profile a reader can show or hide (#287, F-PROF-02). */
+export type ProfilePart = 'books' | 'stats' | 'reviews' | 'activity' | 'readingNow' | 'friendsList';
+
+/** Who can see a part: only the reader, their friends, or every reader. */
+export type Audience = 'only_me' | 'friends' | 'everyone';
+
+/** One audience per part, as `GET /me` returns it. */
+export type ApiVisibility = Record<ProfilePart, Audience>;
+
 export interface ApiMe {
   id: string;
   email: string;
@@ -10,6 +19,8 @@ export interface ApiMe {
   timezone: string;
   photoUrl: string | null;
   profileVisibility: string;
+  /** #287: who can see each part of the profile. */
+  visibility?: ApiVisibility;
   /** #180: may open the moderation queue. */
   isPlatformAdmin?: boolean;
   createdAt: string;
@@ -64,6 +75,8 @@ export interface UpdateMePayload {
   bio?: string | null;
   /** Private: only friends see the profile and reviews (F-PROF-02). */
   profileVisibility?: 'public' | 'private';
+  /** #287: only the parts to change; the others keep their audience. */
+  visibility?: Partial<ApiVisibility>;
 }
 
 export async function updateMe(payload: UpdateMePayload): Promise<ApiMe> {
