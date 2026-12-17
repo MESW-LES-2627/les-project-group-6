@@ -9,11 +9,11 @@ import type { FriendshipRelation } from '../social/friend/friend.js';
 import type { LibraryItemView, LibraryQuery } from '../library/library-query.js';
 import type { IReadingSessionRepository } from '../reading/session/reading-session-repository.js';
 import type { Clock } from '../../utils/clock.js';
-import { CanViewProfile } from './profile-visibility.js';
+import { CanSeeProfilePart } from './profile-visibility.js';
 import { StreakService, type StreakSummaryDto } from '../statistics/streak-service.js';
 import type { IUserRepository } from './user-repository.js';
 import { User, UserId, Username, UsernameTakenError, withoutHandle } from './user.js';
-import { Visibility } from './visibility.js';
+import { Visibility, type ProfilePart } from './visibility.js';
 
 export interface CreateProfileInput {
   username: unknown;
@@ -43,7 +43,13 @@ export interface UserProfileView {
   profileVisibility: 'public' | 'private';
   createdAt: string;
   isSelf: boolean;
+  /**
+   * True when the viewer may see at least one part of the profile (#287). False only
+   * when every part is hidden from them: then the page shows just the name and picture.
+   */
   isVisible: boolean;
+  /** #287: the parts of this profile hidden from the viewer; their fields are null or 0. */
+  hiddenParts: ProfilePart[];
   friendshipStatus: FriendshipStatusWithViewer;
   friendRequestId: string | null;
   /** The same streak summary as `GET /me/streak`; null when the profile is hidden. */
@@ -77,12 +83,8 @@ const shownBooks = (library: LibraryItemView[], isSelf: boolean): LibraryItemVie
 /** The part of a profile that only a viewer allowed to see it gets (F-PROF-02). */
 type ProfileContent = Pick<UserProfileView, 'streak' | 'books' | 'totalMinutes' | 'sessionsCount'>;
 
-const HIDDEN_CONTENT: ProfileContent = {
-  streak: null,
-  books: null,
-  totalMinutes: 0,
-  sessionsCount: 0,
-};
+/** The parts the profile page shows; activity and "reading now" live on Home (#287). */
+const PROFILE_PAGE_PARTS: ProfilePart[] = ['books', 'stats', 'reviews', 'friendsList'];
 
 const asText = (raw: unknown, field: string): string => {
   if (typeof raw !== 'string') throw new InvalidValueError(`${field} is required`);
@@ -156,24 +158,31 @@ export class UserService {
     const isSelf = target.id.equals(viewer);
     const relation = await this.relationBetween(viewer, target, isSelf);
 
-    const isVisible = new CanViewProfile(target.id, target.profileVisibility).isSatisfiedBy(
-      viewer,
-      relation.status === 'friends',
+    // #287: each part is decided on its own, against the target's settings.
+    const rule = new CanSeeProfilePart(target.id, target.visibility);
+    const isFriend = relation.status === 'friends';
+    const hiddenParts = PROFILE_PAGE_PARTS.filter(
+      (part) => !rule.isSatisfiedBy(viewer, isFriend, part),
     );
-    const content = isVisible ? await this.visibleContent(target, isSelf) : HIDDEN_CONTENT;
+    const isVisible = hiddenParts.length < PROFILE_PAGE_PARTS.length;
+    const content = await this.visibleContent(target, isSelf, {
+      books: !hiddenParts.includes('books'),
+      stats: !hiddenParts.includes('stats'),
+    });
 
     return {
       id: target.id.value,
       username: target.username.value,
       displayName: target.displayName,
       photoUrl: target.photoUrl,
-      // F-PROF-02: a hidden profile shows only the name and picture.
+      // F-PROF-02: a fully hidden profile shows only the name and picture.
       bio: isVisible ? target.bio : null,
       timezone: target.timezone,
       profileVisibility: target.profileVisibility,
       createdAt: target.createdAt.toISOString(),
       isSelf,
       isVisible,
+      hiddenParts,
       friendshipStatus: relation.status,
       friendRequestId: relation.requestId,
       ...content,
@@ -225,19 +234,30 @@ export class UserService {
     return { status, requestId: pending ? friendship!.id.value : null };
   }
 
-  /** What a profile shows once the viewer may see it: stats, streak and books. */
-  private async visibleContent(target: User, isSelf: boolean): Promise<ProfileContent> {
-    const stats = this.sessions
-      ? await this.sessions.statsForUser(target.id)
-      : { totalMinutes: 0, sessionsCount: 0 };
+  /**
+   * What a profile shows of the parts the viewer may see (#287): stats and streak under
+   * `stats`, the shelf under `books`. A hidden part is never even loaded.
+   */
+  private async visibleContent(
+    target: User,
+    isSelf: boolean,
+    shows: { books: boolean; stats: boolean },
+  ): Promise<ProfileContent> {
+    const stats =
+      shows.stats && this.sessions
+        ? await this.sessions.statsForUser(target.id)
+        : { totalMinutes: 0, sessionsCount: 0 };
     const at = this.now();
-    return {
-      streak: this.streaks
+    let streak: ProfileContent['streak'] = null;
+    if (shows.stats) {
+      streak = this.streaks
         ? await this.streaks.summaryFor(target, at)
-        : StreakService.emptySummary(target, at),
-      books: this.library ? shownBooks(await this.library.forUser(target.id), isSelf) : [],
-      totalMinutes: stats.totalMinutes,
-      sessionsCount: stats.sessionsCount,
-    };
+        : StreakService.emptySummary(target, at);
+    }
+    let books: ProfileContent['books'] = null;
+    if (shows.books) {
+      books = this.library ? shownBooks(await this.library.forUser(target.id), isSelf) : [];
+    }
+    return { streak, books, ...stats };
   }
 }

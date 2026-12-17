@@ -67,6 +67,28 @@ describe('DrizzleUserRepository Integration', () => {
     assert.equal(rows[0].visibility.friendsList, 'everyone');
   });
 
+  test('findByIds returns the known users and skips unknown ids (#287)', async () => {
+    const make = (n: string) =>
+      User.register({
+        id: UserId.of(`a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a2${n}`),
+        email: Email.of(`many${n}@example.com`),
+        username: Username.of(`many${n}`),
+        displayName: 'Many',
+      });
+    const [one, two] = [make('1'), make('2')];
+    await repo.save(one);
+    await repo.save(two);
+
+    const found = await repo.findByIds([
+      one.id,
+      two.id,
+      UserId.of('a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a29'),
+    ]);
+
+    assert.deepEqual(found.map((u) => u.username.value).sort(), ['many1', 'many2']);
+    assert.deepEqual(await repo.findByIds([]), []);
+  });
+
   test('finds user by username', async () => {
     const user = User.register({
       id: UserId.of('b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a22'),

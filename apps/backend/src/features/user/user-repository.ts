@@ -1,4 +1,4 @@
-import { eq, sql } from 'drizzle-orm';
+import { eq, inArray, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { users } from '../../database/schema.js';
 import { BusinessRuleViolationError } from '../../utils/errors.js';
@@ -9,6 +9,8 @@ export interface IUserRepository {
   findById(id: UserId): Promise<User | null>;
   /** Matches ignoring case, since usernames are unique case-insensitively. */
   findByUsername(username: Username): Promise<User | null>;
+  /** The users with these ids, in no particular order; unknown ids are left out. */
+  findByIds(ids: UserId[]): Promise<User[]>;
   /** Searches users by username or display name (case-insensitive substring match). */
   search(query: string, limit: number): Promise<User[]>;
   /** Inserts a new user only; throws if the id, username or email is already used. */
@@ -85,6 +87,20 @@ export class DrizzleUserRepository implements IUserRepository {
       .limit(1);
     const row = rows[0];
     return row ? toDomain(row) : null;
+  }
+
+  async findByIds(ids: UserId[]): Promise<User[]> {
+    if (ids.length === 0) return [];
+    const rows = await this.db
+      .select()
+      .from(users)
+      .where(
+        inArray(
+          users.id,
+          ids.map((id) => id.value),
+        ),
+      );
+    return rows.map(toDomain);
   }
 
   async search(query: string, limit: number): Promise<User[]> {
