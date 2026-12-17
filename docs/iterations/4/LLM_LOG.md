@@ -759,3 +759,106 @@ requires. Leave changes local for review.
 #### Explanation of Changes
 
 Built a shared profile badge section using the profile styles and the existing API responses. The owner's catalogue shows conditions and progress for unearned badges. Visible reader profiles show earned awards only. Tests exercise date display, live progress and the visibility gate. The API docs explain how each profile uses the badge data.
+
+### 2026-12-16: Badge transaction review (PR #276)
+
+- **Date:** 2026-12-16
+- **Author:** raindas
+- **Model:** GPT-6
+- **Tool:** Codex
+- **Domain:** backend, database, testing, docs
+
+#### Prompt
+
+```text
+Address Robert's review comment on PR #276 for issue #219.
+Read AGENTS.md first. Work in the #219 review checkout.
+
+Move badge thresholds, eligibility, and award decisions from the SQL
+view and trigger function into TypeScript. Use Drizzle queries to read
+the existing book, streak, session, and club data. Keep PostgreSQL's
+award table, RLS, and unique reader-and-badge key.
+
+Inspect the existing status, session, auto-finish, and streak save paths.
+Make awards run within the transaction that saves the qualifying
+activity. Preserve safe concurrent awards, permanent earned dates, and
+idempotency. The existing SessionCompleted listeners are best-effort,
+so do not rely on them alone for a persisted award.
+
+Give existing readers an idempotent backfill that uses the same
+TypeScript rules. Document how it runs at release. Check whether
+0030_reading_badges.sql has been applied to any shared environment
+before changing it. If that is uncertain, flag it for review.
+
+Preserve profile visibility and the #219 API response. Run make check
+with a disposable local PostgreSQL database and test retry behavior,
+rollback, concurrent awards, and historical backfill. Leave changes
+local for review.
+```
+
+#### Explanation of Changes
+
+Moved badge rules to TypeScript and evaluated awards inside the qualifying save transactions. Added the backfill and a forward migration to retire the SQL objects while keeping the award table. Documented the unresolved shared migration history and the journal collision with notifications. Added integration tests for retries, rollback, concurrent finishes and historical eligibility.
+
+### 2026-12-16: Reconcile the badge migration with main (#219, PR #276)
+
+- **Date:** 2026-12-16
+- **Author:** raindas
+- **Model:** GPT-6
+- **Tool:** Codex
+- **Domain:** database, backend, testing, docs
+
+#### Prompt
+
+```text
+In the bookmarked-219-review checkout, reconcile the #219 review fix
+with the latest origin/main. Preserve the current uncommitted TypeScript
+changes. I verified that the original badge migration was not applied
+to any relevant shared database.
+
+Keep main's 0030_in_app_notifications SQL, snapshot, and journal entry.
+Fold the two unshipped #219 migrations into a single badge migration at
+the next available index. It should create the final badge award table,
+constraints, and RLS. Keep badge rules and backfill in TypeScript.
+
+Regenerate the Drizzle metadata from the updated base. Update the docs
+and run the migration chain, badge backfill, and make check against a
+fresh disposable PostgreSQL database. Leave changes local for review.
+```
+
+#### Explanation of Changes
+
+Merged the notifications base, generated the table-only badge migration and metadata after it, and restored the uncommitted TypeScript review changes. Updated the release instructions for the consolidated migration and backfill.
+
+### 2026-12-17: Verify notifications-only upgrade (#219, PR #276)
+
+- **Date:** 2026-12-17
+- **Author:** raindas
+- **Model:** GPT-6
+- **Tool:** Codex
+- **Domain:** database, testing, docs
+
+#### Prompt
+
+```text
+Continue the #219 review fix in this worktree. Preserve the current
+uncommitted TypeScript changes and bring in the latest origin/main.
+
+I verified that staging has the notifications table, has no badge_awards
+table, and has no journal entry for the original badge migration.
+
+Keep main's 0030_in_app_notifications migration and metadata. Replace
+the two unshipped badge migrations with one migration at the next
+available index. Generate it against main's latest snapshot so it
+creates the final badge award table and constraints with RLS enabled.
+Keep the award rules and historical backfill in TypeScript.
+
+Verify the migration on a fresh local database and on a local database
+already migrated through notifications. Run the backfill twice to check
+that it preserves award dates and creates no duplicates, then run
+make check. Leave the changes local for review.
+```
+
+#### Explanation of Changes
+
+Confirmed the latest origin/main was already merged, regenerated the badge snapshot from the final schema, and verified the fresh-install and notifications-only upgrade paths. Checked the backfill for idempotency and preserved the pending TypeScript changes.

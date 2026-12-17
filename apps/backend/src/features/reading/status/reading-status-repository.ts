@@ -3,6 +3,7 @@ import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { readingStatus } from '../../../database/schema.js';
 import { BookId } from '../../book/book.js';
 import { UserId } from '../../user/user.js';
+import { saveWithBadgeAwards } from '../../statistics/badge-award-repository.js';
 import { PageProgress, ReadingState } from './reading-state.js';
 import { ReadingStatus, ReadingStatusId } from './reading-status.js';
 
@@ -69,19 +70,22 @@ export class DrizzleReadingStatusRepository implements IReadingStatusRepository 
   async save(status: ReadingStatus): Promise<void> {
     const row = toRow(status);
     // Single atomic upsert: the (user_id, book_id) unique constraint keeps one row per pair.
-    await this.db
-      .insert(readingStatus)
-      .values(row)
-      .onConflictDoUpdate({
-        target: [readingStatus.userId, readingStatus.bookId],
-        set: {
-          status: row.status,
-          currentPage: row.currentPage,
-          startedOn: row.startedOn,
-          finishedOn: row.finishedOn,
-          updatedAt: row.updatedAt,
-        },
-      });
+    const save = (db: NodePgDatabase) =>
+      db
+        .insert(readingStatus)
+        .values(row)
+        .onConflictDoUpdate({
+          target: [readingStatus.userId, readingStatus.bookId],
+          set: {
+            status: row.status,
+            currentPage: row.currentPage,
+            startedOn: row.startedOn,
+            finishedOn: row.finishedOn,
+            updatedAt: row.updatedAt,
+          },
+        });
+    if (status.status === 'finished') await saveWithBadgeAwards(this.db, status.userId, save);
+    else await save(this.db);
   }
 
   async delete(userId: UserId, bookId: BookId): Promise<boolean> {

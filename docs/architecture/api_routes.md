@@ -38,6 +38,8 @@ Wiring: [`apps/backend/src/api/api-builder.ts`](../../apps/backend/src/api/api-b
 
 `/users/:username` reads `badges` from the existing profile response. Visible profiles show earned badge names and dates, with an empty state for `[]`. Profiles with `isVisible: false` omit the section.
 
+Badge eligibility and thresholds are defined in the backend. A qualifying reading status, session or streak save commits its new awards in the same transaction. The release backfill uses the same rules. See the [release command](../../README.md#production-deploy-and-versions).
+
 ### Books (`features/book/book-routes.ts`)
 
 | Method | Path | Description |

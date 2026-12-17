@@ -1,6 +1,5 @@
 import {
   pgTable,
-  pgView,
   unique,
   uuid,
   varchar,
@@ -71,14 +70,6 @@ export const badgeAwards = pgTable(
     }).onDelete('cascade'),
   ],
 ).enableRLS();
-
-// Defined in the SQL migration so the award triggers and API read the same counters.
-export const readerBadgeEligibility = pgView('reader_badge_eligibility', {
-  userId: uuid('user_id').notNull(),
-  badgeId: text('badge_id').notNull(),
-  progress: integer().notNull(),
-  target: integer().notNull(),
-}).existing();
 
 export const friendships = pgTable(
   'friendships',
