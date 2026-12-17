@@ -17,6 +17,7 @@ import type {
   ReadingSessionId,
 } from '../../src/features/reading/session/reading-session.js';
 import type {
+  CompletedSessionActivity,
   IReadingSessionRepository,
   ReadingStats,
 } from '../../src/features/reading/session/reading-session-repository.js';
@@ -231,15 +232,16 @@ export class InMemoryReadingSessionRepository implements IReadingSessionReposito
     return [...this.sessions.values()].find((s) => s.userId.equals(userId) && s.isActive) ?? null;
   }
 
-  async findCompletedSessions(
-    userId: UserId,
-    since?: Date,
-  ): Promise<{ endedAt: Date; countedMinutes: number }[]> {
+  async findCompletedSessions(userId: UserId, since?: Date): Promise<CompletedSessionActivity[]> {
     return [...this.sessions.values()]
       .filter(
         (s) => s.userId.equals(userId) && s.endedAt !== null && (!since || s.endedAt >= since),
       )
-      .map((s) => ({ endedAt: s.endedAt!, countedMinutes: s.countedMinutes }))
+      .map((s) => ({
+        endedAt: s.endedAt!,
+        countedMinutes: s.countedMinutes,
+        pagesRead: s.pagesRead,
+      }))
       .sort((a, b) => b.endedAt.getTime() - a.endedAt.getTime());
   }
 

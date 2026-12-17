@@ -11,13 +11,16 @@ export interface ReadingStats {
   sessionsCount: number;
 }
 
+export interface CompletedSessionActivity {
+  endedAt: Date;
+  countedMinutes: number;
+  pagesRead: number;
+}
+
 export interface IReadingSessionRepository {
   findById(id: ReadingSessionId): Promise<ReadingSession | null>;
   findActiveByUser(userId: UserId): Promise<ReadingSession | null>;
-  findCompletedSessions(
-    userId: UserId,
-    since?: Date,
-  ): Promise<{ endedAt: Date; countedMinutes: number }[]>;
+  findCompletedSessions(userId: UserId, since?: Date): Promise<CompletedSessionActivity[]>;
   statsForUser(userId: UserId): Promise<ReadingStats>;
   save(session: ReadingSession): Promise<void>;
   delete(id: ReadingSessionId): Promise<void>;
@@ -85,10 +88,7 @@ export class DrizzleReadingSessionRepository implements IReadingSessionRepositor
     return row ? toDomain(row) : null;
   }
 
-  async findCompletedSessions(
-    userId: UserId,
-    since?: Date,
-  ): Promise<{ endedAt: Date; countedMinutes: number }[]> {
+  async findCompletedSessions(userId: UserId, since?: Date): Promise<CompletedSessionActivity[]> {
     const conditions = [
       eq(readingSessions.userId, userId.value),
       isNotNull(readingSessions.endedAt),
@@ -100,6 +100,7 @@ export class DrizzleReadingSessionRepository implements IReadingSessionRepositor
       .select({
         endedAt: readingSessions.endedAt,
         countedMinutes: readingSessions.countedMinutes,
+        pagesRead: readingSessions.pagesRead,
       })
       .from(readingSessions)
       .where(and(...conditions))
@@ -108,6 +109,7 @@ export class DrizzleReadingSessionRepository implements IReadingSessionRepositor
     return rows.map((r) => ({
       endedAt: new Date(r.endedAt!),
       countedMinutes: r.countedMinutes,
+      pagesRead: r.pagesRead,
     }));
   }
 

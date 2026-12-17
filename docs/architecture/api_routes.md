@@ -119,7 +119,22 @@ Tags are private to the reader. They are created on first use, stored in lower c
 | PATCH | `/reading-sessions/:id/finish` | Finishes the session and stores its duration from the server clock. Optional body `{ endPage }`, the page the reader stopped on: `pagesRead = endPage − startPage` and the library page moves to it. Missing or equal to the start page saves 0 pages; below the start page, above the book's page count or not an integer returns `400`. |
 | DELETE | `/reading-sessions/:id` | Cancels a running session without counting it. |
 | GET | `/me/reading-sessions/active` | Returns the reader's running session with elapsed seconds, or `204` if none (resume on reload). |
-| GET | `/me/reading-stats` | Returns the reader's totals: `totalMinutes` read and `sessionsCount`. |
+| GET | `/me/reading-stats` | Returns the authenticated reader's `totalMinutes`, `sessionsCount` and `readingSpeed` (see below). |
+
+#### Personal reading speed (#242, F-READ-02)
+
+`GET /me/reading-stats` computes the signed-in reader's personal speed from persisted completed sessions. A session is eligible when both `pagesRead` and `countedMinutes` are positive. Speed is total eligible pages divided by total eligible counted minutes. Active, cancelled and page-less sessions and sessions with zero counted minutes are excluded from the speed, while the existing totals continue to count all completed sessions.
+
+The `readingSpeed` object includes four fields.
+
+- `pagesPerMinute` holds the full-precision weighted ratio, or `null` until there are five eligible sessions.
+- `displayPagesPerMinute` holds the ratio rounded to two decimal places, or `null` while the speed is unavailable.
+- `eligibleSessions` counts eligible completed sessions.
+- `additionalSessionsRequired` reports how many more eligible sessions are required, from 5 down to 0.
+
+For five sessions with 120 eligible pages in 150 counted minutes, both speed values are `0.8`, `eligibleSessions` is 5, and `additionalSessionsRequired` is 0. The calculation reads the current history on each request, so a newly saved session is included immediately. Personal speed is available through the authenticated reader's endpoint only.
+
+The owner's `/profile` displays Reading speed beneath Reading time using `displayPagesPerMinute`, such as `0.8 pages/minute`. While the ratio is unavailable, the profile uses `additionalSessionsRequired` in the hint, for example “Log 2 more reading sessions with pages to unlock your reading speed.” One remaining session uses singular wording. The existing profile skeleton covers loading, and a failed request shows an unavailable speed message. Each visit to the profile makes a fresh statistics request, including the return from a completed reading session. Other reader profiles display their permitted reading time without personal speed.
 
 ### Profile picture (`features/user/profile-photo-routes.ts`, #251, F-PROF-01)
 
@@ -298,7 +313,7 @@ Defined in [`apps/frontend/src/router/index.ts`](../../apps/frontend/src/router/
 | `/groups` | `groups` | Signed in | Lists the reader's challenges and book clubs, plus pending invites. |
 | `/groups/new` | `group-create` | Signed in | Creates a challenge or a book club. |
 | `/groups/:groupId` | `group-detail` | Signed in | A challenge or book club page, with standings, chat, voting and admin. |
-| `/profile` | `profile` | Signed in | The reader's profile: bookplate, books, folders, reading stats, reviews and friends (with a link to each friend's profile and a remove action; an empty state points to Explore). |
+| `/profile` | `profile` | Signed in | The reader's profile: bookplate, books, folders, reading stats including personal reading speed, reviews and friends (with a link to each friend's profile and a remove action; an empty state points to Explore). |
 | `/users/:username` | `user-profile` | Signed in | Another reader's profile, reading activity, and friendship actions. |
 | `/admin/moderation` | `moderation` | Platform admin | #180, #181: the moderation queue of reader-added books, with approve and reject. Other readers are sent to `/home`; a "Moderation" link shows in the header for admins only. |
 | `/:pathMatch(.*)*` | `not-found` | Signed in | Not-found page for unknown paths. |

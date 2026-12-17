@@ -1,6 +1,7 @@
-// @req F-PROF-01 F-READ-04 F-GRP-04 F-PROF-02 F-SOC-01
+// @req F-PROF-01 F-READ-04 F-GRP-04 F-PROF-02 F-SOC-01 F-READ-02
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createMemoryHistory, createRouter } from 'vue-router';
 
 import router from '@/router';
 import {
@@ -20,6 +21,28 @@ import ProfileView from '../ProfileView.vue';
 
 const getReadingStats = vi.hoisted(() => vi.fn<() => Promise<ApiReadingStats>>());
 const getStreak = vi.hoisted(() => vi.fn<() => Promise<ApiStreak>>());
+const EMPTY_READING_STATS: ApiReadingStats = {
+  totalMinutes: 0,
+  sessionsCount: 0,
+  readingSpeed: {
+    pagesPerMinute: null,
+    displayPagesPerMinute: null,
+    eligibleSessions: 0,
+    additionalSessionsRequired: 5,
+  },
+};
+
+const AVAILABLE_READING_STATS: ApiReadingStats = {
+  totalMinutes: 150,
+  sessionsCount: 5,
+  readingSpeed: {
+    pagesPerMinute: 0.8,
+    displayPagesPerMinute: 0.8,
+    eligibleSessions: 5,
+    additionalSessionsRequired: 0,
+  },
+};
+
 const ME: ApiMe = {
   id: 'me-id',
   email: 'eleanor@example.com',
@@ -91,7 +114,7 @@ describe('ProfileView reader and books', () => {
   });
 
   it('shows the signed-in reader on the bookplate', async () => {
-    getReadingStats.mockResolvedValueOnce({ totalMinutes: 0, sessionsCount: 0 });
+    getReadingStats.mockResolvedValueOnce(EMPTY_READING_STATS);
     const wrapper = mountView();
     await flushPromises();
 
@@ -103,7 +126,7 @@ describe('ProfileView reader and books', () => {
   });
 
   it('switches the profile to private from the bookplate (F-PROF-02)', async () => {
-    getReadingStats.mockResolvedValueOnce({ totalMinutes: 0, sessionsCount: 0 });
+    getReadingStats.mockResolvedValueOnce(EMPTY_READING_STATS);
     api.updateMe.mockResolvedValueOnce({ ...ME, profileVisibility: 'private' });
     const wrapper = mountView();
     await flushPromises();
@@ -116,7 +139,7 @@ describe('ProfileView reader and books', () => {
   });
 
   it('closes the profile editor once the bio is saved (F-PROF-01)', async () => {
-    getReadingStats.mockResolvedValueOnce({ totalMinutes: 0, sessionsCount: 0 });
+    getReadingStats.mockResolvedValueOnce(EMPTY_READING_STATS);
     api.updateMe.mockResolvedValueOnce({ ...ME, bio: 'New bio' } as ApiMe);
     const wrapper = mountView();
     await flushPromises();
@@ -133,7 +156,7 @@ describe('ProfileView reader and books', () => {
   });
 
   it('keeps the visibility and says so when the switch fails', async () => {
-    getReadingStats.mockResolvedValueOnce({ totalMinutes: 0, sessionsCount: 0 });
+    getReadingStats.mockResolvedValueOnce(EMPTY_READING_STATS);
     api.updateMe.mockRejectedValueOnce(new Error('offline'));
     const wrapper = mountView();
     await flushPromises();
@@ -148,7 +171,7 @@ describe('ProfileView reader and books', () => {
   });
 
   it('shows an error instead of a mock reader when the profile cannot be loaded', async () => {
-    getReadingStats.mockResolvedValueOnce({ totalMinutes: 0, sessionsCount: 0 });
+    getReadingStats.mockResolvedValueOnce(EMPTY_READING_STATS);
     api.getMe.mockRejectedValueOnce(new Error('offline'));
     const wrapper = mountView();
     await flushPromises();
@@ -158,7 +181,7 @@ describe('ProfileView reader and books', () => {
   });
 
   it('builds currently reading, the shelf, recently added and folders from the library', async () => {
-    getReadingStats.mockResolvedValueOnce({ totalMinutes: 0, sessionsCount: 0 });
+    getReadingStats.mockResolvedValueOnce(EMPTY_READING_STATS);
     api.getUserLibrary.mockResolvedValueOnce([
       item('emma', 'Emma', 'in-progress', '2026-11-16T00:00:00Z', ['f1']),
       item('persuasion', 'Persuasion', 'finished', '2026-11-10T00:00:00Z', ['f1']),
@@ -179,7 +202,7 @@ describe('ProfileView reader and books', () => {
   });
 
   it('shows the empty states for a reader with no books', async () => {
-    getReadingStats.mockResolvedValueOnce({ totalMinutes: 0, sessionsCount: 0 });
+    getReadingStats.mockResolvedValueOnce(EMPTY_READING_STATS);
     const wrapper = mountView();
     await flushPromises();
 
@@ -188,13 +211,17 @@ describe('ProfileView reader and books', () => {
   });
 });
 
-describe('ProfileView reading time', () => {
+describe('ProfileView reading statistics', () => {
   afterEach(() => {
     vi.clearAllMocks();
   });
 
   it('shows the minutes and sessions from the reading stats API', async () => {
-    getReadingStats.mockResolvedValueOnce({ totalMinutes: 40, sessionsCount: 1 });
+    getReadingStats.mockResolvedValueOnce({
+      ...EMPTY_READING_STATS,
+      totalMinutes: 40,
+      sessionsCount: 1,
+    });
     const wrapper = mountView();
     await flushPromises();
 
@@ -205,7 +232,7 @@ describe('ProfileView reading time', () => {
   });
 
   it('shows the empty hint when no session has been finished', async () => {
-    getReadingStats.mockResolvedValueOnce({ totalMinutes: 0, sessionsCount: 0 });
+    getReadingStats.mockResolvedValueOnce(EMPTY_READING_STATS);
     const wrapper = mountView();
     await flushPromises();
 
@@ -213,6 +240,9 @@ describe('ProfileView reading time', () => {
     expect(readingTime.get('.number').text()).toBe('0');
     expect(readingTime.find('.sessions').exists()).toBe(false);
     expect(readingTime.text()).toContain('Start a reading session');
+    expect(wrapper.get('.reading-speed .hint').text()).toBe(
+      'Log 5 more reading sessions with pages to unlock your reading speed.',
+    );
   });
 
   it('shows an empty reading time and an error, not mock data, when the API is unreachable', async () => {
@@ -223,6 +253,107 @@ describe('ProfileView reading time', () => {
     expect(wrapper.get('.reading-time .number').text()).toBe('0');
     expect(wrapper.find('.reading-time .sessions').exists()).toBe(false);
     expect(wrapper.get('[role="alert"]').text()).toContain('reading stats could not be loaded');
+    const speed = wrapper.get('.reading-speed');
+    expect(speed.text()).toContain('Reading speed could not be loaded.');
+    expect(speed.find('.number').exists()).toBe(false);
+    expect(speed.text()).not.toContain('unlock');
+  });
+
+  it('shows the available personal reading speed from the API', async () => {
+    getReadingStats.mockResolvedValueOnce(AVAILABLE_READING_STATS);
+    const wrapper = mountView();
+    await flushPromises();
+
+    const speed = wrapper.get('.reading-speed');
+    expect(speed.get('h3').text()).toBe('Reading speed');
+    expect(speed.get('.number').text()).toBe('0.8');
+    expect(speed.get('.speed-value').text()).toBe('0.8 pages/minute');
+    expect(speed.text()).not.toContain('unlock');
+  });
+
+  it.each([
+    [3, 2, 'Log 2 more reading sessions with pages to unlock your reading speed.'],
+    [4, 1, 'Log 1 more reading session with pages to unlock your reading speed.'],
+  ])(
+    'uses the remaining count for %i eligible sessions',
+    async (eligibleSessions, additionalSessionsRequired, message) => {
+      getReadingStats.mockResolvedValueOnce({
+        totalMinutes: 240,
+        sessionsCount: 8,
+        readingSpeed: {
+          pagesPerMinute: null,
+          displayPagesPerMinute: null,
+          eligibleSessions,
+          additionalSessionsRequired,
+        },
+      });
+      const wrapper = mountView();
+      await flushPromises();
+
+      const speed = wrapper.get('.reading-speed');
+      expect(speed.get('h3').text()).toBe('Reading speed');
+      expect(speed.get('.hint').text()).toBe(message);
+      expect(speed.find('.number').exists()).toBe(false);
+    },
+  );
+
+  it('keeps the profile skeleton until reading statistics load', async () => {
+    let resolveStats!: (stats: ApiReadingStats) => void;
+    getReadingStats.mockReturnValueOnce(
+      new Promise<ApiReadingStats>((resolve) => {
+        resolveStats = resolve;
+      }),
+    );
+    const wrapper = mountView();
+    await flushPromises();
+
+    expect(wrapper.get('.page-skeleton[role="status"]').text()).toContain('Loading your profile');
+    expect(wrapper.find('.reading-speed').exists()).toBe(false);
+
+    resolveStats(AVAILABLE_READING_STATS);
+    await flushPromises();
+    expect(wrapper.find('.page-skeleton').exists()).toBe(false);
+    expect(wrapper.get('.reading-speed .number').text()).toBe('0.8');
+  });
+
+  it('fetches updated statistics when returning to the profile after a reading session', async () => {
+    getReadingStats.mockResolvedValueOnce(AVAILABLE_READING_STATS).mockResolvedValueOnce({
+      totalMinutes: 180,
+      sessionsCount: 6,
+      readingSpeed: {
+        pagesPerMinute: 165 / 180,
+        displayPagesPerMinute: 0.92,
+        eligibleSessions: 6,
+        additionalSessionsRequired: 0,
+      },
+    });
+    const placeholder = { template: '<p />' };
+    const testRouter = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/profile', name: 'profile', component: ProfileView },
+        { path: '/session/:bookId', name: 'active-session', component: placeholder },
+        { path: '/library', name: 'library', component: placeholder },
+        { path: '/explore', name: 'explore', component: placeholder },
+      ],
+    });
+    await testRouter.push('/profile');
+    const wrapper = mount({ template: '<RouterView />' }, { global: { plugins: [testRouter] } });
+    await flushPromises();
+    expect(wrapper.get('.reading-speed .number').text()).toBe('0.8');
+    expect(getReadingStats).toHaveBeenCalledTimes(1);
+
+    await testRouter.push('/session/b1');
+    await flushPromises();
+    expect(wrapper.find('.reading-speed').exists()).toBe(false);
+
+    await testRouter.push('/profile');
+    await flushPromises();
+    expect(getReadingStats).toHaveBeenCalledTimes(2);
+    expect(wrapper.get('.reading-time .number').text()).toBe('180');
+    expect(wrapper.get('.reading-time .sessions').text()).toBe('across 6 sessions');
+    expect(wrapper.get('.reading-speed .number').text()).toBe('0.92');
+    wrapper.unmount();
   });
 });
 
@@ -232,7 +363,7 @@ describe('ProfileView reviews', () => {
   });
 
   it('lists the books I reviewed with their rating', async () => {
-    getReadingStats.mockResolvedValueOnce({ totalMinutes: 0, sessionsCount: 0 });
+    getReadingStats.mockResolvedValueOnce(EMPTY_READING_STATS);
     api.getUserReviews.mockResolvedValueOnce([
       {
         book: { id: 'b1', title: 'Dune', coverUrl: null },
@@ -252,7 +383,7 @@ describe('ProfileView reviews', () => {
   });
 
   it('hides the section when the reviews cannot be loaded', async () => {
-    getReadingStats.mockResolvedValueOnce({ totalMinutes: 0, sessionsCount: 0 });
+    getReadingStats.mockResolvedValueOnce(EMPTY_READING_STATS);
     api.getUserReviews.mockRejectedValueOnce(new ApiError('This profile is private', 403));
     const wrapper = mountView();
     await flushPromises();
@@ -331,7 +462,7 @@ describe('ProfileView logged-in user and streak', () => {
   });
 
   it('shows no error when everything loads', async () => {
-    getReadingStats.mockResolvedValueOnce({ totalMinutes: 0, sessionsCount: 0 });
+    getReadingStats.mockResolvedValueOnce(EMPTY_READING_STATS);
     getStreak.mockResolvedValueOnce({
       current: 0,
       longest: 0,
@@ -365,7 +496,7 @@ describe('ProfileView challenges won', () => {
     }) as unknown as ApiChallengeGroupDetail;
 
   it('counts the finished challenges the reader won', async () => {
-    getReadingStats.mockResolvedValueOnce({ totalMinutes: 0, sessionsCount: 0 });
+    getReadingStats.mockResolvedValueOnce(EMPTY_READING_STATS);
     const groups = [
       finished('g1', 'completed', 'me-id'),
       finished('g2', 'completed', 'me-id'),
@@ -383,7 +514,7 @@ describe('ProfileView challenges won', () => {
   });
 
   it('shows no wins when the groups cannot be loaded', async () => {
-    getReadingStats.mockResolvedValueOnce({ totalMinutes: 0, sessionsCount: 0 });
+    getReadingStats.mockResolvedValueOnce(EMPTY_READING_STATS);
     api.getUserGroups.mockRejectedValueOnce(new Error('offline'));
 
     const wrapper = mountView();
@@ -399,7 +530,7 @@ describe('ProfileView friends (F-SOC-01)', () => {
   });
 
   it('shows the reader’s friends inside the profile', async () => {
-    getReadingStats.mockResolvedValueOnce({ totalMinutes: 0, sessionsCount: 0 });
+    getReadingStats.mockResolvedValueOnce(EMPTY_READING_STATS);
     api.getFriendList.mockResolvedValueOnce([
       { userId: 'u-ana', displayName: 'Ana Silva', username: 'ana.silva' },
     ]);

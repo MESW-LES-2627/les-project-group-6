@@ -1,4 +1,4 @@
-// @req F-PROF-01 F-PROF-02 F-SOC-01 F-SOC-02 F-READ-04
+// @req F-PROF-01 F-PROF-02 F-SOC-01 F-SOC-02 F-READ-04 F-READ-02
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter } from 'vue-router';
@@ -183,6 +183,7 @@ describe('UserView', () => {
     // Reading stats & streak
     expect(wrapper.find('.reading-time').exists()).toBe(true);
     expect(wrapper.get('.reading-time .number').text()).toBe('180');
+    expect(wrapper.find('.reading-speed').exists()).toBe(false);
     expect(wrapper.find('.streak').exists()).toBe(true);
     expect(wrapper.get('.streak .count').text()).toBe('5 days in a row');
     expect(wrapper.get('.streak .note').text()).toBe('Alice read today.');
@@ -420,6 +421,7 @@ describe('UserView', () => {
 
     // Stats and reviews are hidden
     expect(wrapper.find('.reading-time').exists()).toBe(false);
+    expect(wrapper.find('.reading-speed').exists()).toBe(false);
     expect(wrapper.find('.streak').exists()).toBe(false);
     expect(wrapper.find('.profile-reviews').exists()).toBe(false);
   });

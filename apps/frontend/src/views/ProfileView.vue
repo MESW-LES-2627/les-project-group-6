@@ -44,8 +44,8 @@ import {
   wonChallenge,
 } from '@/utils/profile';
 
-// The reader, their books, shelf, folders, streak, reading time and reviews come from the
-// API. The user, streak and reading time never fall back to mock data: a failed request
+// The reader, their books, shelf, folders, streak, reading statistics and reviews come from the
+// API. The user, streak and reading statistics never fall back to mock data: a failed request
 // shows an empty state and an error. Challenges won are counted from the reader's finished
 // challenges. The chapter and monthly recap are not
 // built yet and still come from src/mocks/profile.ts.
@@ -168,7 +168,7 @@ async function loadStreak() {
   }
 }
 
-async function loadReadingTime() {
+async function loadReadingStats() {
   try {
     readingStats.value = await getReadingStats();
   } catch {
@@ -188,7 +188,7 @@ async function loadLibrary() {
 
 onMounted(async () => {
   try {
-    await Promise.all([loadUser(), loadStreak(), loadReadingTime(), loadLibrary()]);
+    await Promise.all([loadUser(), loadStreak(), loadReadingStats(), loadLibrary()]);
   } finally {
     loading.value = false;
   }
@@ -230,7 +230,11 @@ onMounted(async () => {
           <div class="column">
             <ChapterLevel class="divided" :chapter="mockProfile.chapter" />
             <ReadingStreak class="divided" :streak="streak" />
-            <ReadingTime class="divided" :stats="readingTime" />
+            <ReadingTime
+              class="divided"
+              :stats="readingTime"
+              :reading-speed="readingStats?.readingSpeed ?? null"
+            />
             <ChallengesSummary :won="challengesWon" />
           </div>
         </div>
