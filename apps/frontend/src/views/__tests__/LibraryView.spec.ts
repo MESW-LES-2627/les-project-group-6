@@ -151,6 +151,24 @@ describe('LibraryView', () => {
       expect(wrapper.findAll('article')).toHaveLength(3);
     });
 
+    it('opens the New folder form, ready to type, from the profile (#283)', async () => {
+      await router.push('/library?newFolder=1');
+      const wrapper = mount(LibraryView, {
+        global: { plugins: [router] },
+        attachTo: document.body,
+      });
+      await flushPromises();
+
+      const input = wrapper.get('input[aria-label="Folder name"]');
+      expect(document.activeElement).toBe(input.element);
+      wrapper.unmount();
+    });
+
+    it('opens without the New folder form otherwise', async () => {
+      const wrapper = await mountView();
+      expect(wrapper.find('input[aria-label="Folder name"]').exists()).toBe(false);
+    });
+
     it('shows the whole library when the folder no longer exists', async () => {
       await router.push('/library?folder=deleted');
       const wrapper = await mountView();

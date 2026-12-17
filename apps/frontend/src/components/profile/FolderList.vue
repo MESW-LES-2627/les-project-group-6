@@ -5,7 +5,6 @@ import BookCover from './BookCover.vue';
 import type { Folder } from '@/types/profile';
 
 defineProps<{ folders: Folder[] }>();
-defineEmits<{ create: [] }>();
 
 // Fanned cover positions, back to front
 const fan = [
@@ -50,7 +49,7 @@ function stacked(folder: Folder) {
         </RouterLink>
       </li>
       <li>
-        <button type="button" class="new-folder" @click="$emit('create')">
+        <RouterLink class="new-folder" :to="{ name: 'library', query: { newFolder: '1' } }">
           <span class="new-folder-box" aria-hidden="true">
             <svg
               width="20"
@@ -65,7 +64,7 @@ function stacked(folder: Folder) {
             </svg>
           </span>
           <span class="name">New folder</span>
-        </button>
+        </RouterLink>
       </li>
     </ul>
     <p v-if="folders.length === 0" class="muted empty">
@@ -123,6 +122,7 @@ function stacked(folder: Folder) {
   color: inherit;
   font: inherit;
   text-align: left;
+  text-decoration: none;
   cursor: pointer;
 }
 

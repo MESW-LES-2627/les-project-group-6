@@ -452,6 +452,7 @@ function showEverything() {
             :active-folder="activeFolder || null"
             :active-tag="activeTag || null"
             :error="folderError"
+            :start-creating="route.query.newFolder === '1'"
             @select-folder="selectFolder"
             @select-tag="selectTag"
             @create-folder="createFolder"
