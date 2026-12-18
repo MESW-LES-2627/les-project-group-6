@@ -1,5 +1,5 @@
 // The signed-in reader's profile (F-AUTH-01).
-import { JSON_HEADERS, apiFetch, ensureOk, sendJson } from './http';
+import { JSON_HEADERS, apiFetch, ensureOk, getJson, sendJson } from './http';
 
 export interface ApiMe {
   id: string;
@@ -38,6 +38,20 @@ export interface ApiStreak {
   days: ApiStreakDay[];
 }
 
+export interface ApiEarnedBadge {
+  id: string;
+  name: string;
+  description: string;
+  earnedAt: string;
+}
+
+export interface ApiBadgeProgress extends Omit<ApiEarnedBadge, 'earnedAt'> {
+  earnedAt: string | null;
+  progress: number;
+  target: number;
+  unit: 'books' | 'days' | 'minutes';
+}
+
 export interface CreateProfilePayload {
   username: string;
   displayName: string;
@@ -54,6 +68,11 @@ export async function getMe(): Promise<ApiMe> {
 export async function getStreak(): Promise<ApiStreak> {
   const response = await ensureOk(await apiFetch('/me/streak'), 'Failed to load your streak');
   return response.json() as Promise<ApiStreak>;
+}
+
+/** The signed-in reader's badge catalogue, including live progress (F-GAM-01). */
+export function getBadges(): Promise<ApiBadgeProgress[]> {
+  return getJson<ApiBadgeProgress[]>('/me/badges', 'Failed to load your badges');
 }
 
 /** What the reader can change on their own profile (F-PROF-01). */

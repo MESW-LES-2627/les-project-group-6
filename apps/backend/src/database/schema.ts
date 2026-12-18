@@ -54,6 +54,23 @@ export const users = pgTable(
   ],
 );
 
+export const badgeAwards = pgTable(
+  'badge_awards',
+  {
+    userId: uuid('user_id').notNull(),
+    badgeId: text('badge_id').notNull(),
+    earnedAt: timestamp('earned_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.badgeId], name: 'badge_awards_pkey' }),
+    foreignKey({
+      columns: [table.userId],
+      foreignColumns: [users.id],
+      name: 'badge_awards_user_id_fkey',
+    }).onDelete('cascade'),
+  ],
+).enableRLS();
+
 // #263 (F-READ-05): a reader's goal for one calendar year, in books or in minutes. At most
 // one goal per metric and year, so two a year. Progress is not stored: it comes from the
 // books finished and the sessions of that year.

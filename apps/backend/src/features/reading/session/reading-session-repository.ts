@@ -1,10 +1,14 @@
 import { and, count, desc, eq, gte, isNotNull, isNull, sql } from 'drizzle-orm';
-import type { NodePgQueryResultHKT } from 'drizzle-orm/node-postgres';
-import type { PgDatabase } from 'drizzle-orm/pg-core';
+import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { readingSessions } from '../../../database/schema.js';
 import { BookId } from '../../book/book.js';
 import { UserId } from '../../user/user.js';
-import { ReadingSession, ReadingSessionId } from './reading-session.js';
+import { saveWithBadgeAwards } from '../../statistics/badge-award-repository.js';
+import {
+  ReadingSession,
+  ReadingSessionId,
+  SessionAlreadyFinishedError,
+} from './reading-session.js';
 
 export interface ReadingStats {
   totalMinutes: number;
@@ -63,7 +67,7 @@ function toRow(session: ReadingSession): typeof readingSessions.$inferInsert {
 }
 
 export class DrizzleReadingSessionRepository implements IReadingSessionRepository {
-  constructor(private readonly db: PgDatabase<NodePgQueryResultHKT>) {}
+  constructor(private readonly db: NodePgDatabase) {}
 
   async findById(id: ReadingSessionId): Promise<ReadingSession | null> {
     const rows = await this.db
@@ -124,18 +128,29 @@ export class DrizzleReadingSessionRepository implements IReadingSessionRepositor
 
   async save(session: ReadingSession): Promise<void> {
     const row = toRow(session);
-    await this.db
-      .insert(readingSessions)
-      .values(row)
-      .onConflictDoUpdate({
-        target: readingSessions.id,
-        set: {
-          endedAt: row.endedAt,
-          durationSeconds: row.durationSeconds,
-          countedMinutes: row.countedMinutes,
-          pagesRead: row.pagesRead,
-        },
+    const save = (db: NodePgDatabase) =>
+      db
+        .insert(readingSessions)
+        .values(row)
+        .onConflictDoUpdate({
+          target: readingSessions.id,
+          // A concurrent finish may have committed since the service loaded this session.
+          setWhere: isNull(readingSessions.endedAt),
+          set: {
+            endedAt: row.endedAt,
+            durationSeconds: row.durationSeconds,
+            countedMinutes: row.countedMinutes,
+            pagesRead: row.pagesRead,
+          },
+        })
+        .returning({ id: readingSessions.id });
+    if (session.isActive) {
+      await save(this.db);
+    } else {
+      await saveWithBadgeAwards(this.db, session.userId, async (tx) => {
+        if ((await save(tx)).length === 0) throw new SessionAlreadyFinishedError();
       });
+    }
   }
 
   async delete(id: ReadingSessionId): Promise<void> {

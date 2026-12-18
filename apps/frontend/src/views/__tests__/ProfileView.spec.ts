@@ -1,10 +1,11 @@
-// @req F-PROF-01 F-READ-04 F-GRP-04 F-PROF-02 F-SOC-01 F-RET-01 F-READ-05
+// @req F-PROF-01 F-READ-04 F-GRP-04 F-PROF-02 F-SOC-01 F-GAM-01 F-RET-01 F-READ-05
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import router from '@/router';
 import {
   ApiError,
+  type ApiBadgeProgress,
   type ApiChallengeGroup,
   type ApiChallengeGroupDetail,
   type ApiFriend,
@@ -35,6 +36,7 @@ const ME: ApiMe = {
 
 const api = vi.hoisted(() => ({
   getMe: vi.fn<() => Promise<ApiMe>>(),
+  getBadges: vi.fn<() => Promise<ApiBadgeProgress[]>>(),
   getUserProfile: vi.fn<(username: string) => Promise<ApiUserProfile>>(),
   getUserReviews: vi.fn<(userId: string) => Promise<ApiProfileReview[]>>(async () => []),
   getUserLibrary: vi.fn<() => Promise<ApiLibraryItem[]>>(async () => []),
@@ -85,6 +87,7 @@ const item = (
 
 beforeEach(() => {
   api.getMe.mockResolvedValue(ME);
+  api.getBadges.mockResolvedValue([]);
   api.getUserProfile.mockResolvedValue({
     bio: 'Usually somewhere between a cup of tea and one more chapter.',
   } as ApiUserProfile);
@@ -105,6 +108,55 @@ describe('ProfileView reader and books', () => {
     expect(wrapper.text()).toContain('@eleanorreads');
     expect(wrapper.text()).toContain('one more chapter');
     expect(wrapper.text()).toContain('Public profile');
+  });
+
+  it('displays the badge name and earned date on my profile', async () => {
+    const earnedAt = '2026-11-14T00:15:00.000Z';
+    api.getBadges.mockResolvedValueOnce([
+      {
+        id: 'first-book',
+        name: 'First Book',
+        description: 'Finish one book.',
+        earnedAt,
+        progress: 2,
+        target: 1,
+        unit: 'books',
+      },
+    ]);
+
+    const wrapper = mountView();
+    await flushPromises();
+
+    const section = wrapper.get('section[aria-labelledby="achievements-title"]');
+    expect(api.getBadges).toHaveBeenCalledOnce();
+    expect(section.get('h2').text()).toBe('Badges and achievements');
+    expect(section.get('h3').text()).toBe('First Book');
+    expect(section.get('time').text()).toBe('14 Nov 2026');
+    expect(section.get('time').attributes('datetime')).toBe(earnedAt);
+    expect(section.text()).not.toContain('2/1');
+  });
+
+  it('displays the unlock condition and live progress for an unearned badge', async () => {
+    api.getBadges.mockResolvedValueOnce([
+      {
+        id: 'week-warrior',
+        name: 'Week Warrior',
+        description: 'Reach a seven-day reading streak.',
+        earnedAt: null,
+        progress: 4,
+        target: 7,
+        unit: 'days',
+      },
+    ]);
+
+    const wrapper = mountView();
+    await flushPromises();
+
+    const section = wrapper.get('section[aria-labelledby="achievements-title"]');
+    expect(section.get('h3').text()).toBe('Week Warrior');
+    expect(section.text()).toContain('Reach a seven-day reading streak.');
+    expect(section.text()).toContain('4/7 days');
+    expect(section.find('time').exists()).toBe(false);
   });
 
   it('switches the profile to private from the bookplate (F-PROF-02)', async () => {

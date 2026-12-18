@@ -65,8 +65,11 @@ See [docs/architecture/](docs/architecture/) for the infrastructure, API routes 
 │   │   │   ├── api/               # router and health route
 │   │   │   ├── config/            # environment variables
 │   │   │   ├── database/          # Drizzle schema, migrations, seed, backfill scripts, pool
+│   │   │   │   ├── migrations/    # includes the notification inbox and badge awards
+│   │   │   │   └── backfill-badges.ts # release backfill for existing readers
 │   │   │   ├── features/          # bounded contexts (reading, library, groups, social, ...): routes, service, repository, domain
 │   │   │   │   └── social/notifications/  # signed-in reader's inbox and notification delivery
+│   │   │   │   └── statistics/    # reading streaks and the badge catalogue
 │   │   │   ├── middleware/        # auth (Supabase JWT), CORS, error handling
 │   │   │   ├── utils/
 │   │   │   ├── app.ts             # Express app
@@ -78,6 +81,7 @@ See [docs/architecture/](docs/architecture/) for the infrastructure, API routes 
 │   └── frontend/                  # Vue 3 SPA (Vite)
 │       ├── src/
 │       │   ├── components/
+│       │   │   └── profile/       # shared profile sections, including badge achievements
 │       │   ├── views/             # one component per page
 │       │   ├── router/            # routes and auth guard
 │       │   ├── services/          # API client (api.ts re-exports + api/ per feature), home.ts facade, auth, chat socket, image uploads
@@ -205,6 +209,14 @@ Every merge to `main` deploys the apps it changed, each in its own workflow (the
 - **Iteration release** (`iteration-release.yml`): the only GitHub Releases, one per sprint, named `iter-0` to `iter-4`. Run it by hand at the end of the sprint (Actions, "Iteration release", "Run workflow"), pick the iteration and the commit or branch (default `main`). It tags that commit `iter-N` and creates the release of the same name, marked as latest, with `docs/sprints/iteration_N/release_notes.md` (when filled in) followed by the pull requests merged since the previous `iter-*` tag. It refuses to run when the release already exists, or when the tag already exists on another commit.
 
 One-off data scripts run by hand, once per environment, after the deploy that brings their migration: `pnpm --filter @bookmarked/backend db:backfill-years` with that environment's `DATABASE_URL` fills `books.published_year` from Open Library (migration `0016`, #197). It refuses to run without `DATABASE_URL` and prints the target host and database first. It asks one ISBN per second, stops after 5 failed requests in a row (exit code 1, run it again later), prints `updated`, `not found` and `skipped`, and running it again only touches books still without a year.
+
+For #219, apply the migrations and deploy the backend with the TypeScript badge rules. Then run the backfill with the environment's `DATABASE_URL` set explicitly.
+
+```bash
+pnpm --filter @bookmarked/backend db:backfill-badges
+```
+
+The backfill uses the same eligibility rules as live saves. It adds missing awards at run time, preserves earned dates, and can be rerun after an interrupted release. Migration `0031_reading_badges` creates the award table, its constraints and row-level security.
 
 Setup (repo admin): secrets `RENDER_API_KEY` and `PROD_DATABASE_URL`, variables `RENDER_BACKEND_PROD_SERVICE_ID` and `RENDER_FRONTEND_PROD_SERVICE_ID`, and Auto-Deploy turned off on both prod services.
 
