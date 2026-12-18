@@ -4,23 +4,6 @@ Team: Group 6 — Bookmarked
 Tag: `iter-4`  
 Previous tag: [`iter-3`](https://github.com/MESW-LES-2627/les-project-group-6/tree/iter-3)
 
-## Sprint summary
-
-**5 to 18 December 2026.** We closed 26 of the 30 stories planned for the sprint, for **105 effort points** (Iteration 3 closed 17 of 24, for 79). Every MVP feature and every critical and high-priority story is done; only one medium-priority story was left behind.
-
-| Area | Delivered |
-| :--- | :--- |
-| Explore and recommendations | "For you" recommendations from a TF-IDF recommender over book genres (#218). |
-| Profiles and privacy | Profile picture and bio (#251), friends list on the profile (#185), personal reading speed (#242), and per-part profile privacy with a Privacy page (#287). |
-| Social | Friends reading now (#253) and the friends' activity feed on Home (#254). |
-| Groups | Image uploads for chat and group covers (#217), and public groups that any reader can find and join (#241). |
-| Gamification and retention | Reading badges and secret badges (#219, #244), personal reading goals (#263), monthly and yearly recaps (#239, #245). |
-| Books | Moderation of manually added books with an admin queue (#180, #181, [ADR-0007](https://github.com/MESW-LES-2627/les-project-group-6/blob/iter-4/docs/architecture/adr/0007-moderation-of-manually-added-books.md)). |
-| Notifications and onboarding | In-app notifications (#200), first-visit welcome story (#220) and automatic session timeout (#228). |
-| Design | Backend grouped by bounded context, code smells 6.1 to 6.6 fixed, and Iteration 4 class and component diagrams. |
-
-**Open at sprint close.** Book club discussion threads (#243), observability and feature flags (#222, no acceptance criteria yet), the reading pet (#199) and the streak and leaderboard emails (#221). See the retrospective for the action points.
-
 ## Required permalinks
 
 Use links that work on tag `iter-4`. If something does not exist yet, write `none yet` — do not paste a link that 404s.

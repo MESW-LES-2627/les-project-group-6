@@ -1371,4 +1371,4 @@ we added retrospective file in iteration 4. Now , we need to add CLAIM.md for it
 ```
 
 #### Explanation of Changes
-Wrote `docs/iterations/4/CLAIM.md` following the Iteration 3 claim: a sprint summary built from the retrospective and the log's status table, permalinks on tag `iter-4`, and the CI/CD pipelines table. [Iteration log](log.md#2026-12-18-iteration-4-claim)
+Wrote `docs/iterations/4/CLAIM.md` following the Iteration 3 claim: permalinks on tag `iter-4`, and the CI/CD pipelines table. [Iteration log](log.md#2026-12-18-iteration-4-claim)
