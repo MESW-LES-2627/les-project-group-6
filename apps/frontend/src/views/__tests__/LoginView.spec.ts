@@ -1,4 +1,4 @@
-// @req F-AUTH-01
+// @req F-AUTH-01 F-ONB-01
 import { flushPromises, mount } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -114,6 +114,17 @@ describe('authentication page and Supabase integration', () => {
       .find((t) => t.text() === 'Log in')!
       .trigger('click');
     expect(hidden('login-title')).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('opens on the create account tab when the welcome story sends a new reader (F-ONB-01)', async () => {
+    const { wrapper } = await render('/login?mode=signup');
+    const hidden = (title: string) =>
+      wrapper.get<HTMLFormElement>(`form[aria-labelledby="${title}"]`).element.style.display ===
+      'none';
+
+    expect(hidden('signup-title')).toBe(false);
+    expect(hidden('login-title')).toBe(true);
     wrapper.unmount();
   });
 

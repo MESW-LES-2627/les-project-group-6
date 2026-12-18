@@ -22,6 +22,7 @@ A running record of project work and decisions for iteration 4, with the newest 
 | Personal reading goals (#263, F-READ-05) | Built: `reading_goals` table (migration `0031`), `/profile/goals` routes with live progress, and the goals section on the profile and Home (add, edit, delete); the Home goals mock is gone |
 | Monthly recap (#239, F-RET-01) | Built, merged in PR #275: `GET /me/recaps` and `/me/recaps/:period`, the profile card with real data, the grid of months at `/profile/recaps` and the story at `/profile/recaps/:period`. Badges stay empty until #219 |
 | Yearly recap (#245, F-RET-01) | PR #280 open against `main`: `GET /me/recaps/2026`, `yearly` in the list, the year's tile in the grid, a yearly story with a 365-day grid, the challenges taken part in, and a second card on the profile |
+| First-visit welcome (#220, F-ONB-01 welcome step) | Built, PR open (not merged): a story of four plates at `/welcome`, shown once per browser to a signed-out visitor who opens `/`, ending on sign-up or login. The rest of F-ONB-01 (current book, import, goal) is not built |
 
 ## Next steps
 
@@ -41,6 +42,7 @@ A running record of project work and decisions for iteration 4, with the newest 
 - #239: add before/after screenshots to PR #275, and try a closed month on staging with real sessions.
 - #245 (PR #280): check that CI ran and #245 is linked; add its screenshots.
 - #219: when badges exist, implement the `EarnedBadges` port and pass it to `ApiBuilder` as `earnedBadges`, so the recap's badge plate fills in.
+- #220: add before/after screenshots of `/` for a signed-out visitor to the welcome story PR.
 
 ## Log
 
@@ -386,6 +388,16 @@ Applied the opportunities found by the [`decoupling-patterns`](../../../.claude/
 - The existing badge section displays the API's opaque slots with a generic lock. Earned secret cards show the award name, condition, date and icon. The artwork comes from the earned API response because a frontend icon map would expose the assets before unlock. Another reader's visible profile uses the same earned cards. [Badge section](../../../apps/frontend/src/components/profile/BadgeAchievements.vue) · [API routes](../../architecture/api_routes.md#profile-badges-219-f-gam-01) · [Issue #244](https://github.com/MESW-LES-2627/les-project-group-6/issues/244)
 - Added tests for locked and earned owner cards and for excluding locked slots on another reader's profile. [Owner profile tests](../../../apps/frontend/src/views/__tests__/ProfileView.spec.ts) · [Reader profile tests](../../../apps/frontend/src/views/__tests__/UserView.spec.ts)
 - All 840 frontend tests and 14 badge integration tests passed. Checked image rendering and badge visibility at desktop and mobile widths in Chromium. Checked the production bundle for secret IDs, names, conditions and artwork.
+
+### 2026-12-16: First-visit welcome story (#220, F-ONB-01 welcome step)
+
+- A visitor who opens the site at `/` for the first time in a browser now sees a short story of what Bookmarked is before login: four full-screen plates (what it is, timed sessions and streaks, challenges and book clubs, badges and recaps), the same form and motion as the recap story. The last plate links to "Create an account" (`/login?mode=signup`, which opens the sign-up tab) and "I already have an account"; Skip and Escape go straight to login.
+- **Decisions:**
+  - Only the root `/` is intercepted, and only when signed out. Links to `/login`, private pages and email links are never held up, so readers coming back from a confirmation or recovery email are not shown it, and the existing Playwright specs need no change.
+  - "Seen" is a `bookmarked.welcome-seen` flag in `localStorage`, set when the story opens, so a refresh or a closed tab never shows it again. If storage is blocked it counts as seen, so nobody is stuck on it. Rejected: a flag on the profile, because the visitor has no account yet.
+  - This is the welcome step of F-ONB-01 moved before login; the requirement now says so ([requirements.md](../../requirements/requirements.md), [features_priority.md](../../requirements/features_priority.md)). English, like the rest of the UI.
+- **Code:** [`WelcomeView.vue`](../../../apps/frontend/src/views/WelcomeView.vue), [`services/onboarding.ts`](../../../apps/frontend/src/services/onboarding.ts), the `/welcome` route and the guard in [`router/index.ts`](../../../apps/frontend/src/router/index.ts), and `?mode=signup` in [`LoginView.vue`](../../../apps/frontend/src/views/LoginView.vue).
+- **Tests:** frontend 857 passing, 97.2% line coverage. New specs for the flag, the story and the guard, plus [`e2e/welcome.spec.ts`](../../../apps/frontend/e2e/welcome.spec.ts) (first visit to sign-up, shown once, Skip).
 
 ### 2026-12-17: Verify the notifications-only upgrade (#219, PR #276)
 

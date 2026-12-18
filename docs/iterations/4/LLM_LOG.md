@@ -1010,6 +1010,26 @@ local for review.
 
 Extended the shared badge section to render generic locked slots and earned secret details. Added earned-only filtering to reader profiles. The API supplies each earned secret's SVG as an image URL, keeping the artwork on the backend. Added frontend render tests and an API assertion for the earned image.
 
+### 2026-12-16: First-visit welcome story before login (#220, F-ONB-01)
+
+- **Date:** 2026-12-16
+- **Author:** João Taveira
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** frontend, testing, docs
+
+#### Prompt
+
+```text
+faz me o planeamente de um onboarding em qeu apresentes o que é a nossa site, mas apenas da primeira vez em que abrimos o site, e que nos leva para o primeiro log in.
+```
+
+#### Explanation of Changes
+
+- Planned first, then built after approval. Choices made with the user: story slides like the recap, shown only when the root `/` is opened, English copy.
+- **Frontend:** a `/welcome` story of four plates (what Bookmarked is, timed sessions and streaks, reading together, badges and recaps) ending on sign-up or login; a `bookmarked.welcome-seen` flag in `localStorage`; the auth guard sends a signed-out first visit of `/` to it; `/login?mode=signup` opens the sign-up tab. Fixed a redirect loop found while trying it in the browser (a guard redirect keeps `redirectedFrom`).
+- **Tests and docs:** unit specs for the flag, the view, the guard and the sign-up tab, an e2e spec, the F-ONB-01 and F-AUTH-01 requirement text, and the iteration log.
+
 ### 2026-12-17: Verify notifications-only upgrade (#219, PR #276)
 
 - **Date:** 2026-12-17

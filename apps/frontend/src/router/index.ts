@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory, type Router } from 'vue-router';
+import { hasSeenWelcome } from '@/services/onboarding';
 import { session as defaultSession, type Session } from '@/stores/session';
 import HomeView from '../views/HomeView.vue';
 import LoginView from '../views/LoginView.vue';
@@ -10,6 +11,13 @@ const router = createRouter({
     {
       path: '/',
       redirect: '/home',
+    },
+    // F-ONB-01: the welcome story, shown once to a first-time visitor who opens the site.
+    {
+      path: '/welcome',
+      name: 'welcome',
+      component: () => import('../views/WelcomeView.vue'),
+      meta: { hideAppChrome: true, public: true },
     },
     {
       path: '/login',
@@ -115,20 +123,32 @@ const router = createRouter({
 /**
  * F-AUTH-01/02: login and recovery are public; private pages require a profile.
  * Active recovery is resolved before ordinary authentication/profile redirects.
+ * F-ONB-01: a visitor who opens the site at `/` for the first time sees the welcome story
+ * first; deep links (login, private pages, email links) are never held up by it.
  */
-export function installAuthGuard(target: Router, session: Session = defaultSession): void {
+export function installAuthGuard(
+  target: Router,
+  session: Session = defaultSession,
+  seenWelcome: () => boolean = hasSeenWelcome,
+): void {
   target.beforeEach(async (to) => {
     if (to.meta.recovery) return true;
     if (await session.isRecovering()) return { name: 'reset-password' };
     const status = await session.ensure();
     if (status === 'ready') {
-      if (to.name === 'login' || to.name === 'complete-profile') return { name: 'home' };
+      if (to.name === 'login' || to.name === 'complete-profile' || to.name === 'welcome') {
+        return { name: 'home' };
+      }
       if (to.meta.platformAdmin && !session.state.me?.isPlatformAdmin) return { name: 'home' };
       return true;
     }
     if (status === 'profile-required') {
       return to.name === 'complete-profile' ? true : { name: 'complete-profile' };
     }
+    // `/` redirects to `/home` before the guard runs, so the root shows up as redirectedFrom.
+    // A guard redirect keeps that redirectedFrom, hence the check against `welcome` itself.
+    const openedRoot = to.fullPath === '/' || to.redirectedFrom?.fullPath === '/';
+    if (openedRoot && to.name !== 'welcome' && !seenWelcome()) return { name: 'welcome' };
     if (to.meta.public) return true;
     const redirect =
       to.fullPath === '/' || to.name === 'complete-profile' ? undefined : to.fullPath;
