@@ -121,6 +121,27 @@ Tags are private to the reader. They are created on first use, stored in lower c
 | GET | `/me/reading-sessions/active` | Returns the reader's running session with elapsed seconds, or `204` if none (resume on reload). |
 | GET | `/me/reading-stats` | Returns the reader's totals: `totalMinutes` read and `sessionsCount`. |
 
+### Reading recaps (`features/statistics/recap/recap-routes.ts`, #239, #245, F-RET-01)
+
+A recap is computed on each request from the reader's sessions, finished books and reviews; nothing is stored. A month (or year) is ready once it is over in the reader's `timezone`. A day counts as a reading day when the sessions that ended on it add up to 5+ counted minutes, the streak's rule. Badges come from the `EarnedBadges` port, empty until #219.
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/me/recaps` | The months and years that are ready, newest first: `200 { monthly: [{ period, kind, booksFinished, countedMinutes, freshStart }], yearly: [...] }`. Each list starts at the sign-up month or year (or an earlier one with activity) and ends at the last one that is over. |
+| GET | `/me/recaps/:period` | One month (`YYYY-MM`) or year (`YYYY`), with `kind` `month` or `year`: `period`, `kind`, `firstDay`, `lastDay`, `freshStart`, `booksFinished` (`[{ id, title, authors, coverUrl, finishedOn, rating }]`, oldest first), `pagesRead`, `countedMinutes`, `readingDays`, `readingDates`, `longestStreak`, `longestSessionMinutes`, `averageRating` (one decimal or `null`), `topRatedBook`, `challengesJoined` (finished challenges the reader took part in that ended in the period), `challengesWon` (those of them with the reader on top, ties included, top score above 0) and `badges`. A month or year that is not over is `404`; a malformed period is `400`. |
+
+### Reading goals (`features/reading/goal/reading-goal-routes.ts`, #263, F-READ-05)
+
+The signed-in reader's private yearly goals: at most one in `books` and one in `minutes` per year, so at most two a year. A goal is `{ id, year, metric, target, progress, createdAt, updatedAt }`. It stores only the `target` (a whole number from 1 to 1,000,000); `progress` is worked out on every read, so no other module has to update it: for `books`, the books marked finished with a `finished_on` day in that year; for `minutes`, the counted minutes of the sessions that ended in that year (UTC years). A goal of another reader answers `404`, and a malformed id `400`.
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/profile/goals?year=` | Lists the reader's goals, newest year first and `books` before `minutes`; `year` keeps only that year (a non-year is `400`). |
+| POST | `/profile/goals` | Creates a goal (`metric` `books` or `minutes`, `target`) and returns it (`201`). The year defaults to the current UTC year. A second goal with the same year and metric answers `409 GOAL_EXISTS`. |
+| GET | `/profile/goals/:goalId` | Returns one of the reader's goals. |
+| PUT | `/profile/goals/:goalId` | Changes the goal's `target` (and/or `metric`, `year`) at any time, also once it is reached; at least one field, else `400`. Moving it onto a year and metric that already has a goal answers `409 GOAL_EXISTS`. |
+| DELETE | `/profile/goals/:goalId` | Deletes the goal (`204`). |
+
 ### Profile picture (`features/user/profile-photo-routes.ts`, #251, F-PROF-01)
 
 The reader's own picture, in the public `avatars` bucket (migration `0025`), following the [image upload](#image-uploads-217) flow. `GET /me`, `GET /users/:username`, `GET /users`, `GET /me/friends` and the challenge and book club standings carry `photoUrl`, `null` to show the initials.
@@ -299,6 +320,8 @@ Defined in [`apps/frontend/src/router/index.ts`](../../apps/frontend/src/router/
 | `/groups/new` | `group-create` | Signed in | Creates a challenge or a book club. |
 | `/groups/:groupId` | `group-detail` | Signed in | A challenge or book club page, with standings, chat, voting and admin. |
 | `/profile` | `profile` | Signed in | The reader's profile: bookplate, books, folders, reading stats, reviews and friends (with a link to each friend's profile and a remove action; an empty state points to Explore). |
+| `/profile/recaps` | `recaps` | Signed in | F-RET-01: a grid of months per year; each month with a recap opens its story, coloured by how much was read. A year that is over has its own recap above its months; the current one says when it arrives. |
+| `/profile/recaps/:period` | `recap` | Signed in | F-RET-01: one month's (`2026-11`) or year's (`2026`) recap told as full-screen plates (time, books, pages, reading days, favourite, wins, summary), or a single "fresh start" plate. A year shows a wall of covers, its reading days per month and the book of the year. No app header; arrows, keys and taps move through it. |
 | `/users/:username` | `user-profile` | Signed in | Another reader's profile, reading activity, and friendship actions. |
 | `/admin/moderation` | `moderation` | Platform admin | #180, #181: the moderation queue of reader-added books, with approve and reject. Other readers are sent to `/home`; a "Moderation" link shows in the header for admins only. |
 | `/:pathMatch(.*)*` | `not-found` | Signed in | Not-found page for unknown paths. |

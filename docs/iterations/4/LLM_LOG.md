@@ -260,6 +260,40 @@ Added a `window.confirm` check before removing a friend in both `FriendsView.vue
 
 Added the `activity` backend feature (`GET /me/activity`, a `union all` query over `reviews` and finished `reading_status` rows with a keyset cursor, friends only) and the `FriendActivity` Home component with load more and an empty state, replacing the mock. Badges do not exist yet, so they are left for later. Tests and docs updated. [Iteration log](log.md#2026-12-11-friends-activity-on-the-home-page-254)
 
+### 2026-12-13: Personal reading goals (#263)
+
+- **Date:** 2026-12-13
+- **Author:** Vasco Gonçalves
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** database, backend, frontend, testing, docs
+
+#### Prompt
+
+```text
+Go for the backend integration with the endpoints, one is expected to be able to:
+
+1. GET /profile/goals this will retrieve the user goals given its token on the call
+2. POST /progile/goals/ this is the endpoint to create a new goal and the info will come on the request
+3. PUT /profile/goals/{goalId} this is done to edit the goal given the id
+4. GET /profile/goals/{goalId} this is to retrieve the info about a certain specific goal
+5. DELETE /profile/goals/{goalId} this is to delete a specific created goal for a user
+
+For now we have this ones, let's set it clear that a user can only apply 1 reading goal for minutes per year and apply a reading goal for books per year also, so for each year it has atmost 2 goals
+```
+
+```text
+Go for the front end, in the profile, the user should be able to see in the bottom the current goals, no need for a new page, it has a +, if there is already a goal to the current year then the + does not appear
+```
+
+```text
+yeah alter that on the home page to support the ones that are not mocked and allow to edit them also there. Goals can be edited at any time, they are purelly private
+```
+
+#### Explanation of Changes
+
+Rewrote the goals migration (now `0031`) to one row per goal (`id`, `metric`, `target`, unique per reader, year and metric); added the `reading-goal` backend feature with the five `/profile/goals` routes, progress computed on read from finished books and session minutes of that year, and `409 GOAL_EXISTS` for a third goal; added the shared `ReadingGoals` component on the profile and Home (add, edit, delete, on-schedule summary) and removed the Home goals mock; with backend unit and integration tests, frontend specs and the API routes and table UML docs. [Iteration log](log.md#2026-12-13-personal-reading-goals-263)
+
 ### 2026-12-14: Backend features grouped by bounded context
 
 - **Date:** 2026-12-14
@@ -691,6 +725,73 @@ Preserve the changes from origin/main and keep all #200 notification behavior.
 #### Explanation of Changes
 
 Wired the inbox into the protected social routes in `ApiBuilder`. Moved the notification calls into a module that uses the shared HTTP client and kept the deep links through main's Home facade. Regenerated the inbox migration as `0030` from the main snapshots and verified the upgrade on disposable PostgreSQL. [Iteration log](log.md#2026-12-16-merge-main-into-the-notification-branch-200-f-not-01)
+
+### 2026-12-16: Monthly recap (#239)
+
+- **Date:** 2026-12-16
+- **Author:** João Taveira
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** backend, frontend, testing, docs
+
+#### Prompt
+
+```text
+quero que planeies a implementaçao das issues 239 e 245
+```
+
+Follow-up choices: badges through an empty port until #219, challenge winners computed in the backend, reading days derived from sessions, two PRs. For the UI: "like Spotify Wrapped, but in our app's style", with a grid where each month opens its own wrapped.
+
+#### Explanation of Changes
+
+Planned #239 and #245, then built the monthly part.
+
+- **Backend:** the `statistics/recap/` module (`RecapPeriod`, `ReadingRecap`, `DrizzleRecapQuery`, `RecapService`, the routes), the `ChallengeWinsQuery` adapter with `isWinner`, and the `withRecaps()` builder step.
+- **Frontend:** the profile card with real data, the `/profile/recaps` grid and the `/profile/recaps/:period` story.
+- **Tests:** unit and integration tests for both apps.
+- **Docs:** the API routes and this iteration's log.
+
+### 2026-12-16: Yearly recap (#245)
+
+- **Date:** 2026-12-16
+- **Author:** João Taveira
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** backend, frontend, testing, docs
+
+#### Prompt
+
+```text
+agora faz o anual recapped
+```
+
+#### Explanation of Changes
+
+Built the yearly recap on top of the monthly one.
+
+- **Backend:** `RecapPeriod` became an abstract value object with `MonthPeriod` and `YearPeriod`. `periodTotals` adds up by either kind, `list()` returns the yearly recaps and `get()` accepts a year.
+- **Frontend:** the story got its year plates (a wall of covers, a bar per month, book of the year). The grid shows each year's recap above its months, and the profile shows the newest yearly recap. The card was renamed to `RecapCard`.
+- **Tests and docs:** new and updated tests in both apps. The API routes, the READMEs and the iteration log were updated.
+
+### 2026-12-16: Yearly recap, challenges taken part in and the 365-day grid (#245)
+
+- **Date:** 2026-12-16
+- **Author:** João Taveira
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** backend, frontend, testing, docs
+
+#### Prompt
+
+```text
+ok mete as seguintes coisas, quando houver dados sobre ou seja, caso tenha participado, mete em quantos challenges participei. na zona de dias que li por mês era fixe ver tipo os 365 dias em quadrdos e so ter os que li pintados, nao sei o quão viavel seria pela questao de ser uma pwa mas em full scren no pc talvez de para fazer
+```
+
+#### Explanation of Changes
+
+- **Backend:** the `ChallengeWins` port became `ChallengeResults`, whose `tally()` returns the challenges taken part in and those won. Recaps now carry `challengesJoined`.
+- **Frontend:** the challenges plate and the summary show the challenges taken part in when there are any. The yearly days plate replaced its twelve bars with every day of the year as a square: a strip of 53 weeks on a wide screen and twelve small months below 900 px. A screen-reader list gives each month's reading days. A follow-up prompt ("na cover do recap anual nao metas os livros, mete tipo o ano em destaque") made the yearly opening plate show only the year, at full plate size, without covers.
+- **Tests and docs:** tests for `yearGrid`, the challenge copy and the tally. The API routes and the iteration log were updated.
 
 ### 2026-12-16: First-visit welcome story before login (#220, F-ONB-01)
 

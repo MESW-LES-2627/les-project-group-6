@@ -10,10 +10,11 @@ import CoverGrid from '@/components/profile/CoverGrid.vue';
 import CurrentlyReading from '@/components/profile/CurrentlyReading.vue';
 import FolderList from '@/components/profile/FolderList.vue';
 import FriendsList from '@/components/profile/FriendsList.vue';
-import MonthRecap from '@/components/profile/MonthRecap.vue';
+import RecapCard from '@/components/profile/RecapCard.vue';
 import ReadingTime from '@/components/profile/ReadingTime.vue';
 import BookShelf from '@/components/profile/BookShelf.vue';
 import ReviewList from '@/components/profile/ReviewList.vue';
+import ReadingGoals from '@/components/profile/ReadingGoals.vue';
 import ReadingStreak from '@/components/profile/ReadingStreak.vue';
 import { mockProfile } from '@/mocks/profile';
 import {
@@ -21,6 +22,8 @@ import {
   getLibraryFolders,
   getMe,
   getReadingStats,
+  getRecap,
+  getRecaps,
   getStreak,
   getUserGroups,
   getUserLibrary,
@@ -30,6 +33,7 @@ import {
   type ApiLibraryItem,
   type ApiProfileReview,
   type ApiReadingStats,
+  type ApiRecap,
   type ApiStreak,
 } from '@/services/api';
 import { session } from '@/stores/session';
@@ -47,8 +51,8 @@ import {
 // The reader, their books, shelf, folders, streak, reading time and reviews come from the
 // API. The user, streak and reading time never fall back to mock data: a failed request
 // shows an empty state and an error. Challenges won are counted from the reader's finished
-// challenges. The chapter and monthly recap are not
-// built yet and still come from src/mocks/profile.ts.
+// challenges, and the recaps are the newest month and year that are over (F-RET-01). The
+// chapter is not built yet and still comes from src/mocks/profile.ts.
 const user = ref<ProfileUser | null>(null);
 /** F-PROF-01: the picture and bio editor, opened from the bookplate. */
 const editing = ref(false);
@@ -74,6 +78,10 @@ const readingStats = ref<ApiReadingStats | null>(null);
 const reviews = ref<ApiProfileReview[] | null>(null);
 // #124: finished challenges where the reader holds the top score (ties count for everyone).
 const challengesWon = ref(0);
+// F-RET-01: the newest monthly and yearly recaps; null before the first one or when it
+// could not be loaded.
+const recap = ref<ApiRecap | null>(null);
+const yearRecap = ref<ApiRecap | null>(null);
 // F-PROF-02: the reader switches their profile between public and private.
 const savingPrivacy = ref(false);
 const privacyError = ref<string | null>(null);
@@ -176,6 +184,22 @@ async function loadReadingTime() {
   }
 }
 
+// A failed request leaves the monthly card on its empty state and hides the yearly one.
+async function loadRecap() {
+  try {
+    const { monthly, yearly } = await getRecaps();
+    const [month, year] = await Promise.all([
+      monthly[0] ? getRecap(monthly[0].period) : null,
+      yearly[0] ? getRecap(yearly[0].period).catch(() => null) : null,
+    ]);
+    recap.value = month;
+    yearRecap.value = year;
+  } catch {
+    recap.value = null;
+    yearRecap.value = null;
+  }
+}
+
 // The library and folders keep their empty states when their requests fail.
 async function loadLibrary() {
   const [items, folderList] = await Promise.all([
@@ -188,7 +212,7 @@ async function loadLibrary() {
 
 onMounted(async () => {
   try {
-    await Promise.all([loadUser(), loadStreak(), loadReadingTime(), loadLibrary()]);
+    await Promise.all([loadUser(), loadStreak(), loadReadingTime(), loadLibrary(), loadRecap()]);
   } finally {
     loading.value = false;
   }
@@ -238,7 +262,9 @@ onMounted(async () => {
         <FolderList class="top-rule" :folders="folders" />
         <ReviewList v-if="reviews" class="top-rule" :reviews="reviews" />
         <FriendsList class="top-rule" />
-        <MonthRecap class="top-rule" :recap="mockProfile.recap" />
+        <RecapCard class="top-rule" :recap="recap" />
+        <RecapCard v-if="yearRecap" class="top-rule" :recap="yearRecap" :show-all="false" />
+        <ReadingGoals class="top-rule" />
       </div>
     </template>
   </main>

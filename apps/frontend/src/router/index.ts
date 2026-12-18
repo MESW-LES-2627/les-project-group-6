@@ -86,6 +86,19 @@ const router = createRouter({
       name: 'profile',
       component: () => import('../views/ProfileView.vue'),
     },
+    // F-RET-01: the months that are over, and each month told as a story (no app chrome).
+    {
+      path: '/profile/recaps',
+      name: 'recaps',
+      component: () => import('../views/RecapsView.vue'),
+    },
+    {
+      path: '/profile/recaps/:period',
+      name: 'recap',
+      component: () => import('../views/RecapView.vue'),
+      props: true,
+      meta: { hideAppChrome: true },
+    },
     {
       path: '/users/:username',
       name: 'user-profile',
