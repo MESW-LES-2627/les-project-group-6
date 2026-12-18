@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue';
 
 import PageSkeleton from '@/components/layout/PageSkeleton.vue';
+import BadgeAchievements from '@/components/profile/BadgeAchievements.vue';
 import ProfileBookplate from '@/components/profile/ProfileBookplate.vue';
 import ProfileEditor from '@/components/profile/ProfileEditor.vue';
 import ChallengesSummary from '@/components/profile/ChallengesSummary.vue';
@@ -10,26 +11,32 @@ import CoverGrid from '@/components/profile/CoverGrid.vue';
 import CurrentlyReading from '@/components/profile/CurrentlyReading.vue';
 import FolderList from '@/components/profile/FolderList.vue';
 import FriendsList from '@/components/profile/FriendsList.vue';
-import MonthRecap from '@/components/profile/MonthRecap.vue';
+import RecapCard from '@/components/profile/RecapCard.vue';
 import ReadingTime from '@/components/profile/ReadingTime.vue';
 import BookShelf from '@/components/profile/BookShelf.vue';
 import ReviewList from '@/components/profile/ReviewList.vue';
+import ReadingGoals from '@/components/profile/ReadingGoals.vue';
 import ReadingStreak from '@/components/profile/ReadingStreak.vue';
 import { mockProfile } from '@/mocks/profile';
 import {
+  getBadges,
   getChallengeGroup,
   getLibraryFolders,
   getMe,
   getReadingStats,
+  getRecap,
+  getRecaps,
   getStreak,
   getUserGroups,
   getUserLibrary,
   getUserProfile,
   getUserReviews,
   updateMe,
+  type ApiBadgeCatalogueEntry,
   type ApiLibraryItem,
   type ApiProfileReview,
   type ApiReadingStats,
+  type ApiRecap,
   type ApiStreak,
 } from '@/services/api';
 import { session } from '@/stores/session';
@@ -44,11 +51,11 @@ import {
   wonChallenge,
 } from '@/utils/profile';
 
-// The reader, their books, shelf, folders, streak, reading time and reviews come from the
-// API. The user, streak and reading time never fall back to mock data: a failed request
+// The reader, their books, shelf, folders, streak, reading statistics and reviews come from the
+// API. The user, streak and reading statistics never fall back to mock data: a failed request
 // shows an empty state and an error. Challenges won are counted from the reader's finished
-// challenges. The chapter and monthly recap are not
-// built yet and still come from src/mocks/profile.ts.
+// challenges, and the recaps are the newest month and year that are over (F-RET-01). The
+// chapter is not built yet and still comes from src/mocks/profile.ts.
 const user = ref<ProfileUser | null>(null);
 /** F-PROF-01: the picture and bio editor, opened from the bookplate. */
 const editing = ref(false);
@@ -70,10 +77,15 @@ const library = ref<ApiLibraryItem[]>([]);
 const folderSummaries = ref<FolderSummary[]>([]);
 const streakData = ref<ApiStreak | null>(null);
 const readingStats = ref<ApiReadingStats | null>(null);
+const badges = ref<ApiBadgeCatalogueEntry[] | null>(null);
 // F-LIB-02: my rated books. `null` (hidden) when the API cannot be reached or refuses.
 const reviews = ref<ApiProfileReview[] | null>(null);
 // #124: finished challenges where the reader holds the top score (ties count for everyone).
 const challengesWon = ref(0);
+// F-RET-01: the newest monthly and yearly recaps; null before the first one or when it
+// could not be loaded.
+const recap = ref<ApiRecap | null>(null);
+const yearRecap = ref<ApiRecap | null>(null);
 // F-PROF-02: the reader switches their profile between public and private.
 const savingPrivacy = ref(false);
 const privacyError = ref<string | null>(null);
@@ -168,11 +180,31 @@ async function loadStreak() {
   }
 }
 
-async function loadReadingTime() {
+async function loadReadingStats() {
   try {
     readingStats.value = await getReadingStats();
   } catch {
     loadFailed.value.readingTime = true;
+  }
+}
+
+async function loadBadges() {
+  badges.value = await getBadges().catch(() => null);
+}
+
+// A failed request leaves the monthly card on its empty state and hides the yearly one.
+async function loadRecap() {
+  try {
+    const { monthly, yearly } = await getRecaps();
+    const [month, year] = await Promise.all([
+      monthly[0] ? getRecap(monthly[0].period) : null,
+      yearly[0] ? getRecap(yearly[0].period).catch(() => null) : null,
+    ]);
+    recap.value = month;
+    yearRecap.value = year;
+  } catch {
+    recap.value = null;
+    yearRecap.value = null;
   }
 }
 
@@ -188,7 +220,14 @@ async function loadLibrary() {
 
 onMounted(async () => {
   try {
-    await Promise.all([loadUser(), loadStreak(), loadReadingTime(), loadLibrary()]);
+    await Promise.all([
+      loadUser(),
+      loadStreak(),
+      loadReadingStats(),
+      loadLibrary(),
+      loadBadges(),
+      loadRecap(),
+    ]);
   } finally {
     loading.value = false;
   }
@@ -230,15 +269,22 @@ onMounted(async () => {
           <div class="column">
             <ChapterLevel class="divided" :chapter="mockProfile.chapter" />
             <ReadingStreak class="divided" :streak="streak" />
-            <ReadingTime class="divided" :stats="readingTime" />
+            <ReadingTime
+              class="divided"
+              :stats="readingTime"
+              :reading-speed="readingStats?.readingSpeed ?? null"
+            />
             <ChallengesSummary :won="challengesWon" />
           </div>
         </div>
 
+        <BadgeAchievements :badges="badges" />
         <FolderList class="top-rule" :folders="folders" />
         <ReviewList v-if="reviews" class="top-rule" :reviews="reviews" />
         <FriendsList class="top-rule" />
-        <MonthRecap class="top-rule" :recap="mockProfile.recap" />
+        <RecapCard class="top-rule" :recap="recap" />
+        <RecapCard v-if="yearRecap" class="top-rule" :recap="yearRecap" :show-all="false" />
+        <ReadingGoals class="top-rule" />
       </div>
     </template>
   </main>

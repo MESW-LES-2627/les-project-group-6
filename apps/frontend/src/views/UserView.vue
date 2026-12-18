@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
 
 import PageSkeleton from '@/components/layout/PageSkeleton.vue';
+import BadgeAchievements from '@/components/profile/BadgeAchievements.vue';
 import BookShelf from '@/components/profile/BookShelf.vue';
 import CurrentlyReading from '@/components/profile/CurrentlyReading.vue';
 import ProfileBookplate from '@/components/profile/ProfileBookplate.vue';
@@ -83,6 +84,9 @@ const streak = computed<Streak | null>(() => {
 
 const currentlyReading = computed(() => currentlyReadingFrom(profile.value?.books ?? []));
 const shelf = computed(() => shelfFrom(profile.value?.books ?? []));
+const earnedBadges = computed(
+  () => profile.value?.badges?.filter(({ earnedAt }) => earnedAt) ?? null,
+);
 
 const streakReader = computed(() => ({
   name: profile.value?.displayName.trim().split(/\s+/)[0] || profile.value?.username || '',
@@ -365,6 +369,7 @@ onMounted(() => void loadProfile());
             />
           </div>
         </div>
+        <BadgeAchievements v-if="earnedBadges" :badges="earnedBadges" />
       </div>
     </template>
   </main>

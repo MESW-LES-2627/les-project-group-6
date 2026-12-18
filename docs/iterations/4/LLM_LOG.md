@@ -260,6 +260,40 @@ Added a `window.confirm` check before removing a friend in both `FriendsView.vue
 
 Added the `activity` backend feature (`GET /me/activity`, a `union all` query over `reviews` and finished `reading_status` rows with a keyset cursor, friends only) and the `FriendActivity` Home component with load more and an empty state, replacing the mock. Badges do not exist yet, so they are left for later. Tests and docs updated. [Iteration log](log.md#2026-12-11-friends-activity-on-the-home-page-254)
 
+### 2026-12-13: Personal reading goals (#263)
+
+- **Date:** 2026-12-13
+- **Author:** Vasco Gonçalves
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** database, backend, frontend, testing, docs
+
+#### Prompt
+
+```text
+Go for the backend integration with the endpoints, one is expected to be able to:
+
+1. GET /profile/goals this will retrieve the user goals given its token on the call
+2. POST /progile/goals/ this is the endpoint to create a new goal and the info will come on the request
+3. PUT /profile/goals/{goalId} this is done to edit the goal given the id
+4. GET /profile/goals/{goalId} this is to retrieve the info about a certain specific goal
+5. DELETE /profile/goals/{goalId} this is to delete a specific created goal for a user
+
+For now we have this ones, let's set it clear that a user can only apply 1 reading goal for minutes per year and apply a reading goal for books per year also, so for each year it has atmost 2 goals
+```
+
+```text
+Go for the front end, in the profile, the user should be able to see in the bottom the current goals, no need for a new page, it has a +, if there is already a goal to the current year then the + does not appear
+```
+
+```text
+yeah alter that on the home page to support the ones that are not mocked and allow to edit them also there. Goals can be edited at any time, they are purelly private
+```
+
+#### Explanation of Changes
+
+Rewrote the goals migration (now `0031`) to one row per goal (`id`, `metric`, `target`, unique per reader, year and metric); added the `reading-goal` backend feature with the five `/profile/goals` routes, progress computed on read from finished books and session minutes of that year, and `409 GOAL_EXISTS` for a third goal; added the shared `ReadingGoals` component on the profile and Home (add, edit, delete, on-schedule summary) and removed the Home goals mock; with backend unit and integration tests, frontend specs and the API routes and table UML docs. [Iteration log](log.md#2026-12-13-personal-reading-goals-263)
+
 ### 2026-12-14: Backend features grouped by bounded context
 
 - **Date:** 2026-12-14
@@ -692,6 +726,513 @@ Preserve the changes from origin/main and keep all #200 notification behavior.
 
 Wired the inbox into the protected social routes in `ApiBuilder`. Moved the notification calls into a module that uses the shared HTTP client and kept the deep links through main's Home facade. Regenerated the inbox migration as `0030` from the main snapshots and verified the upgrade on disposable PostgreSQL. [Iteration log](log.md#2026-12-16-merge-main-into-the-notification-branch-200-f-not-01)
 
+### 2026-12-16: Monthly recap (#239)
+
+- **Date:** 2026-12-16
+- **Author:** João Taveira
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** backend, frontend, testing, docs
+
+#### Prompt
+
+```text
+quero que planeies a implementaçao das issues 239 e 245
+```
+
+Follow-up choices: badges through an empty port until #219, challenge winners computed in the backend, reading days derived from sessions, two PRs. For the UI: "like Spotify Wrapped, but in our app's style", with a grid where each month opens its own wrapped.
+
+#### Explanation of Changes
+
+Planned #239 and #245, then built the monthly part.
+
+- **Backend:** the `statistics/recap/` module (`RecapPeriod`, `ReadingRecap`, `DrizzleRecapQuery`, `RecapService`, the routes), the `ChallengeWinsQuery` adapter with `isWinner`, and the `withRecaps()` builder step.
+- **Frontend:** the profile card with real data, the `/profile/recaps` grid and the `/profile/recaps/:period` story.
+- **Tests:** unit and integration tests for both apps.
+- **Docs:** the API routes and this iteration's log.
+
+### 2026-12-16: Yearly recap (#245)
+
+- **Date:** 2026-12-16
+- **Author:** João Taveira
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** backend, frontend, testing, docs
+
+#### Prompt
+
+```text
+agora faz o anual recapped
+```
+
+#### Explanation of Changes
+
+Built the yearly recap on top of the monthly one.
+
+- **Backend:** `RecapPeriod` became an abstract value object with `MonthPeriod` and `YearPeriod`. `periodTotals` adds up by either kind, `list()` returns the yearly recaps and `get()` accepts a year.
+- **Frontend:** the story got its year plates (a wall of covers, a bar per month, book of the year). The grid shows each year's recap above its months, and the profile shows the newest yearly recap. The card was renamed to `RecapCard`.
+- **Tests and docs:** new and updated tests in both apps. The API routes, the READMEs and the iteration log were updated.
+
+### 2026-12-16: Yearly recap, challenges taken part in and the 365-day grid (#245)
+
+- **Date:** 2026-12-16
+- **Author:** João Taveira
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** backend, frontend, testing, docs
+
+#### Prompt
+
+```text
+ok mete as seguintes coisas, quando houver dados sobre ou seja, caso tenha participado, mete em quantos challenges participei. na zona de dias que li por mês era fixe ver tipo os 365 dias em quadrdos e so ter os que li pintados, nao sei o quão viavel seria pela questao de ser uma pwa mas em full scren no pc talvez de para fazer
+```
+
+#### Explanation of Changes
+
+- **Backend:** the `ChallengeWins` port became `ChallengeResults`, whose `tally()` returns the challenges taken part in and those won. Recaps now carry `challengesJoined`.
+- **Frontend:** the challenges plate and the summary show the challenges taken part in when there are any. The yearly days plate replaced its twelve bars with every day of the year as a square: a strip of 53 weeks on a wide screen and twelve small months below 900 px. A screen-reader list gives each month's reading days. A follow-up prompt ("na cover do recap anual nao metas os livros, mete tipo o ano em destaque") made the yearly opening plate show only the year, at full plate size, without covers.
+- **Tests and docs:** tests for `yearGrid`, the challenge copy and the tally. The API routes and the iteration log were updated.
+
+### 2026-12-16: Reading badge backend and backfill (#219)
+
+- **Date:** 2026-12-16
+- **Author:** raindas
+- **Model:** GPT-6
+- **Tool:** Codex
+- **Domain:** backend, database, testing, docs
+
+#### Prompt
+
+```text
+Work on issue #219 in the current branch, feat/219-badges-achievements.
+Read AGENTS.md first. For this pass, implement the backend and migration.
+
+Use the existing records for finished books, reading streaks, counted
+minutes, completed sessions, and club rounds. Implement the seven badges
+in #219: First Book, Ten Books, Week Warrior, Month Master, Thousand
+Minutes, Marathon, and Group Reader. Champion depends on saved challenge
+winners and is outside this pass.
+
+Award badges automatically when the qualifying reading activity is saved.
+Store one award per reader and badge with an earned date. Keep the
+original award and date when progress falls or a write is retried.
+Backfill badges for eligible existing readers in the migration.
+
+Add an authenticated endpoint for the signed-in reader's badge catalogue
+and current progress. Use the existing profile visibility rule to expose
+only earned badges on profiles the viewer may see. Add tests for the
+tenth book, backfill, streak reset, and private profile access.
+
+Generate the migration against this branch's Drizzle journal. Flag any
+migration collision with the open #200 PR. Leave changes local for review.
+```
+
+#### Explanation of Changes
+
+Added transactional badge awards and backfilled eligible readers. Added the authenticated catalogue and the earned badge list on visible profiles. Added integration tests for award persistence, live streak progress, profile access, timed sessions, club reading and backfill. Verified the notifications branch also uses Drizzle index `0030`.
+
+### 2026-12-16: Badges and achievements on reader profiles (#219)
+
+- **Date:** 2026-12-16
+- **Author:** raindas
+- **Model:** GPT-6
+- **Tool:** Codex
+- **Domain:** frontend, testing, docs
+
+#### Prompt
+
+```text
+Continue #219 by adding a Badges and achievements section to the reader's
+own profile and to visible reader profiles. Follow the existing profile
+layout and styles.
+
+On my profile, show earned badges with their earned date. Show unearned
+badges with their unlock condition and progress, such as Week Warrior
+with 4/7 days. On another visible profile, show their earned badges only.
+A private profile hidden by the existing visibility rules should show
+no badge section.
+
+Add frontend tests for earned dates, unearned progress, and the hidden
+profile case. Update the API docs and Iteration 4 logs as AGENTS.md
+requires. Leave changes local for review.
+```
+
+#### Explanation of Changes
+
+Built a shared profile badge section using the profile styles and the existing API responses. The owner's catalogue shows conditions and progress for unearned badges. Visible reader profiles show earned awards only. Tests exercise date display, live progress and the visibility gate. The API docs explain how each profile uses the badge data.
+
+### 2026-12-16: Badge transaction review (PR #276)
+
+- **Date:** 2026-12-16
+- **Author:** raindas
+- **Model:** GPT-6
+- **Tool:** Codex
+- **Domain:** backend, database, testing, docs
+
+#### Prompt
+
+```text
+Address Robert's review comment on PR #276 for issue #219.
+Read AGENTS.md first. Work in the #219 review checkout.
+
+Move badge thresholds, eligibility, and award decisions from the SQL
+view and trigger function into TypeScript. Use Drizzle queries to read
+the existing book, streak, session, and club data. Keep PostgreSQL's
+award table, RLS, and unique reader-and-badge key.
+
+Inspect the existing status, session, auto-finish, and streak save paths.
+Make awards run within the transaction that saves the qualifying
+activity. Preserve safe concurrent awards, permanent earned dates, and
+idempotency. The existing SessionCompleted listeners are best-effort,
+so do not rely on them alone for a persisted award.
+
+Give existing readers an idempotent backfill that uses the same
+TypeScript rules. Document how it runs at release. Check whether
+0030_reading_badges.sql has been applied to any shared environment
+before changing it. If that is uncertain, flag it for review.
+
+Preserve profile visibility and the #219 API response. Run make check
+with a disposable local PostgreSQL database and test retry behavior,
+rollback, concurrent awards, and historical backfill. Leave changes
+local for review.
+```
+
+#### Explanation of Changes
+
+Moved badge rules to TypeScript and evaluated awards inside the qualifying save transactions. Added the backfill and a forward migration to retire the SQL objects while keeping the award table. Documented the unresolved shared migration history and the journal collision with notifications. Added integration tests for retries, rollback, concurrent finishes and historical eligibility.
+
+### 2026-12-16: Reconcile the badge migration with main (#219, PR #276)
+
+- **Date:** 2026-12-16
+- **Author:** raindas
+- **Model:** GPT-6
+- **Tool:** Codex
+- **Domain:** database, backend, testing, docs
+
+#### Prompt
+
+```text
+In the bookmarked-219-review checkout, reconcile the #219 review fix
+with the latest origin/main. Preserve the current uncommitted TypeScript
+changes. I verified that the original badge migration was not applied
+to any relevant shared database.
+
+Keep main's 0030_in_app_notifications SQL, snapshot, and journal entry.
+Fold the two unshipped #219 migrations into a single badge migration at
+the next available index. It should create the final badge award table,
+constraints, and RLS. Keep badge rules and backfill in TypeScript.
+
+Regenerate the Drizzle metadata from the updated base. Update the docs
+and run the migration chain, badge backfill, and make check against a
+fresh disposable PostgreSQL database. Leave changes local for review.
+```
+
+#### Explanation of Changes
+
+Merged the notifications base, generated the table-only badge migration and metadata after it, and restored the uncommitted TypeScript review changes. Updated the release instructions for the consolidated migration and backfill.
+
+### 2026-12-16: Secret reading badges (#244)
+
+- **Date:** 2026-12-16
+- **Author:** Segun Israel Adesanya
+- **Model:** GPT-6
+- **Tool:** Codex
+- **Domain:** backend, database, testing, docs
+
+#### Prompt
+
+```text
+Implement the backend for issue #244 (F-GAM-01) on the current branch.
+Read AGENTS.md first. Inspect #219's badge catalogue, award logic, and
+profile visibility checks. Extend that implementation.
+
+Add three secret badges earned from completed timed reading sessions.
+Use the persisted session end time and the reader's saved timezone.
+
+- Night Reader: from 00:00 inclusive to 04:00 exclusive.
+- Early Bird: from 04:00 inclusive to 06:00 exclusive.
+- Comeback: at least 30 elapsed days since the previous completed
+  session ended. Exclude the current session when finding the previous
+  one. A reader's first session cannot earn Comeback.
+
+Preserve #219's permanent award and earned-date behavior. Award once,
+even if a session finish is retried. For #244, evaluate secret badges on
+sessions completed after release. Use earlier history to measure the
+Comeback gap, without retroactively revealing secret badges.
+
+On GET /me/badges, return an unearned secret as a generic placeholder.
+If the UI needs a stable key, use an opaque slot identifier. The
+response must withhold the real badge ID, name, icon, condition,
+threshold, and progress until the badge is earned. Return full details
+after unlock. Another reader's visible profile should include only
+earned badges. Reuse the existing profile visibility rule.
+
+Add backend tests for Lisbon session ends at 00:40 and 05:30, the
+00:00/04:00/06:00 boundaries, Comeback at 31 days, first sessions,
+retries, and the API response before and after earning a secret.
+Generate any migration after the latest migration in the branch.
+Leave changes local for review.
+```
+
+#### Explanation of Changes
+
+Extended the timed session save with secret badge awards and a release cutoff. Added generic locked entries to the catalogue and full metadata for earned secrets. The existing profile rule guards earned awards. Added tests for local time boundaries, elapsed gaps, pre-release sessions, retries and API visibility.
+
+### 2026-12-16: Secret badge cards on profiles (#244)
+
+- **Date:** 2026-12-16
+- **Author:** Segun Israel Adesanya
+- **Model:** GPT-6
+- **Tool:** Codex
+- **Domain:** frontend, backend, testing, docs
+
+#### Prompt
+
+```text
+Finish the frontend for #244. Reuse the badge section built in #219.
+
+On my profile, render an unearned secret badge as "???" with a generic
+icon and no hint or progress. Use the placeholder supplied by the API.
+Keep real secret badge names, assets, and unlock rules out of the
+frontend bundle.
+
+After a badge is earned, show its name, icon, condition, and earned date
+using the existing earned-badge card. On another reader's profile,
+render earned badges only. Keep the existing private-profile behavior.
+
+Add tests for the owner seeing "???" before unlock, the full card after
+unlock, and another reader's profile showing no unearned secret badge.
+Update the API docs and iteration logs per AGENTS.md. Leave changes
+local for review.
+```
+
+#### Explanation of Changes
+
+Extended the shared badge section to render generic locked slots and earned secret details. Added earned-only filtering to reader profiles. The API supplies each earned secret's SVG as an image URL, keeping the artwork on the backend. Added frontend render tests and an API assertion for the earned image.
+
+### 2026-12-16: First-visit welcome story before login (#220, F-ONB-01)
+
+- **Date:** 2026-12-16
+- **Author:** João Taveira
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** frontend, testing, docs
+
+#### Prompt
+
+```text
+faz me o planeamente de um onboarding em qeu apresentes o que é a nossa site, mas apenas da primeira vez em que abrimos o site, e que nos leva para o primeiro log in.
+```
+
+#### Explanation of Changes
+
+- Planned first, then built after approval. Choices made with the user: story slides like the recap, shown only when the root `/` is opened, English copy.
+- **Frontend:** a `/welcome` story of four plates (what Bookmarked is, timed sessions and streaks, reading together, badges and recaps) ending on sign-up or login; a `bookmarked.welcome-seen` flag in `localStorage`; the auth guard sends a signed-out first visit of `/` to it; `/login?mode=signup` opens the sign-up tab. Fixed a redirect loop found while trying it in the browser (a guard redirect keeps `redirectedFrom`).
+- **Tests and docs:** unit specs for the flag, the view, the guard and the sign-up tab, an e2e spec, the F-ONB-01 and F-AUTH-01 requirement text, and the iteration log.
+
+### 2026-12-17: Verify notifications-only upgrade (#219, PR #276)
+
+- **Date:** 2026-12-17
+- **Author:** raindas
+- **Model:** GPT-6
+- **Tool:** Codex
+- **Domain:** database, testing, docs
+
+#### Prompt
+
+```text
+Continue the #219 review fix in this worktree. Preserve the current
+uncommitted TypeScript changes and bring in the latest origin/main.
+
+I verified that staging has the notifications table, has no badge_awards
+table, and has no journal entry for the original badge migration.
+
+Keep main's 0030_in_app_notifications migration and metadata. Replace
+the two unshipped badge migrations with one migration at the next
+available index. Generate it against main's latest snapshot so it
+creates the final badge award table and constraints with RLS enabled.
+Keep the award rules and historical backfill in TypeScript.
+
+Verify the migration on a fresh local database and on a local database
+already migrated through notifications. Run the backfill twice to check
+that it preserves award dates and creates no duplicates, then run
+make check. Leave the changes local for review.
+```
+
+#### Explanation of Changes
+
+Confirmed the latest origin/main was already merged, regenerated the badge snapshot from the final schema, and verified the fresh-install and notifications-only upgrade paths. Checked the backfill for idempotency and preserved the pending TypeScript changes.
+
+### 2026-12-17: Integrate secret badges with the reviewed badge architecture (#244)
+
+- **Date:** 2026-12-17
+- **Author:** raindas
+- **Model:** GPT-6
+- **Tool:** Codex
+- **Domain:** backend, database, frontend testing, docs
+
+#### Prompt
+
+```text
+Continue issue #244 on feat/244-secret-badges.
+
+Resolve the merge already in progress with the updated #219 branch
+(origin/feat/219-badges-achievements).
+
+Robert's review required moving badge logic from PostgreSQL triggers,
+views and functions into TypeScript. Issue #219 now implements this
+using badge-rules.ts, badge-activity-query.ts and
+badge-award-repository.ts.
+
+Integrate Night Reader, Early Bird and Comeback into that architecture.
+
+Requirements:
+- Night Reader: session ends between 00:00 inclusive and 04:00 exclusive.
+- Early Bird: session ends between 04:00 inclusive and 06:00 exclusive.
+- Both use the reader's saved timezone and persisted session end time.
+- Comeback: at least 30 elapsed days since the previous completed
+  session ended. Exclude the current session and first-time readers.
+- Award secret badges only when a qualifying session is completed.
+- Historical sessions can establish the Comeback gap, but the #219
+  release backfill must not unlock secret badges.
+- Award each badge only once and preserve the original earned date.
+- Reuse #219's transaction and reader-locking mechanism.
+
+Preserve the existing #244 frontend behavior:
+- Unearned secrets appear as "???" on the owner's profile.
+- API responses reveal no secret names, conditions, icons or badge IDs.
+- Earned secrets reveal their full details.
+- Other readers see only earned badges, subject to profile visibility.
+
+Migration requirements:
+- Preserve main's 0030 notifications migration.
+- Preserve #219's 0031 reading badges migration and metadata.
+- Remove #244's unshipped SQL trigger migration.
+- Generate a new migration at the next available index if a database
+  index or other structural change is needed.
+- Keep badge business rules in TypeScript.
+
+Update the backend and frontend tests, API documentation, and
+Iteration 4 logs according to AGENTS.md.
+
+Leave the merge resolved locally for review before committing or pushing.
+```
+
+#### Explanation of Changes
+
+Integrated the secret badge rules and metadata with the reviewed TypeScript catalogue, Drizzle activity queries and reader-locked award transaction. The first persisted completion of an active session evaluates secret eligibility and saves the original session end as the earned date. Existing completed history is used for gap calculation and the visible badge backfill stays independent. Regenerated the session history index at migration 0032 and combined the backend and frontend tests and documentation from both branches.
+
+### 2026-12-17: Personal reading speed backend (#242)
+
+- **Date:** 2026-12-17
+- **Author:** raindas
+- **Model:** GPT-6
+- **Tool:** Codex
+- **Domain:** backend, testing, docs
+
+#### Prompt
+
+```text
+Implement the backend for GitHub issue #242, Personal reading speed
+(F-READ-02), on feat/242-reading-speed.
+
+Read AGENTS.md and F-READ-02 in the project requirements. Inspect the
+existing reading-session repository, reading statistics service,
+API endpoints, and completed-session data model.
+
+Reuse the existing statistics architecture and keep the business
+logic in TypeScript, consistent with the review feedback on #219.
+
+Requirements:
+- Calculate personal reading speed using completed reading sessions
+  with positive logged pages and positive counted reading minutes.
+- Calculate total eligible pages divided by total eligible minutes.
+- Require at least 5 eligible sessions before displaying reading speed.
+- If the reader has fewer than 5 eligible sessions, return the number
+  of additional sessions required.
+- Exclude active, cancelled, and page-less sessions.
+- Recalculate from persisted session data after every qualifying session.
+- Preserve the precision of the calculation and round appropriately
+  for display.
+- Restrict personal reading statistics to the authenticated reader.
+
+Extend the existing personal reading statistics endpoint if appropriate.
+Avoid adding a database migration unless the existing schema genuinely
+requires one.
+
+Add automated tests covering all four acceptance scenarios, zero-minute
+sessions, the fifth-session threshold, and the weighted calculation.
+
+Leave changes local for review.
+```
+
+#### Explanation of Changes
+
+Extended the existing reading-session query to expose persisted pages read and calculated personal speed and totals together in TypeScript. The authenticated statistics endpoint retains its existing totals and adds the weighted full-precision ratio, display value and eligibility counts. The existing session schema supports all required inputs. Added integration tests for the four acceptance scenarios in issue #242, threshold and eligibility edge cases, and authenticated reader isolation, and updated the API documentation and iteration log.
+
+### 2026-12-17: Personal reading speed on the reader's profile (#242)
+
+- **Date:** 2026-12-17
+- **Author:** raindas
+- **Model:** GPT-6
+- **Tool:** Codex
+- **Domain:** frontend, testing, docs
+
+#### Prompt
+
+```text
+Continue issue #242 by implementing reading speed on the reader's
+own profile.
+
+Reuse the existing profile statistics components and API client.
+Follow the current Bookmarked design system.
+
+When the reader has sufficient eligible sessions, display:
+
+Reading speed
+0.8 pages/minute
+
+When the reader has only three eligible sessions, display:
+
+Reading speed
+Log 2 more reading sessions with pages to unlock your reading speed.
+
+Handle loading, empty, and API error states appropriately.
+Use the backend's calculated value and remaining-session count.
+Refresh the statistics when the reader returns to their profile
+after completing a session.
+
+Add frontend tests for the available reading speed, insufficient
+sessions, singular/plural wording, and updated statistics.
+
+Update the API documentation, relevant README sections, and
+Iteration 4 log and LLM log according to AGENTS.md.
+
+Leave changes local for review.
+```
+
+#### Explanation of Changes
+
+Extended the existing reading time component and typed statistics client with the backend's personal reading-speed response. The owner's profile presents the display value or remaining-session hint and uses its existing loading and error states. The route requests fresh statistics on return from a reading session. Added tests for the speed, wording, loading, errors, API response, navigation refresh and privacy, and updated the README files, API documentation and iteration log.
+
+### 2026-12-17: Profile links open books, folders and challenges (#283)
+
+- **Date:** 2026-12-17
+- **Author:** Vasco Gonçalves
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** frontend, testing
+
+#### Prompt
+
+```text
+You are going to fix the links in the profile page that are supposed to lead to other tabs. Meaning the Challanges, books and folders. The endpoints and pages are already created, only route the links to the correct page on the app.
+```
+
+#### Explanation of Changes
+
+Turned the profile's shelf books, folder cards and "See challenges" into router links to the book page, the library on that folder (`/library?folder=<id>`, which the library page now reads) and the groups page, and "New folder" into a link to the library with its create form open (`/library?newFolder=1`); with tests for each link and for opening the library on a folder. [Iteration log](log.md#2026-12-17-profile-links-open-books-folders-and-challenges-283)
+
 ### 2026-12-17: Account settings and password change (#285)
 
 - **Date:** 2026-12-17
@@ -709,4 +1250,3 @@ Implement a page in settings that allows to change display name time zone profil
 #### Explanation of Changes
 
 Added the `/settings` page with a Profile form (display name, time zone, profile visibility through the existing `PATCH /me`) and a Password form that checks the current password with Supabase before setting the new one; added `usesPassword` and `changePassword` to the auth service, linked "Settings" in the account menu, and wrote the tests. The issue #285 was written first, and per-item privacy settings were left for a separate story. [Iteration log](log.md#2026-12-17-account-settings-and-password-change-285)
-

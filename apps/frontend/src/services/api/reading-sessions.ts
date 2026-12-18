@@ -1,4 +1,4 @@
-// Timed reading sessions (F-READ-01, F-GRP-04).
+// Timed reading sessions and personal reading statistics (F-READ-01, F-READ-02, F-GRP-04).
 import { JSON_HEADERS, apiFetch, ensureOk, errorMessage } from './http';
 
 export interface ApiReadingSession {
@@ -16,9 +16,19 @@ export interface ApiReadingSession {
   pagesRead?: number;
 }
 
+export interface ApiReadingSpeed {
+  /** Full-precision ratio, null until the reader has enough eligible sessions. */
+  pagesPerMinute: number | null;
+  /** Ratio rounded by the backend for display. */
+  displayPagesPerMinute: number | null;
+  eligibleSessions: number;
+  additionalSessionsRequired: number;
+}
+
 export interface ApiReadingStats {
   totalMinutes: number;
   sessionsCount: number;
+  readingSpeed: ApiReadingSpeed;
 }
 
 /** Starts the timer on a book, or resumes the session already running on it. */
@@ -61,7 +71,7 @@ export async function finishReadingSession(
 }
 
 export async function getReadingStats(): Promise<ApiReadingStats> {
-  const response = await apiFetch('/me/reading-stats');
+  const response = await apiFetch('/me/reading-stats', { cache: 'no-store' });
 
   if (!response.ok) {
     throw new Error(`Failed to load reading stats: HTTP ${response.status}`);

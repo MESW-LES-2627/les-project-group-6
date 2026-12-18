@@ -37,7 +37,7 @@ Playwright tests of the main path of every route (#127, [spec](../../../docs/sup
 
 From `apps/frontend`, run `corepack pnpm exec playwright test --config playwright.session.config.ts`. This configuration uses desktop/mobile Chromium and an isolated frontend preview on port 4176, with its build under `dist-ssr/session`. `continue-session.spec.ts` restores a synthetic Supabase session and mocks the API at the network boundary; it never starts the backend or reads `.env.e2e`. The ordinary stack configuration excludes it.
 
-The scenarios cover Start with no running session, Continue from Home and another book, refresh, stale direct URLs, finish/cancel, and failed active-session lookup. Request counters verify that continuing and refresh send no new `POST /reading-sessions`. The live-stack `session.spec.ts` now supports an already-running fixture session and only removes sessions the test creates; that live suite requires approved fixtures and was not run for this change.
+The scenarios cover Start with no running session, Continue from Home and another book, refresh, stale direct URLs, finish/cancel, refreshed personal reading speed on return to the profile (#242), and failed active-session lookup. Request counters verify that continuing and refresh send no new `POST /reading-sessions` and that the profile requests statistics again after a finish. The live-stack `session.spec.ts` now supports an already-running fixture session and only removes sessions the test creates; that live suite requires approved fixtures and was not run for this change.
 
 ## Deterministic friends list (#185, F-SOC-01)
 

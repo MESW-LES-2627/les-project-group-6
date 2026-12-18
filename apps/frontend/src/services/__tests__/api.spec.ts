@@ -1,4 +1,4 @@
-// @req F-AUTH-01 F-GRP-03 F-PROF-01
+// @req F-AUTH-01 F-GRP-03 F-PROF-01 F-RET-01 F-READ-05 F-READ-02
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const auth = vi.hoisted(() => ({
@@ -19,6 +19,7 @@ import type {
   ApiChallengeGroup,
   ApiChallengeGroupDetail,
   ApiLibraryItem,
+  ApiReadingStats,
   ApiRound,
 } from '../api';
 
@@ -142,6 +143,26 @@ describe('profile endpoints', () => {
   });
 });
 
+describe('recap endpoints (F-RET-01)', () => {
+  it('getRecaps reads the list of recaps that are ready', async () => {
+    respondWith(jsonResponse({ monthly: [] }));
+    await expect(api.getRecaps()).resolves.toEqual({ monthly: [] });
+    expect(lastCall().url).toBe('/api/me/recaps');
+  });
+
+  it('getRecap reads one month and rejects while it is not ready', async () => {
+    respondWith(jsonResponse({ period: '2026-11' }));
+    await expect(api.getRecap('2026-11')).resolves.toEqual({ period: '2026-11' });
+    expect(lastCall().url).toBe('/api/me/recaps/2026-11');
+
+    respondWith(jsonResponse({ error: 'This recap is not ready yet' }, 404));
+    await expect(api.getRecap('2026-12')).rejects.toMatchObject({
+      status: 404,
+      message: 'This recap is not ready yet',
+    });
+  });
+});
+
 describe('getHealth', () => {
   it('returns the status string', async () => {
     respondWith(jsonResponse({ status: 'ok' }));
@@ -171,6 +192,43 @@ interface Endpoint {
 }
 
 const endpoints: Endpoint[] = [
+  {
+    name: 'getReadingGoals',
+    call: () => api.getReadingGoals(),
+    method: 'GET',
+    url: '/api/profile/goals',
+    error: 'nope',
+  },
+  {
+    name: 'getReadingGoals for a year',
+    call: () => api.getReadingGoals(2026),
+    method: 'GET',
+    url: '/api/profile/goals?year=2026',
+    error: 'nope',
+  },
+  {
+    name: 'updateReadingGoal',
+    call: () => api.updateReadingGoal('g1', { target: 30 }),
+    method: 'PUT',
+    url: '/api/profile/goals/g1',
+    body: { target: 30 },
+    error: 'nope',
+  },
+  {
+    name: 'deleteReadingGoal',
+    call: () => api.deleteReadingGoal('g1'),
+    method: 'DELETE',
+    url: '/api/profile/goals/g1',
+    error: 'nope',
+  },
+  {
+    name: 'createReadingGoal',
+    call: () => api.createReadingGoal({ metric: 'books', target: 24 }),
+    method: 'POST',
+    url: '/api/profile/goals',
+    body: { metric: 'books', target: 24 },
+    error: 'nope',
+  },
   {
     name: 'getUserLibrary',
     call: () => api.getUserLibrary(),
@@ -672,6 +730,23 @@ describe('response bodies', () => {
   it('returns the parsed JSON of read endpoints', async () => {
     respondWith(jsonResponse([{ id: 'f1', name: 'Faves' }]));
     await expect(api.getLibraryFolders()).resolves.toEqual([{ id: 'f1', name: 'Faves' }]);
+  });
+
+  it('reads fresh personal reading statistics and preserves the calculated speed', async () => {
+    const stats: ApiReadingStats = {
+      totalMinutes: 180,
+      sessionsCount: 6,
+      readingSpeed: {
+        pagesPerMinute: 165 / 180,
+        displayPagesPerMinute: 0.92,
+        eligibleSessions: 6,
+        additionalSessionsRequired: 0,
+      },
+    };
+    respondWith(jsonResponse(stats));
+    await expect(api.getReadingStats()).resolves.toEqual(stats);
+    expect(lastCall().url).toBe('/api/me/reading-stats');
+    expect(lastCall().init.cache).toBe('no-store');
   });
 
   it('resolves void for DELETE endpoints with an empty 204 body', async () => {
