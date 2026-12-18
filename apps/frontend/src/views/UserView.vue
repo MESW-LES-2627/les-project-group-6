@@ -84,6 +84,9 @@ const streak = computed<Streak | null>(() => {
 
 const currentlyReading = computed(() => currentlyReadingFrom(profile.value?.books ?? []));
 const shelf = computed(() => shelfFrom(profile.value?.books ?? []));
+const earnedBadges = computed(
+  () => profile.value?.badges?.filter(({ earnedAt }) => earnedAt) ?? null,
+);
 
 const streakReader = computed(() => ({
   name: profile.value?.displayName.trim().split(/\s+/)[0] || profile.value?.username || '',
@@ -366,7 +369,7 @@ onMounted(() => void loadProfile());
             />
           </div>
         </div>
-        <BadgeAchievements v-if="profile.badges" :badges="profile.badges" />
+        <BadgeAchievements v-if="earnedBadges" :badges="earnedBadges" />
       </div>
     </template>
   </main>

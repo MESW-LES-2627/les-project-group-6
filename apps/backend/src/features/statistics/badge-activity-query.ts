@@ -1,4 +1,4 @@
-import { and, eq, isNotNull, max, sum } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, isNull, lte, max, ne, sum } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import {
   bookClubRounds,
@@ -8,7 +8,61 @@ import {
   users,
 } from '../../database/schema.js';
 import type { UserId } from '../user/user.js';
-import { finishedClubBook, type BadgeActivity } from './badge-rules.js';
+import {
+  finishedClubBook,
+  type BadgeActivity,
+  type CompletedSessionBadgeActivity,
+} from './badge-rules.js';
+
+export async function isActiveBadgeSession(
+  db: NodePgDatabase,
+  userId: UserId,
+  sessionId: string,
+): Promise<boolean> {
+  const [session] = await db
+    .select({ id: readingSessions.id })
+    .from(readingSessions)
+    .where(
+      and(
+        eq(readingSessions.id, sessionId),
+        eq(readingSessions.userId, userId.value),
+        isNull(readingSessions.endedAt),
+      ),
+    )
+    .for('update');
+  return session !== undefined;
+}
+
+export async function readCompletedSessionBadgeActivity(
+  db: NodePgDatabase,
+  userId: UserId,
+  sessionId: string,
+): Promise<CompletedSessionBadgeActivity | null> {
+  const [session] = await db
+    .select({ endedAt: readingSessions.endedAt, timezone: users.timezone })
+    .from(readingSessions)
+    .innerJoin(users, eq(users.id, readingSessions.userId))
+    .where(and(eq(readingSessions.id, sessionId), eq(readingSessions.userId, userId.value)));
+  if (!session?.endedAt) return null;
+
+  const [previous] = await db
+    .select({ endedAt: readingSessions.endedAt })
+    .from(readingSessions)
+    .where(
+      and(
+        eq(readingSessions.userId, userId.value),
+        ne(readingSessions.id, sessionId),
+        lte(readingSessions.endedAt, session.endedAt),
+      ),
+    )
+    .orderBy(desc(readingSessions.endedAt))
+    .limit(1);
+  return {
+    endedAt: new Date(session.endedAt),
+    timezone: session.timezone,
+    previousEnd: previous?.endedAt ? new Date(previous.endedAt) : null,
+  };
+}
 
 export async function readBadgeActivity(
   db: NodePgDatabase,

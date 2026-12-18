@@ -4,6 +4,7 @@ import { after, beforeEach, describe, test } from 'node:test';
 import { createApp } from '../../src/app.js';
 import { createDb } from '../../src/database/pool.js';
 import { BookId } from '../../src/features/book/book.js';
+import { ReadingSession } from '../../src/features/reading/session/reading-session.js';
 import { DrizzleBookRepository } from '../../src/features/book/book-repository.js';
 import { DrizzleReadingSessionRepository } from '../../src/features/reading/session/reading-session-repository.js';
 import { ReadingStatus } from '../../src/features/reading/status/reading-status.js';
@@ -12,6 +13,7 @@ import { DrizzleFriendRepository } from '../../src/features/social/friend/friend
 import { Friendship } from '../../src/features/social/friend/friend.js';
 import {
   DrizzleBadgeQuery,
+  type BadgeCatalogueEntry,
   type BadgeProgress,
 } from '../../src/features/statistics/badge-query.js';
 import { backfillBadges } from '../../src/features/statistics/badge-award-repository.js';
@@ -29,6 +31,9 @@ const READER = '21900000-0000-4000-8000-000000000001';
 const FRIEND = '21900000-0000-4000-8000-000000000002';
 const STRANGER = '21900000-0000-4000-8000-000000000003';
 const TABLES = ['users', 'books', 'groups'];
+const SECRET_IDS = ['night-reader', 'early-bird', 'comeback'];
+const DAY_MS = 24 * 60 * 60 * 1000;
+const LISBON_SUMMER = '2027-07-01';
 
 describe('Reading badges (F-GAM-01)', () => {
   const pool = createTestPool();
@@ -81,12 +86,12 @@ describe('Reading badges (F-GAM-01)', () => {
   const catalogue = async (url: string, readerId = READER, path = '/me/badges') => {
     const response = await call(url, 'GET', path, readerId);
     assert.equal(response.status, 200);
-    return (await response.json()) as BadgeProgress[];
+    return (await response.json()) as BadgeCatalogueEntry[];
   };
 
   const badge = async (url: string, id: BadgeProgress['id']) => {
     const item = (await catalogue(url)).find((candidate) => candidate.id === id);
-    assert.ok(item, `missing badge ${id}`);
+    assert.ok(item && 'progress' in item, `missing badge ${id}`);
     return item;
   };
 
@@ -179,8 +184,8 @@ describe('Reading badges (F-GAM-01)', () => {
         200,
       );
       const mine = await catalogue(url);
-      assert.equal(mine.length, 7);
-      const first = mine.find(({ id }) => id === 'first-book')!;
+      assert.equal(mine.length, 10);
+      const first = await badge(url, 'first-book');
       assert.ok(first.earnedAt);
       assert.equal((await profile(url, STRANGER)).badges, null);
       const expected = [
@@ -193,9 +198,11 @@ describe('Reading badges (F-GAM-01)', () => {
       ];
       assert.deepEqual((await profile(url, FRIEND)).badges, expected);
       const strangersCatalogue = await catalogue(url, STRANGER, `/me/badges?userId=${READER}`);
-      assert.equal(strangersCatalogue.length, 7);
+      assert.equal(strangersCatalogue.length, 10);
       assert.ok(
-        strangersCatalogue.every(({ earnedAt, progress }) => earnedAt === null && progress === 0),
+        strangersCatalogue.every(
+          (entry) => entry.earnedAt === null && (!('progress' in entry) || entry.progress === 0),
+        ),
       );
 
       assert.equal(
@@ -437,5 +444,178 @@ describe('Reading badges (F-GAM-01)', () => {
 
     assert.deepEqual(await backfillBadges(db), { readers: 3, awards: 0 });
     assert.deepEqual((await awards()).rows, firstRun);
+  });
+
+  const completedSession = async (bookId: string, endedAt: Date) => {
+    const reader = UserId.of(READER);
+    const session = ReadingSession.start(
+      reader,
+      BookId.of(bookId),
+      new Date(endedAt.getTime() - 600_000),
+    );
+    const repository = new DrizzleReadingSessionRepository(db);
+    await repository.save(session);
+    session.finish(reader, endedAt);
+    await repository.save(session);
+  };
+
+  const secretAwards = async () => {
+    const { rows } = await pool.query<{ badge_id: string; earned_at: Date }>(
+      'SELECT badge_id, earned_at FROM badge_awards WHERE user_id = $1 AND badge_id = ANY($2)',
+      [READER, SECRET_IDS],
+    );
+    return rows;
+  };
+
+  for (const [time, expected] of [
+    ['00:00', 'night-reader'],
+    ['00:40', 'night-reader'],
+    ['04:00', 'early-bird'],
+    ['05:30', 'early-bird'],
+    ['06:00', null],
+  ] as const) {
+    test(`a first session ending at ${time} in Lisbon earns ${expected ?? 'no secret badge'}`, async () => {
+      const [bookId] = await addBooks(1);
+      assert.ok(bookId);
+      // These instants are one hour earlier in UTC during summer time.
+      const endedAt = new Date(`${LISBON_SUMMER}T${time}:00+01:00`);
+      await completedSession(bookId, endedAt);
+      assert.deepEqual(
+        await secretAwards(),
+        expected ? [{ badge_id: expected, earned_at: endedAt }] : [],
+      );
+    });
+  }
+
+  test('Comeback awards a reader whose last session ended 31 days earlier', async () => {
+    const [bookId] = await addBooks(1);
+    assert.ok(bookId);
+    const endedAt = new Date(Date.now() + DAY_MS);
+    const previousEnd = new Date(endedAt.getTime() - 31 * DAY_MS);
+    await completedSession(bookId, previousEnd);
+    await completedSession(bookId, endedAt);
+    assert.equal(
+      (await secretAwards())
+        .find(({ badge_id }) => badge_id === 'comeback')
+        ?.earned_at.toISOString(),
+      endedAt.toISOString(),
+    );
+  });
+
+  test('Comeback measures from the most recent session and counts exactly 30 elapsed days', async () => {
+    const [bookId] = await addBooks(1);
+    assert.ok(bookId);
+    const endedAt = new Date(Date.now() + DAY_MS);
+    await completedSession(bookId, new Date(endedAt.getTime() - 31 * DAY_MS));
+    await completedSession(bookId, new Date(endedAt.getTime() - 30 * DAY_MS + 1));
+    await completedSession(bookId, endedAt);
+    assert.ok(!(await secretAwards()).some(({ badge_id }) => badge_id === 'comeback'));
+    await completedSession(bookId, new Date(endedAt.getTime() + 30 * DAY_MS));
+    assert.ok((await secretAwards()).some(({ badge_id }) => badge_id === 'comeback'));
+  });
+
+  test('release backfill ignores historical secret eligibility and history establishes a later Comeback', async () => {
+    const [bookId] = await addBooks(1);
+    assert.ok(bookId);
+    const endedAt = new Date('2027-07-01T12:00:00Z');
+    await pool.query(
+      `INSERT INTO reading_sessions (user_id, book_id, started_at, ended_at, counted_minutes)
+       VALUES ($1, $2, '2027-04-01T00:00Z', '2027-04-01T00:10Z', 10),
+              ($1, $2, '2027-05-31T04:00Z', '2027-05-31T04:10Z', 10)`,
+      [READER, bookId],
+    );
+    for (let run = 0; run < 2; run++) {
+      assert.deepEqual(await backfillBadges(db), { readers: 3, awards: 0 });
+      assert.deepEqual(await secretAwards(), []);
+    }
+
+    const historical = ReadingSession.start(
+      UserId.of(READER),
+      BookId.of(bookId),
+      new Date('2027-05-31T04:20Z'),
+    );
+    historical.finish(UserId.of(READER), new Date('2027-05-31T04:30Z'));
+    await new DrizzleReadingSessionRepository(db).save(historical);
+    assert.deepEqual(await secretAwards(), []);
+
+    await completedSession(bookId, endedAt);
+    assert.deepEqual(await secretAwards(), [{ badge_id: 'comeback', earned_at: endedAt }]);
+  });
+
+  test('the catalogue masks secrets until earned, and retrying a finish keeps the award', async (t) => {
+    const [bookId] = await addBooks(1);
+    const end = new Date(`${LISBON_SUMMER}T00:40:00+01:00`);
+    const {
+      rows: [session],
+    } = await pool.query<{ id: string }>(
+      `INSERT INTO reading_sessions (user_id, book_id, started_at)
+       VALUES ($1, $2, $3::timestamptz - interval '10 minutes') RETURNING id`,
+      [READER, bookId, end],
+    );
+    assert.ok(session);
+    t.mock.timers.enable({ apis: ['Date'], now: end });
+
+    await withApp(app, async (url) => {
+      const locked = (await catalogue(url)).filter((entry) => !('progress' in entry));
+      assert.equal(locked.length, 3);
+      assert.equal(new Set(locked.map(({ id }) => id)).size, 3);
+      for (const entry of locked) {
+        assert.deepEqual(entry, { id: entry.id, name: '???', earnedAt: null });
+        assert.match(entry.id, /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/);
+      }
+      assert.deepEqual(
+        (await catalogue(url)).filter((entry) => !('progress' in entry)),
+        locked,
+      );
+      await call(url, 'PATCH', '/me', READER, { profileVisibility: 'public' });
+      assert.deepEqual((await profile(url, STRANGER)).badges, []);
+
+      const finish = () => call(url, 'PATCH', `/reading-sessions/${session.id}/finish`, READER);
+      t.mock.method(console, 'error', () => {});
+      await pool.query(
+        "ALTER TABLE badge_awards ADD CONSTRAINT test_reject_night CHECK (badge_id <> 'night-reader')",
+      );
+      try {
+        assert.equal((await finish()).status, 500);
+        const { rows } = await pool.query('SELECT ended_at FROM reading_sessions WHERE id = $1', [
+          session.id,
+        ]);
+        assert.equal(rows[0]?.ended_at, null);
+        assert.deepEqual(await secretAwards(), []);
+      } finally {
+        await pool.query('ALTER TABLE badge_awards DROP CONSTRAINT test_reject_night');
+      }
+      const retries = await Promise.all([finish(), finish()]);
+      assert.deepEqual(retries.map(({ status }) => status).sort(), [200, 409]);
+      const unlocked = await badge(url, 'night-reader');
+      assert.match(unlocked.iconUrl ?? '', /^data:image\/svg\+xml,%3Csvg/);
+      const earned = {
+        id: 'night-reader',
+        name: 'Night Reader',
+        description: 'Finish a timed reading session from 00:00 until 04:00 in your timezone.',
+        icon: 'moon',
+        iconUrl: unlocked.iconUrl,
+        earnedAt: end.toISOString(),
+      };
+      assert.deepEqual(unlocked, {
+        ...earned,
+        progress: 1,
+        target: 1,
+        unit: 'sessions',
+      });
+      const stillLocked = (await catalogue(url)).filter((entry) => !('progress' in entry));
+      assert.equal(stillLocked.length, 2);
+      assert.ok(stillLocked.every((entry) => locked.some(({ id }) => entry.id === id)));
+      assert.deepEqual((await profile(url, STRANGER)).badges, [earned]);
+
+      t.mock.timers.setTime(end.getTime() + 60_000);
+      assert.equal((await finish()).status, 409);
+      assert.ok(bookId);
+      await completedSession(bookId, new Date());
+      assert.deepEqual(await secretAwards(), [{ badge_id: 'night-reader', earned_at: end }]);
+
+      await call(url, 'PATCH', '/me', READER, { profileVisibility: 'private' });
+      assert.equal((await profile(url, STRANGER)).badges, null);
+    });
   });
 });

@@ -931,6 +931,85 @@ fresh disposable PostgreSQL database. Leave changes local for review.
 
 Merged the notifications base, generated the table-only badge migration and metadata after it, and restored the uncommitted TypeScript review changes. Updated the release instructions for the consolidated migration and backfill.
 
+### 2026-12-16: Secret reading badges (#244)
+
+- **Date:** 2026-12-16
+- **Author:** Segun Israel Adesanya
+- **Model:** GPT-6
+- **Tool:** Codex
+- **Domain:** backend, database, testing, docs
+
+#### Prompt
+
+```text
+Implement the backend for issue #244 (F-GAM-01) on the current branch.
+Read AGENTS.md first. Inspect #219's badge catalogue, award logic, and
+profile visibility checks. Extend that implementation.
+
+Add three secret badges earned from completed timed reading sessions.
+Use the persisted session end time and the reader's saved timezone.
+
+- Night Reader: from 00:00 inclusive to 04:00 exclusive.
+- Early Bird: from 04:00 inclusive to 06:00 exclusive.
+- Comeback: at least 30 elapsed days since the previous completed
+  session ended. Exclude the current session when finding the previous
+  one. A reader's first session cannot earn Comeback.
+
+Preserve #219's permanent award and earned-date behavior. Award once,
+even if a session finish is retried. For #244, evaluate secret badges on
+sessions completed after release. Use earlier history to measure the
+Comeback gap, without retroactively revealing secret badges.
+
+On GET /me/badges, return an unearned secret as a generic placeholder.
+If the UI needs a stable key, use an opaque slot identifier. The
+response must withhold the real badge ID, name, icon, condition,
+threshold, and progress until the badge is earned. Return full details
+after unlock. Another reader's visible profile should include only
+earned badges. Reuse the existing profile visibility rule.
+
+Add backend tests for Lisbon session ends at 00:40 and 05:30, the
+00:00/04:00/06:00 boundaries, Comeback at 31 days, first sessions,
+retries, and the API response before and after earning a secret.
+Generate any migration after the latest migration in the branch.
+Leave changes local for review.
+```
+
+#### Explanation of Changes
+
+Extended the timed session save with secret badge awards and a release cutoff. Added generic locked entries to the catalogue and full metadata for earned secrets. The existing profile rule guards earned awards. Added tests for local time boundaries, elapsed gaps, pre-release sessions, retries and API visibility.
+
+### 2026-12-16: Secret badge cards on profiles (#244)
+
+- **Date:** 2026-12-16
+- **Author:** Segun Israel Adesanya
+- **Model:** GPT-6
+- **Tool:** Codex
+- **Domain:** frontend, backend, testing, docs
+
+#### Prompt
+
+```text
+Finish the frontend for #244. Reuse the badge section built in #219.
+
+On my profile, render an unearned secret badge as "???" with a generic
+icon and no hint or progress. Use the placeholder supplied by the API.
+Keep real secret badge names, assets, and unlock rules out of the
+frontend bundle.
+
+After a badge is earned, show its name, icon, condition, and earned date
+using the existing earned-badge card. On another reader's profile,
+render earned badges only. Keep the existing private-profile behavior.
+
+Add tests for the owner seeing "???" before unlock, the full card after
+unlock, and another reader's profile showing no unearned secret badge.
+Update the API docs and iteration logs per AGENTS.md. Leave changes
+local for review.
+```
+
+#### Explanation of Changes
+
+Extended the shared badge section to render generic locked slots and earned secret details. Added earned-only filtering to reader profiles. The API supplies each earned secret's SVG as an image URL, keeping the artwork on the backend. Added frontend render tests and an API assertion for the earned image.
+
 ### 2026-12-17: Verify notifications-only upgrade (#219, PR #276)
 
 - **Date:** 2026-12-17
@@ -963,3 +1042,62 @@ make check. Leave the changes local for review.
 #### Explanation of Changes
 
 Confirmed the latest origin/main was already merged, regenerated the badge snapshot from the final schema, and verified the fresh-install and notifications-only upgrade paths. Checked the backfill for idempotency and preserved the pending TypeScript changes.
+
+### 2026-12-17: Integrate secret badges with the reviewed badge architecture (#244)
+
+- **Date:** 2026-12-17
+- **Author:** raindas
+- **Model:** GPT-6
+- **Tool:** Codex
+- **Domain:** backend, database, frontend testing, docs
+
+#### Prompt
+
+```text
+Continue issue #244 on feat/244-secret-badges.
+
+Resolve the merge already in progress with the updated #219 branch
+(origin/feat/219-badges-achievements).
+
+Robert's review required moving badge logic from PostgreSQL triggers,
+views and functions into TypeScript. Issue #219 now implements this
+using badge-rules.ts, badge-activity-query.ts and
+badge-award-repository.ts.
+
+Integrate Night Reader, Early Bird and Comeback into that architecture.
+
+Requirements:
+- Night Reader: session ends between 00:00 inclusive and 04:00 exclusive.
+- Early Bird: session ends between 04:00 inclusive and 06:00 exclusive.
+- Both use the reader's saved timezone and persisted session end time.
+- Comeback: at least 30 elapsed days since the previous completed
+  session ended. Exclude the current session and first-time readers.
+- Award secret badges only when a qualifying session is completed.
+- Historical sessions can establish the Comeback gap, but the #219
+  release backfill must not unlock secret badges.
+- Award each badge only once and preserve the original earned date.
+- Reuse #219's transaction and reader-locking mechanism.
+
+Preserve the existing #244 frontend behavior:
+- Unearned secrets appear as "???" on the owner's profile.
+- API responses reveal no secret names, conditions, icons or badge IDs.
+- Earned secrets reveal their full details.
+- Other readers see only earned badges, subject to profile visibility.
+
+Migration requirements:
+- Preserve main's 0030 notifications migration.
+- Preserve #219's 0031 reading badges migration and metadata.
+- Remove #244's unshipped SQL trigger migration.
+- Generate a new migration at the next available index if a database
+  index or other structural change is needed.
+- Keep badge business rules in TypeScript.
+
+Update the backend and frontend tests, API documentation, and
+Iteration 4 logs according to AGENTS.md.
+
+Leave the merge resolved locally for review before committing or pushing.
+```
+
+#### Explanation of Changes
+
+Integrated the secret badge rules and metadata with the reviewed TypeScript catalogue, Drizzle activity queries and reader-locked award transaction. The first persisted completion of an active session evaluates secret eligibility and saves the original session end as the earned date. Existing completed history is used for gap calculation and the visible badge backfill stays independent. Regenerated the session history index at migration 0032 and combined the backend and frontend tests and documentation from both branches.

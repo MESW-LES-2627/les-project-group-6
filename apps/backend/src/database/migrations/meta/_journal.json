@@ -232,6 +232,13 @@
       "when": 1797548340981,
       "tag": "0032_reading_badges",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797583783688,
+      "tag": "0033_secret_badge_session_index",
+      "breakpoints": true
     }
   ]
 }

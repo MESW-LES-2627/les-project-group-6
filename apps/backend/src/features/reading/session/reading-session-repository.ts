@@ -147,9 +147,14 @@ export class DrizzleReadingSessionRepository implements IReadingSessionRepositor
     if (session.isActive) {
       await save(this.db);
     } else {
-      await saveWithBadgeAwards(this.db, session.userId, async (tx) => {
-        if ((await save(tx)).length === 0) throw new SessionAlreadyFinishedError();
-      });
+      await saveWithBadgeAwards(
+        this.db,
+        session.userId,
+        async (tx) => {
+          if ((await save(tx)).length === 0) throw new SessionAlreadyFinishedError();
+        },
+        session.id.value,
+      );
     }
   }
 

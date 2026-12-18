@@ -2,8 +2,12 @@ import { asc, eq, gt } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { badgeAwards, users } from '../../database/schema.js';
 import { UserId } from '../user/user.js';
-import { readBadgeActivity } from './badge-activity-query.js';
-import { eligibleBadgeIds } from './badge-rules.js';
+import {
+  isActiveBadgeSession,
+  readBadgeActivity,
+  readCompletedSessionBadgeActivity,
+} from './badge-activity-query.js';
+import { eligibleBadgeIds, eligibleSecretBadgeIds } from './badge-rules.js';
 
 /** The reader lock serializes badge checks across activity tables and the release backfill. */
 function withBadgeReader<T>(
@@ -27,8 +31,14 @@ async function awardEligibleBadges(tx: NodePgDatabase, userId: UserId): Promise<
     userId: userId.value,
     badgeId,
   }));
-  if (eligible.length === 0) return 0;
+  return insertAwards(tx, eligible);
+}
 
+async function insertAwards(
+  tx: NodePgDatabase,
+  eligible: (typeof badgeAwards.$inferInsert)[],
+): Promise<number> {
+  if (eligible.length === 0) return 0;
   const inserted = await tx
     .insert(badgeAwards)
     .values(eligible)
@@ -41,10 +51,28 @@ export async function saveWithBadgeAwards(
   db: NodePgDatabase,
   userId: UserId,
   save: (tx: NodePgDatabase) => PromiseLike<unknown>,
+  completedSessionId?: string,
 ): Promise<void> {
   await withBadgeReader(db, userId, async (tx) => {
+    // Only a persisted active-to-completed transition can unlock a secret.
+    const wasActive =
+      completedSessionId !== undefined &&
+      (await isActiveBadgeSession(tx, userId, completedSessionId));
     await save(tx);
     await awardEligibleBadges(tx, userId);
+    if (wasActive && completedSessionId !== undefined) {
+      const activity = await readCompletedSessionBadgeActivity(tx, userId, completedSessionId);
+      if (activity) {
+        await insertAwards(
+          tx,
+          eligibleSecretBadgeIds(activity).map((badgeId) => ({
+            userId: userId.value,
+            badgeId,
+            earnedAt: activity.endedAt,
+          })),
+        );
+      }
+    }
   });
 }
 

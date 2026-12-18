@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import type { ApiBadgeProgress, ApiEarnedBadge } from '@/services/api';
+import type { ApiBadgeCatalogueEntry, ApiBadgeProgress, ApiEarnedBadge } from '@/services/api';
 
-defineProps<{ badges: readonly (ApiBadgeProgress | ApiEarnedBadge)[] | null }>();
+defineProps<{ badges: readonly (ApiBadgeCatalogueEntry | ApiEarnedBadge)[] | null }>();
 
 const earnedDate = new Intl.DateTimeFormat('en-GB', {
   day: 'numeric',
@@ -28,11 +28,38 @@ function formatProgress({ progress, target, unit }: ApiBadgeProgress): string {
         class="badge-card"
         :class="{ earned: badge.earnedAt }"
       >
-        <h3 class="badge-name">{{ badge.name }}</h3>
-        <p v-if="badge.earnedAt" class="muted note">
-          Earned
-          <time :datetime="badge.earnedAt">{{ earnedDate.format(new Date(badge.earnedAt)) }}</time>
-        </p>
+        <div class="badge-heading">
+          <svg
+            v-if="!('description' in badge)"
+            class="badge-icon locked-icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <rect x="3" y="11" width="18" height="11" rx="2" />
+            <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+          </svg>
+          <img
+            v-else-if="badge.earnedAt && badge.iconUrl?.startsWith('data:image/svg+xml,')"
+            class="badge-icon"
+            :src="badge.iconUrl"
+            alt=""
+          />
+          <h3 class="badge-name">{{ badge.name }}</h3>
+        </div>
+        <template v-if="badge.earnedAt">
+          <p v-if="badge.icon" class="muted note">{{ badge.description }}</p>
+          <p class="muted note">
+            Earned
+            <time :datetime="badge.earnedAt">{{
+              earnedDate.format(new Date(badge.earnedAt))
+            }}</time>
+          </p>
+        </template>
         <template v-else-if="'progress' in badge">
           <p class="muted note">{{ badge.description }}</p>
           <p class="progress">{{ formatProgress(badge) }}</p>
@@ -69,6 +96,22 @@ function formatProgress({ progress, target, unit }: ApiBadgeProgress): string {
 
 .badge-card.earned {
   border-color: var(--color-accent);
+}
+
+.badge-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.badge-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+.locked-icon {
+  color: var(--color-text-muted);
 }
 
 .badge-name {
