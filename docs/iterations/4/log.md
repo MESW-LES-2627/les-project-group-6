@@ -490,3 +490,7 @@ Built in parts, one sub-issue at a time, each tested before the next: [#288](htt
 ### 2026-12-18: Iteration 4 retrospective
 
 - Wrote the [retrospective](retrospective.md). Every MVP feature and every critical and high-priority story is done, with 26 of 30 stories and 105 points closed (79 in Iteration 3). #243, #222, #199 and #221 are still open. The time left before the final presentation goes to cleanup and bug fixing; there is no Iteration 5. Points and issue states come from the [sprint board](https://github.com/orgs/MESW-LES-2627/projects/23/views/12).
+
+### 2026-12-18: Iteration 4 claim
+
+- Wrote the [claim](CLAIM.md) in the Iteration 3 format: sprint summary, permalinks on tag `iter-4` (retrospective, logs, design report and the Iteration 4 diagrams) and the CI/CD pipelines. The `iter-4` tag must be created on the commit that includes it.
