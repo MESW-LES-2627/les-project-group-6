@@ -6,7 +6,7 @@ import {
   ChallengePeriod,
   WinMetric,
 } from '../../src/features/groups/challenge/challenge-group.js';
-import { ChallengeWinsQuery } from '../../src/features/groups/challenge/challenge-wins-query.js';
+import { ChallengeResultsQuery } from '../../src/features/groups/challenge/challenge-results-query.js';
 import {
   isWinner,
   type StandingView,
@@ -33,7 +33,7 @@ describe('isWinner', () => {
   });
 });
 
-describe('ChallengeWinsQuery', () => {
+describe('ChallengeResultsQuery', () => {
   const challenge = (name: string, start: string, days: number): ChallengeGroup =>
     ChallengeGroup.create(
       {
@@ -45,7 +45,7 @@ describe('ChallengeWinsQuery', () => {
       new Date('2026-10-01T00:00:00Z'),
     );
 
-  test('counts the finished challenges that ended in the period and that the reader won', async () => {
+  test('counts the finished challenges that ended in the period, and those the reader won', async () => {
     const groups = new InMemoryChallengeGroupRepository();
     const wonInNovember = challenge('Won in November', '2026-11-01', 10);
     const lostInNovember = challenge('Lost in November', '2026-11-05', 10);
@@ -60,32 +60,41 @@ describe('ChallengeWinsQuery', () => {
       [wonInOctober.id.value, [view(ANA, 90)]],
       [endsInDecember.id.value, [view(ANA, 90)]],
     ]);
-    const wins = new ChallengeWinsQuery(
+    const results = new ChallengeResultsQuery(
       groups,
       { forGroup: async (group) => scores.get(group.id.value) ?? [] },
       () => new Date('2026-12-15T12:00:00Z'),
     );
 
-    assert.equal(await wins.countWon(UserId.of(ANA), '2026-11-01', '2026-11-30'), 1);
-    assert.equal(
-      await wins.countWon(UserId.of(BEN), '2026-11-01', '2026-11-30'),
-      0,
+    assert.deepEqual(await results.tally(UserId.of(ANA), '2026-11-01', '2026-11-30'), {
+      joined: 2,
+      won: 1,
+    });
+    assert.deepEqual(
+      await results.tally(UserId.of(BEN), '2026-11-01', '2026-11-30'),
+      { joined: 0, won: 0 },
       'Ben is in no group',
     );
-    assert.equal(await wins.countWon(UserId.of(ANA), '2026-10-01', '2026-10-31'), 1);
+    assert.deepEqual(await results.tally(UserId.of(ANA), '2026-10-01', '2026-10-31'), {
+      joined: 1,
+      won: 1,
+    });
   });
 
-  test('a challenge still running is not won yet', async () => {
+  test('a challenge still running is not counted yet', async () => {
     const groups = new InMemoryChallengeGroupRepository();
     const running = challenge('Running', '2026-12-01', 30);
     await groups.add(running);
-    const wins = new ChallengeWinsQuery(
+    const results = new ChallengeResultsQuery(
       groups,
       { forGroup: async () => [view(ANA, 90)] },
       () => new Date('2026-12-15T12:00:00Z'),
     );
 
-    assert.equal(await wins.countWon(UserId.of(ANA), '2026-12-01', '2026-12-31'), 0);
+    assert.deepEqual(await results.tally(UserId.of(ANA), '2026-12-01', '2026-12-31'), {
+      joined: 0,
+      won: 0,
+    });
   });
 });
 

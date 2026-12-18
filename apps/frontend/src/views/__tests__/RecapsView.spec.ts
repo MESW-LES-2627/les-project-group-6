@@ -41,6 +41,9 @@ describe('RecapsView', () => {
           freshStart: false,
         },
       ],
+      yearly: [
+        { period: '2025', kind: 'year', booksFinished: 1, countedMinutes: 45, freshStart: false },
+      ],
     });
     const wrapper = mountView();
     await flushPromises();
@@ -59,8 +62,44 @@ describe('RecapsView', () => {
     expect(wrapper.text()).toContain('December 2026: no recap');
   });
 
+  it('puts the recap of each year that is over above its months', async () => {
+    getRecaps.mockResolvedValueOnce({
+      monthly: [
+        {
+          period: '2026-01',
+          kind: 'month',
+          booksFinished: 2,
+          countedMinutes: 90,
+          freshStart: false,
+        },
+        {
+          period: '2025-12',
+          kind: 'month',
+          booksFinished: 1,
+          countedMinutes: 45,
+          freshStart: false,
+        },
+      ],
+      yearly: [
+        { period: '2025', kind: 'year', booksFinished: 1, countedMinutes: 45, freshStart: false },
+        { period: '2024', kind: 'year', booksFinished: 0, countedMinutes: 0, freshStart: true },
+      ],
+    });
+    const wrapper = mountView();
+    await flushPromises();
+
+    expect(wrapper.findAll('.year-title').map((h) => h.text())).toEqual(['2026', '2025', '2024']);
+    const year = wrapper.get('a.year-tile[href="/profile/recaps/2025"]');
+    expect(year.text()).toContain('Your 2025 in books');
+    expect(year.text()).toContain('1 book, 45 min read');
+    expect(wrapper.get('a.year-tile[href="/profile/recaps/2024"]').text()).toContain(
+      'A fresh start',
+    );
+    expect(wrapper.get('.year-soon').text()).toBe('Your 2026 recap arrives on 1 January 2027.');
+  });
+
   it('says when the first recap is still to come', async () => {
-    getRecaps.mockResolvedValueOnce({ monthly: [] });
+    getRecaps.mockResolvedValueOnce({ monthly: [], yearly: [] });
     const wrapper = mountView();
     await flushPromises();
 

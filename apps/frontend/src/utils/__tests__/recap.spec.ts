@@ -5,7 +5,11 @@ import type { ApiRecap, ApiRecapSummary } from '@/services/api';
 import {
   adjacentPeriods,
   formatReadingTime,
-  isUpcomingMonth,
+  arrivalDay,
+  isUpcomingPeriod,
+  monthsOfYear,
+  periodName,
+  yearGrid,
   longestRunDates,
   monthCalendar,
   monthName,
@@ -31,6 +35,7 @@ const RECAP: ApiRecap = {
   longestSessionMinutes: 0,
   averageRating: null,
   topRatedBook: null,
+  challengesJoined: 0,
   challengesWon: 0,
   badges: [],
 };
@@ -52,13 +57,69 @@ describe('recap periods', () => {
     expect(adjacentPeriods('2026-12').next).toBe('2027-01');
   });
 
-  it('knows which months have not arrived yet', () => {
+  it('knows which months and years have not arrived yet', () => {
     const today = new Date(2026, 11, 16);
-    expect(isUpcomingMonth('2026-12', today)).toBe(true);
-    expect(isUpcomingMonth('2027-01', today)).toBe(true);
-    expect(isUpcomingMonth('2026-11', today)).toBe(false);
-    expect(isUpcomingMonth('2026-13', today)).toBe(false);
-    expect(isUpcomingMonth('soon', today)).toBe(false);
+    expect(isUpcomingPeriod('2026-12', today)).toBe(true);
+    expect(isUpcomingPeriod('2027-01', today)).toBe(true);
+    expect(isUpcomingPeriod('2026-11', today)).toBe(false);
+    expect(isUpcomingPeriod('2026-13', today)).toBe(false);
+    expect(isUpcomingPeriod('soon', today)).toBe(false);
+    expect(isUpcomingPeriod('2026', today)).toBe(true);
+    expect(isUpcomingPeriod('2025', today)).toBe(false);
+  });
+
+  it('names a year and its neighbours, and when its recap arrives', () => {
+    expect(periodLabel('2026')).toBe('2026');
+    expect(periodName('2026')).toBe('2026');
+    expect(periodName('2026-11')).toBe('November');
+    expect(adjacentPeriods('2026')).toEqual({ previous: '2025', next: '2027' });
+    expect(arrivalDay('2026')).toBe('1 January 2027');
+    expect(arrivalDay('2026-11')).toBe('1 December');
+    expect(arrivalDay('2026-12')).toBe('1 January');
+  });
+
+  it('counts the reading days of a year per month, against its busiest month', () => {
+    const months = monthsOfYear(2026, ['2026-03-01', '2026-03-02', '2026-07-04', '2025-03-01']);
+
+    expect(months).toHaveLength(12);
+    expect(months[2]).toMatchObject({
+      period: '2026-03',
+      name: 'March',
+      days: 2,
+      share: 1,
+    });
+    expect(months[6]).toMatchObject({ days: 1, share: 0.5 });
+    expect(months[0]).toMatchObject({ days: 0, share: 0 });
+    expect(monthsOfYear(2027, []).every((m) => m.share === 0)).toBe(true);
+  });
+
+  it('lays a year out as weeks of seven days, Sunday first, with its months labelled', () => {
+    const grid = yearGrid(2026, ['2026-01-01', '2026-03-01', '2026-03-02', '2026-03-03']);
+    const cells = grid.weeks.flat();
+
+    // 1 January 2026 is a Thursday, so the first week starts with four blank cells.
+    expect(grid.weeks).toHaveLength(53);
+    expect(grid.weeks.every((week) => week.length === 7)).toBe(true);
+    expect(grid.weeks[0]!.slice(0, 4)).toEqual([null, null, null, null]);
+    expect(grid.weeks[0]![4]).toMatchObject({
+      date: '2026-01-01',
+      read: true,
+      inLongestRun: false,
+    });
+    expect(cells.filter(Boolean)).toHaveLength(365);
+    expect(cells.filter((day) => day?.inLongestRun).map((day) => day!.date)).toEqual([
+      '2026-03-01',
+      '2026-03-02',
+      '2026-03-03',
+    ]);
+    expect(grid.labels).toHaveLength(12);
+    expect(grid.labels[0]).toEqual({ name: 'January', short: 'Jan', week: 0 });
+    expect(grid.labels[2]).toEqual({ name: 'March', short: 'Mar', week: 9 });
+    expect(grid.labels[11]).toMatchObject({ short: 'Dec', week: 48 });
+  });
+
+  it('gives a leap year its 366 days', () => {
+    expect(yearGrid(2028, []).weeks.flat().filter(Boolean)).toHaveLength(366);
   });
 });
 
@@ -196,5 +257,11 @@ describe('recapSlides', () => {
         badges: [{ id: 'b', name: 'Week Warrior', earnedOn: '2026-11-07' }],
       }),
     ).toEqual(['intro', 'books', 'wins', 'summary']);
+    expect(recapSlides({ ...RECAP, booksFinished: [book], challengesJoined: 2 })).toEqual([
+      'intro',
+      'books',
+      'wins',
+      'summary',
+    ]);
   });
 });

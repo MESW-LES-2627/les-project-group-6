@@ -1,6 +1,7 @@
 import { isoDayInTimezone, nextIsoDay } from '../../../utils/calendar.js';
 import { dayMinutesCountForStreak } from '../streak-rules.js';
-import { RecapPeriod } from './recap-period.js';
+import type { ChallengeTally } from './recap-ports.js';
+import { RecapPeriod, type RecapKind } from './recap-period.js';
 
 /** A finished reading session, as a recap reads it. */
 export interface RecapSession {
@@ -37,11 +38,12 @@ export interface RecapFacts {
   /** Finished sessions; the ones that ended outside the period are ignored. */
   sessions: readonly RecapSession[];
   booksFinished: readonly RecapBook[];
-  challengesWon: number;
+  /** The challenges that ended in the period: taken part in, and won. */
+  challenges: ChallengeTally;
   badges: readonly RecapBadge[];
 }
 
-/** What a month added up to, as the list of recaps shows it. */
+/** What a month or a year added up to, as the list of recaps shows it. */
 export interface RecapTotals {
   booksFinished: number;
   countedMinutes: number;
@@ -66,13 +68,14 @@ export function longestRun(days: Iterable<string>): number {
 }
 
 /**
- * Books finished, counted minutes and pages per month (`YYYY-MM`), for the list of recaps.
- * Sessions count in the month they ended in the reader's timezone.
+ * Books finished, counted minutes and pages per month (`YYYY-MM`) or per year (`YYYY`), for
+ * the list of recaps. Sessions count in the period they ended in, in the reader's timezone.
  */
-export function monthlyTotals(
+export function periodTotals(
   sessions: readonly RecapSession[],
   finishedDays: readonly string[],
   timezone: string,
+  kind: RecapKind = 'month',
 ): Map<string, RecapTotals> {
   const totals = new Map<string, RecapTotals>();
   const of = (key: string): RecapTotals => {
@@ -81,11 +84,12 @@ export function monthlyTotals(
     return found;
   };
   for (const session of sessions) {
-    const month = of(RecapPeriod.containing(isoDayInTimezone(session.endedAt, timezone)).key);
-    month.countedMinutes += session.countedMinutes;
-    month.pagesRead += session.pagesRead;
+    const day = isoDayInTimezone(session.endedAt, timezone);
+    const period = of(RecapPeriod.containing(day, kind).key);
+    period.countedMinutes += session.countedMinutes;
+    period.pagesRead += session.pagesRead;
   }
-  for (const day of finishedDays) of(RecapPeriod.containing(day).key).booksFinished += 1;
+  for (const day of finishedDays) of(RecapPeriod.containing(day, kind).key).booksFinished += 1;
   return totals;
 }
 
@@ -99,8 +103,8 @@ function byRating(a: RecapBook, b: RecapBook): number {
 }
 
 /**
- * The monthly recap of a reader's reading (F-RET-01), built from what they read in the
- * period. A day counts as a reading day with the streak's rule: its sessions add up to
+ * The monthly or yearly recap of a reader's reading (F-RET-01), built from what they read
+ * in the period. A day counts as a reading day with the streak's rule: its sessions add up to
  * 5+ counted minutes (`dayMinutesCountForStreak`). The longest streak is the longest run
  * of reading days inside the period. Ratings are those of the books finished in it.
  */
@@ -118,6 +122,8 @@ export class ReadingRecap {
     /** Rounded to one decimal; null when no finished book was rated. */
     readonly averageRating: number | null,
     readonly topRatedBook: RecapBook | null,
+    /** Challenges that ended in the period with the reader in them. */
+    readonly challengesJoined: number,
     readonly challengesWon: number,
     readonly badges: readonly RecapBadge[],
   ) {}
@@ -160,7 +166,8 @@ export class ReadingRecap {
       longestSessionMinutes,
       averageRating,
       [...rated].sort(byRating)[0] ?? null,
-      facts.challengesWon,
+      facts.challenges.joined,
+      facts.challenges.won,
       [...facts.badges].sort((a, b) => a.earnedOn.localeCompare(b.earnedOn)),
     );
   }

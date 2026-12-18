@@ -26,6 +26,8 @@ const TABLES = ['users', 'books', 'authors', 'reading_status', 'reading_sessions
 const today = isoDayInTimezone(new Date(), TIMEZONE);
 const MONTH = RecapPeriod.lastClosedOn(today);
 const CURRENT = RecapPeriod.containing(today);
+const YEAR = RecapPeriod.lastClosedOn(today, 'year');
+const THIS_YEAR = RecapPeriod.containing(today, 'year');
 const day = (n: number) => `${MONTH.key}-${String(n).padStart(2, '0')}`;
 
 describe('Recap API (F-RET-01)', () => {
@@ -129,6 +131,7 @@ describe('Recap API (F-RET-01)', () => {
       assert.deepEqual(recap.readingDates, [day(1), day(2), MONTH.lastDay]);
       assert.equal(recap.longestStreak, 2);
       assert.equal(recap.longestSessionMinutes, 40);
+      assert.equal(recap.challengesJoined, 0);
       assert.equal(recap.challengesWon, 0);
       assert.deepEqual(recap.badges, []);
     });
@@ -166,9 +169,49 @@ describe('Recap API (F-RET-01)', () => {
     });
   });
 
+  test('the recap of last year adds up the year, and the list carries it', async () => {
+    await finished(READER, circe, `${YEAR.key}-02-10`, 3);
+    await finished(READER, emma, `${YEAR.key}-11-20`, 5);
+    await finished(READER, dune, `${THIS_YEAR.key}-01-01`, 4); // this year: not in the recap
+    await session(READER, circe, `${YEAR.key}-02-09T15:00:00Z`, 30, 25);
+    await session(READER, circe, `${YEAR.key}-02-10T15:00:00Z`, 20, 15);
+    // 03:30 UTC on 1 January is still New Year's Eve in New York.
+    await session(READER, emma, `${THIS_YEAR.key}-01-01T03:30:00Z`, 45, 40);
+
+    await withApp(app, async (url) => {
+      const res = await get(url, `/me/recaps/${YEAR.key}`);
+      assert.equal(res.status, 200);
+      const recap = (await res.json()) as RecapDto;
+
+      assert.equal(recap.kind, 'year');
+      assert.equal(recap.firstDay, `${YEAR.key}-01-01`);
+      assert.equal(recap.lastDay, `${YEAR.key}-12-31`);
+      assert.deepEqual(
+        recap.booksFinished.map((b) => b.title),
+        ['Circe', 'Emma'],
+      );
+      assert.equal(recap.countedMinutes, 95);
+      assert.equal(recap.pagesRead, 80);
+      assert.deepEqual(recap.readingDates, [
+        `${YEAR.key}-02-09`,
+        `${YEAR.key}-02-10`,
+        `${YEAR.key}-12-31`,
+      ]);
+      assert.equal(recap.longestStreak, 2);
+      assert.equal(recap.topRatedBook?.title, 'Emma');
+      assert.equal(recap.averageRating, 4);
+
+      const { yearly } = (await (await get(url, '/me/recaps')).json()) as RecapListDto;
+      assert.deepEqual(yearly, [
+        { period: YEAR.key, kind: 'year', booksFinished: 2, countedMinutes: 95, freshStart: false },
+      ]);
+    });
+  });
+
   test('the current month has no recap, a malformed period is refused, a guest is not let in', async () => {
     await withApp(app, async (url) => {
       assert.equal((await get(url, `/me/recaps/${CURRENT.key}`)).status, 404);
+      assert.equal((await get(url, `/me/recaps/${THIS_YEAR.key}`)).status, 404);
       assert.equal((await get(url, '/me/recaps/last-month')).status, 400);
       assert.equal((await fetch(`${url}/me/recaps`)).status, 401);
     });

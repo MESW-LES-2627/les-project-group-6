@@ -4,11 +4,15 @@ import { RouterLink } from 'vue-router';
 
 import BookCover from './BookCover.vue';
 import type { ApiRecap } from '@/services/api';
-import { monthName, recapBook, recapSummaryLine } from '@/utils/recap';
+import { periodName, recapBook, recapSummaryLine } from '@/utils/recap';
 
-// F-RET-01: the newest recap on the profile, a month that is over. Null before the reader
-// has one (they joined this month) or when it could not be loaded.
-const props = defineProps<{ recap: ApiRecap | null }>();
+// F-RET-01: a recap on the profile, the newest month (or year) that is over. Null before
+// the reader has one (they joined this month) or when it could not be loaded.
+const props = withDefaults(defineProps<{ recap: ApiRecap | null; showAll?: boolean }>(), {
+  showAll: true,
+});
+
+const titleId = computed(() => `recap-title-${props.recap?.period ?? 'none'}`);
 
 const covers = computed(() => (props.recap?.booksFinished ?? []).slice(-3).map(recapBook));
 
@@ -20,7 +24,7 @@ const summary = computed(() =>
 </script>
 
 <template>
-  <section class="recap" aria-labelledby="recap-title">
+  <section class="recap" :aria-labelledby="titleId">
     <!-- The whole row opens the recap, like the other cards; "All recaps" sits above it. -->
     <div v-if="recap" class="card clickable-card clickable-row">
       <div v-if="covers.length" class="covers card-lift" aria-hidden="true">
@@ -29,18 +33,20 @@ const summary = computed(() =>
         </div>
       </div>
       <div class="text">
-        <h2 id="recap-title" class="title">
+        <h2 :id="titleId" class="title">
           <RouterLink class="card-link" :to="{ name: 'recap', params: { period: recap.period } }">
-            {{ monthName(recap.period) }} recap
+            {{ periodName(recap.period) }} recap
           </RouterLink>
         </h2>
         <p class="muted line">{{ summary }}</p>
       </div>
-      <RouterLink class="text-link card-action all" :to="{ name: 'recaps' }">All recaps</RouterLink>
+      <RouterLink v-if="showAll" class="text-link card-action all" :to="{ name: 'recaps' }">
+        All recaps
+      </RouterLink>
     </div>
 
     <div v-else class="text">
-      <h2 id="recap-title" class="title">Monthly recap</h2>
+      <h2 :id="titleId" class="title">Monthly recap</h2>
       <p class="muted line">Your first recap arrives at the end of the month.</p>
     </div>
   </section>
