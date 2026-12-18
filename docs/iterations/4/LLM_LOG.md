@@ -1121,3 +1121,96 @@ Leave the merge resolved locally for review before committing or pushing.
 #### Explanation of Changes
 
 Integrated the secret badge rules and metadata with the reviewed TypeScript catalogue, Drizzle activity queries and reader-locked award transaction. The first persisted completion of an active session evaluates secret eligibility and saves the original session end as the earned date. Existing completed history is used for gap calculation and the visible badge backfill stays independent. Regenerated the session history index at migration 0032 and combined the backend and frontend tests and documentation from both branches.
+
+### 2026-12-17: Personal reading speed backend (#242)
+
+- **Date:** 2026-12-17
+- **Author:** raindas
+- **Model:** GPT-6
+- **Tool:** Codex
+- **Domain:** backend, testing, docs
+
+#### Prompt
+
+```text
+Implement the backend for GitHub issue #242, Personal reading speed
+(F-READ-02), on feat/242-reading-speed.
+
+Read AGENTS.md and F-READ-02 in the project requirements. Inspect the
+existing reading-session repository, reading statistics service,
+API endpoints, and completed-session data model.
+
+Reuse the existing statistics architecture and keep the business
+logic in TypeScript, consistent with the review feedback on #219.
+
+Requirements:
+- Calculate personal reading speed using completed reading sessions
+  with positive logged pages and positive counted reading minutes.
+- Calculate total eligible pages divided by total eligible minutes.
+- Require at least 5 eligible sessions before displaying reading speed.
+- If the reader has fewer than 5 eligible sessions, return the number
+  of additional sessions required.
+- Exclude active, cancelled, and page-less sessions.
+- Recalculate from persisted session data after every qualifying session.
+- Preserve the precision of the calculation and round appropriately
+  for display.
+- Restrict personal reading statistics to the authenticated reader.
+
+Extend the existing personal reading statistics endpoint if appropriate.
+Avoid adding a database migration unless the existing schema genuinely
+requires one.
+
+Add automated tests covering all four acceptance scenarios, zero-minute
+sessions, the fifth-session threshold, and the weighted calculation.
+
+Leave changes local for review.
+```
+
+#### Explanation of Changes
+
+Extended the existing reading-session query to expose persisted pages read and calculated personal speed and totals together in TypeScript. The authenticated statistics endpoint retains its existing totals and adds the weighted full-precision ratio, display value and eligibility counts. The existing session schema supports all required inputs. Added integration tests for the four acceptance scenarios in issue #242, threshold and eligibility edge cases, and authenticated reader isolation, and updated the API documentation and iteration log.
+
+### 2026-12-17: Personal reading speed on the reader's profile (#242)
+
+- **Date:** 2026-12-17
+- **Author:** raindas
+- **Model:** GPT-6
+- **Tool:** Codex
+- **Domain:** frontend, testing, docs
+
+#### Prompt
+
+```text
+Continue issue #242 by implementing reading speed on the reader's
+own profile.
+
+Reuse the existing profile statistics components and API client.
+Follow the current Bookmarked design system.
+
+When the reader has sufficient eligible sessions, display:
+
+Reading speed
+0.8 pages/minute
+
+When the reader has only three eligible sessions, display:
+
+Reading speed
+Log 2 more reading sessions with pages to unlock your reading speed.
+
+Handle loading, empty, and API error states appropriately.
+Use the backend's calculated value and remaining-session count.
+Refresh the statistics when the reader returns to their profile
+after completing a session.
+
+Add frontend tests for the available reading speed, insufficient
+sessions, singular/plural wording, and updated statistics.
+
+Update the API documentation, relevant README sections, and
+Iteration 4 log and LLM log according to AGENTS.md.
+
+Leave changes local for review.
+```
+
+#### Explanation of Changes
+
+Extended the existing reading time component and typed statistics client with the backend's personal reading-speed response. The owner's profile presents the display value or remaining-session hint and uses its existing loading and error states. The route requests fresh statistics on return from a reading session. Added tests for the speed, wording, loading, errors, API response, navigation refresh and privacy, and updated the README files, API documentation and iteration log.

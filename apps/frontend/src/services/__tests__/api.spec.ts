@@ -1,4 +1,4 @@
-// @req F-AUTH-01 F-GRP-03 F-PROF-01 F-RET-01 F-READ-05
+// @req F-AUTH-01 F-GRP-03 F-PROF-01 F-RET-01 F-READ-05 F-READ-02
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const auth = vi.hoisted(() => ({
@@ -19,6 +19,7 @@ import type {
   ApiChallengeGroup,
   ApiChallengeGroupDetail,
   ApiLibraryItem,
+  ApiReadingStats,
   ApiRound,
 } from '../api';
 
@@ -729,6 +730,23 @@ describe('response bodies', () => {
   it('returns the parsed JSON of read endpoints', async () => {
     respondWith(jsonResponse([{ id: 'f1', name: 'Faves' }]));
     await expect(api.getLibraryFolders()).resolves.toEqual([{ id: 'f1', name: 'Faves' }]);
+  });
+
+  it('reads fresh personal reading statistics and preserves the calculated speed', async () => {
+    const stats: ApiReadingStats = {
+      totalMinutes: 180,
+      sessionsCount: 6,
+      readingSpeed: {
+        pagesPerMinute: 165 / 180,
+        displayPagesPerMinute: 0.92,
+        eligibleSessions: 6,
+        additionalSessionsRequired: 0,
+      },
+    };
+    respondWith(jsonResponse(stats));
+    await expect(api.getReadingStats()).resolves.toEqual(stats);
+    expect(lastCall().url).toBe('/api/me/reading-stats');
+    expect(lastCall().init.cache).toBe('no-store');
   });
 
   it('resolves void for DELETE endpoints with an empty 204 body', async () => {

@@ -23,6 +23,7 @@ A running record of project work and decisions for iteration 4, with the newest 
 | Monthly recap (#239, F-RET-01) | Built, merged in PR #275: `GET /me/recaps` and `/me/recaps/:period`, the profile card with real data, the grid of months at `/profile/recaps` and the story at `/profile/recaps/:period`. Badges stay empty until #219 |
 | Yearly recap (#245, F-RET-01) | PR #280 open against `main`: `GET /me/recaps/2026`, `yearly` in the list, the year's tile in the grid, a yearly story with a 365-day grid, the challenges taken part in, and a second card on the profile |
 | First-visit welcome (#220, F-ONB-01 welcome step) | Built, PR open (not merged): a story of four plates at `/welcome`, shown once per browser to a signed-out visitor who opens `/`, ending on sign-up or login. The rest of F-ONB-01 (current book, import, goal) is not built |
+| Personal reading speed (#242, F-READ-02) | Backend and owner profile implemented on `feat/242-reading-speed`. `GET /me/reading-stats` returns the weighted pace after five eligible sessions. The profile shows the speed or the remaining session count and refreshes on each visit. |
 
 ## Next steps
 
@@ -412,7 +413,24 @@ Applied the opportunities found by the [`decoupling-patterns`](../../../.claude/
 - Combined the #219 and #244 integration tests, including secret boundaries, historical backfill, rollback, concurrent retries and profile visibility. Extended the owner and reader profile tests for multiple hidden slots. [Integration tests](../../../apps/backend/tests/integration/badges-api.test.ts) · [API routes](../../architecture/api_routes.md#profile-badges-219-f-gam-01) · [Owner profile tests](../../../apps/frontend/src/views/__tests__/ProfileView.spec.ts) · [Reader profile tests](../../../apps/frontend/src/views/__tests__/UserView.spec.ts)
 - All 33 migrations applied on fresh PostgreSQL 17 with RLS on the notification and badge tables. The Drizzle journal and snapshots through 0031 match #219, and regeneration reports no schema changes. `make check` passed (838 backend tests, including 18 badge tests, and 846 frontend tests). The production frontend bundle contains no secret badge IDs, names, conditions or artwork.
 
+### 2026-12-17: Personal reading speed backend (#242, F-READ-02)
+
+- Extended the authenticated reading statistics endpoint with a weighted personal pace. The TypeScript rule uses positive pages and counted minutes from saved completed sessions, requires five eligible sessions, and supplies the full-precision ratio and a value rounded for display. Reading both totals from the same session history keeps them consistent after a finish. A stored pace or migration would duplicate existing session data. [Reading speed rule](../../../apps/backend/src/features/statistics/reading-speed.ts) · [API routes](../../architecture/api_routes.md#personal-reading-speed-242-f-read-02) · [Issue #242](https://github.com/MESW-LES-2627/les-project-group-6/issues/242)
+- Added tests for all four issue scenarios, the fifth-session threshold, zero counted minutes, the weighted calculation, cancellation and reader isolation. [Integration tests](../../../apps/backend/tests/integration/reading-session-api.test.ts)
+- `make check` passed against a freshly migrated disposable PostgreSQL 17 database, with 828 backend tests and 840 frontend tests.
+
+### 2026-12-17: Personal reading speed on the reader's profile (#242, F-READ-02)
+
+- Extended the existing reading time section with the personal pace or remaining eligible-session count from the authenticated statistics endpoint. Reused the profile skeleton and error handling and the existing design tokens. Only the owner's profile supplies the speed. The route reloads statistics on each visit, so there is no client-side pace calculation or separate stored value. [Reading time](../../../apps/frontend/src/components/profile/ReadingTime.vue) · [API routes](../../architecture/api_routes.md#personal-reading-speed-242-f-read-02) · [Issue #242](https://github.com/MESW-LES-2627/les-project-group-6/issues/242)
+- Added tests for available and unavailable speed, singular and plural hints, loading, errors, profile navigation after a session, and visibility. [Owner profile tests](../../../apps/frontend/src/views/__tests__/ProfileView.spec.ts) · [Reader profile tests](../../../apps/frontend/src/views/__tests__/UserView.spec.ts)
+- `make check APP=frontend` passed with 846 frontend tests. The 16 deterministic desktop and mobile Chromium session tests also passed, including finishing a session and returning through the Done button to the updated speed. [Browser tests](../../../apps/frontend/e2e/continue-session.spec.ts)
+
 ### 2026-12-18: Merge main into the secret badges branch (#244, PR #281)
 
 - After #276 merged, main's `0032_reading_badges` took index `0032`, and #281's `0032_secret_badge_session_index` had an older journal time (`1797497180478` against `1797548340981`), so production's migrate would have skipped it silently. Took main's journal and snapshots, removed the old file and ran `pnpm db:generate --name secret_badge_session_index`, which gave [`0033_secret_badge_session_index`](../../../apps/backend/src/database/migrations/0033_secret_badge_session_index.sql) with a newer time. It uses `CREATE INDEX IF NOT EXISTS`, so a database that already ran the old `0032` is not broken.
 - Checked on throwaway databases: a fresh one, one at main's state, and one that already had the index. Kept both branches' changes; the README now names `0032_reading_badges` and `0033_secret_badge_session_index`.
+
+### 2026-12-18: Merge main into the reading speed branch (#242)
+
+- Merged main (badges, secret badges, monthly and yearly recaps, welcome story) into `feat/242-reading-speed`. The profile keeps main's loaders with this branch's `loadReadingStats()` name, so badges, recaps and reading speed all load.
+- `readingSpeed` is now required in `ApiReadingStats`, so the three recap tests in [`ProfileView.spec.ts`](../../../apps/frontend/src/views/__tests__/ProfileView.spec.ts) that mocked the stats without it got the field; without it the frontend type check and build failed.

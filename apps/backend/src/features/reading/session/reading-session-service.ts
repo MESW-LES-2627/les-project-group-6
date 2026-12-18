@@ -6,7 +6,11 @@ import type { PageProgress } from '../status/reading-state.js';
 import type { ReadingStatusService } from '../status/reading-status-service.js';
 import { UserId } from '../../user/user.js';
 import { ReadingSession, ReadingSessionId } from './reading-session.js';
-import type { IReadingSessionRepository, ReadingStats } from './reading-session-repository.js';
+import {
+  summarizePersonalReadingStats,
+  type PersonalReadingStats,
+} from '../../statistics/reading-speed.js';
+import type { IReadingSessionRepository } from './reading-session-repository.js';
 
 export class AnotherSessionActiveError extends BusinessRuleViolationError {
   constructor() {
@@ -135,8 +139,9 @@ export class ReadingSessionService {
     return this.sessions.findActiveByUser(UserId.of(userId));
   }
 
-  stats(userId: unknown): Promise<ReadingStats> {
-    return this.sessions.statsForUser(UserId.of(userId));
+  async stats(userId: unknown): Promise<PersonalReadingStats> {
+    const completed = await this.sessions.findCompletedSessions(UserId.of(userId));
+    return summarizePersonalReadingStats(completed);
   }
 
   elapsedSeconds(session: ReadingSession): number {

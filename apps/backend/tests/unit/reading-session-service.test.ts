@@ -1,4 +1,4 @@
-// @req F-READ-01 F-READ-04 F-GRP-04
+// @req F-READ-01 F-READ-02 F-READ-04 F-GRP-04
 import { test, describe, beforeEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { Book, type BookId } from '../../src/features/book/book.js';
@@ -24,6 +24,12 @@ import {
 
 const USER_ID = 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11';
 const OTHER_USER_ID = 'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12';
+const unavailableSpeed = {
+  pagesPerMinute: null,
+  displayPagesPerMinute: null,
+  eligibleSessions: 0,
+  additionalSessionsRequired: 5,
+};
 
 describe('ReadingSessionService', () => {
   let books: InMemoryBookRepository;
@@ -49,7 +55,11 @@ describe('ReadingSessionService', () => {
     const finished = await service.finish({ id: session.id.value, userId: USER_ID });
 
     assert.strictEqual(finished.countedMinutes, 30);
-    assert.deepStrictEqual(await service.stats(USER_ID), { totalMinutes: 30, sessionsCount: 1 });
+    assert.deepStrictEqual(await service.stats(USER_ID), {
+      totalMinutes: 30,
+      sessionsCount: 1,
+      readingSpeed: unavailableSpeed,
+    });
   });
 
   test('starting again on the same book resumes the running session', async () => {
@@ -105,7 +115,11 @@ describe('ReadingSessionService', () => {
   test('active sessions are not counted in the stats', async () => {
     await service.start({ userId: USER_ID, bookId: book.id.value });
     advance(600);
-    assert.deepStrictEqual(await service.stats(USER_ID), { totalMinutes: 0, sessionsCount: 0 });
+    assert.deepStrictEqual(await service.stats(USER_ID), {
+      totalMinutes: 0,
+      sessionsCount: 0,
+      readingSpeed: unavailableSpeed,
+    });
   });
 
   describe('page reload', () => {
@@ -136,7 +150,11 @@ describe('ReadingSessionService', () => {
       }
       await service.finish({ id: first.id.value, userId: USER_ID });
 
-      assert.deepStrictEqual(await service.stats(USER_ID), { totalMinutes: 30, sessionsCount: 1 });
+      assert.deepStrictEqual(await service.stats(USER_ID), {
+        totalMinutes: 30,
+        sessionsCount: 1,
+        readingSpeed: unavailableSpeed,
+      });
     });
   });
 
@@ -147,7 +165,11 @@ describe('ReadingSessionService', () => {
       await service.cancel({ id: session.id.value, userId: USER_ID });
 
       assert.strictEqual(await service.active(USER_ID), null);
-      assert.deepStrictEqual(await service.stats(USER_ID), { totalMinutes: 0, sessionsCount: 0 });
+      assert.deepStrictEqual(await service.stats(USER_ID), {
+        totalMinutes: 0,
+        sessionsCount: 0,
+        readingSpeed: unavailableSpeed,
+      });
     });
 
     test('after cancelling, a new session can start on another book', async () => {

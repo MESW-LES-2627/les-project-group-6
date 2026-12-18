@@ -130,7 +130,22 @@ Tags are private to the reader. They are created on first use, stored in lower c
 | PATCH | `/reading-sessions/:id/finish` | Finishes the session and stores its duration from the server clock. Optional body `{ endPage }`, the page the reader stopped on: `pagesRead = endPage − startPage` and the library page moves to it. Missing or equal to the start page saves 0 pages; below the start page, above the book's page count or not an integer returns `400`. |
 | DELETE | `/reading-sessions/:id` | Cancels a running session without counting it. |
 | GET | `/me/reading-sessions/active` | Returns the reader's running session with elapsed seconds, or `204` if none (resume on reload). |
-| GET | `/me/reading-stats` | Returns the reader's totals: `totalMinutes` read and `sessionsCount`. |
+| GET | `/me/reading-stats` | Returns the authenticated reader's `totalMinutes`, `sessionsCount` and `readingSpeed` (see below). |
+
+#### Personal reading speed (#242, F-READ-02)
+
+`GET /me/reading-stats` computes the signed-in reader's personal speed from persisted completed sessions. A session is eligible when both `pagesRead` and `countedMinutes` are positive. Speed is total eligible pages divided by total eligible counted minutes. Active, cancelled and page-less sessions and sessions with zero counted minutes are excluded from the speed, while the existing totals continue to count all completed sessions.
+
+The `readingSpeed` object includes four fields.
+
+- `pagesPerMinute` holds the full-precision weighted ratio, or `null` until there are five eligible sessions.
+- `displayPagesPerMinute` holds the ratio rounded to two decimal places, or `null` while the speed is unavailable.
+- `eligibleSessions` counts eligible completed sessions.
+- `additionalSessionsRequired` reports how many more eligible sessions are required, from 5 down to 0.
+
+For five sessions with 120 eligible pages in 150 counted minutes, both speed values are `0.8`, `eligibleSessions` is 5, and `additionalSessionsRequired` is 0. The calculation reads the current history on each request, so a newly saved session is included immediately. Personal speed is available through the authenticated reader's endpoint only.
+
+The owner's `/profile` displays Reading speed beneath Reading time using `displayPagesPerMinute`, such as `0.8 pages/minute`. While the ratio is unavailable, the profile uses `additionalSessionsRequired` in the hint, for example “Log 2 more reading sessions with pages to unlock your reading speed.” One remaining session uses singular wording. The existing profile skeleton covers loading, and a failed request shows an unavailable speed message. Each visit to the profile makes a fresh statistics request, including the return from a completed reading session. Other reader profiles display their permitted reading time without personal speed.
 
 ### Reading recaps (`features/statistics/recap/recap-routes.ts`, #239, #245, F-RET-01)
 
@@ -330,7 +345,7 @@ Defined in [`apps/frontend/src/router/index.ts`](../../apps/frontend/src/router/
 | `/groups` | `groups` | Signed in | Lists the reader's challenges and book clubs, plus pending invites. |
 | `/groups/new` | `group-create` | Signed in | Creates a challenge or a book club. |
 | `/groups/:groupId` | `group-detail` | Signed in | A challenge or book club page, with standings, chat, voting and admin. |
-| `/profile` | `profile` | Signed in | The reader's bookplate, books, folders, reading stats, badge catalogue and progress, reviews, and friends. The friends section links to each friend's profile, includes a remove action and points to Explore when empty. |
+| `/profile` | `profile` | Signed in | The reader's bookplate, books, folders, reading stats including personal reading speed, badge catalogue and progress, reviews, and friends. The friends section links to each friend's profile, includes a remove action and points to Explore when empty. |
 | `/profile/recaps` | `recaps` | Signed in | F-RET-01: a grid of months per year; each month with a recap opens its story, coloured by how much was read. A year that is over has its own recap above its months; the current one says when it arrives. |
 | `/profile/recaps/:period` | `recap` | Signed in | F-RET-01: one month's (`2026-11`) or year's (`2026`) recap told as full-screen plates (time, books, pages, reading days, favourite, wins, summary), or a single "fresh start" plate. A year shows a wall of covers, its reading days per month and the book of the year. No app header; arrows, keys and taps move through it. |
 | `/users/:username` | `user-profile` | Signed in | Another reader's profile, reading activity, and friendship actions. Earned badges appear when the viewer can see the profile. |
