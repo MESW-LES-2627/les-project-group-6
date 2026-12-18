@@ -1030,6 +1030,24 @@ faz me o planeamente de um onboarding em qeu apresentes o que é a nossa site, m
 - **Frontend:** a `/welcome` story of four plates (what Bookmarked is, timed sessions and streaks, reading together, badges and recaps) ending on sign-up or login; a `bookmarked.welcome-seen` flag in `localStorage`; the auth guard sends a signed-out first visit of `/` to it; `/login?mode=signup` opens the sign-up tab. Fixed a redirect loop found while trying it in the browser (a guard redirect keeps `redirectedFrom`).
 - **Tests and docs:** unit specs for the flag, the view, the guard and the sign-up tab, an e2e spec, the F-ONB-01 and F-AUTH-01 requirement text, and the iteration log.
 
+### 2026-12-16: Public group discovery and joining (#241, F-GRP-01)
+
+- **Date:** 2026-12-16
+- **Author:** Nimot Imran
+- **Model:** DeepSeek V4.1 Flash
+- **Tool:** OpenCode
+- **Domain:** backend, frontend, testing, docs
+
+#### Prompt
+
+```text
+Implement public group discovery and joining so readers can find public clubs and challenges beyond friend invites. The Groups page must list public groups the reader is not a member of with kind, member count and dates; joining must make them a member and open chat and leaderboard; the leaderboard must count only reading on or after the join date; invite-only groups stay hidden and unjoinable; completed public challenges must not appear; discovery must support search by group name. Fix edge cases before finishing; do not commit or push.
+```
+
+#### Explanation of Changes
+
+Added `GET /groups/discover` with `findDiscoverable` queries on both group repositories, a discovery service that hides completed public challenges, and escaped case-insensitive name search. Added the discovery section, search box, join flow and card to `GroupsView.vue`, plus frontend API mapping. Added unit, integration, frontend view and API client tests. Updated the API route docs and the iteration 4 log. [Iteration log](log.md#2026-12-16-public-group-discovery-and-joining-241-f-grp-01)
+
 ### 2026-12-17: Verify notifications-only upgrade (#219, PR #276)
 
 - **Date:** 2026-12-17
@@ -1250,3 +1268,21 @@ Implement a page in settings that allows to change display name time zone profil
 #### Explanation of Changes
 
 Added the `/settings` page with a Profile form (display name, time zone, profile visibility through the existing `PATCH /me`) and a Password form that checks the current password with Supabase before setting the new one; added `usesPassword` and `changePassword` to the auth service, linked "Settings" in the account menu, and wrote the tests. The issue #285 was written first, and per-item privacy settings were left for a separate story. [Iteration log](log.md#2026-12-17-account-settings-and-password-change-285)
+
+### 2026-12-17: Public group search at the top of Groups
+
+- **Date:** 2026-12-17
+- **Author:** Nimot Imran
+- **Model:** DeepSeek V4.1 Flash
+- **Tool:** OpenCode
+- **Domain:** frontend
+
+#### Prompt
+
+```text
+In terms of design, I think the search bar to find public groups must be in the beginning of the page. currently we need to scroll down the whole page to find it.
+```
+
+#### Explanation of Changes
+
+Moved the "Discover public groups" section and its search box to the top of `GroupsView.vue`, before invites and the reader's groups. Added a frontend test that checks the discovery section is the first content of the page column. [Iteration log](log.md#2026-12-17-public-group-search-at-the-top-of-groups)

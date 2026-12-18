@@ -1,6 +1,7 @@
 // Challenge groups, leaving a group, invites (any group) and reader-added books in a challenge (#178).
 import type {
   ChallengeDetail,
+  DiscoverableGroup,
   GroupPrivacy,
   GroupStatus,
   GroupSummary,
@@ -44,6 +45,25 @@ export interface ApiChallengeGroupDetail extends ApiChallengeGroup {
   standings: ApiStanding[];
 }
 
+/** A public group on the discovery list: the reader is not a member yet. */
+export interface ApiDiscoverableGroup {
+  id: string;
+  name: string;
+  description: string;
+  kind: 'challenge' | 'book-club';
+  coverUrl: string | null;
+  memberCount: number;
+  createdAt: string;
+  challenge: {
+    startDate: string;
+    endDate: string;
+    winMetric: WinMetric;
+    metricGoal: number;
+    status: GroupStatus;
+  } | null;
+  round: { number: number; startDate: string; deadline: string } | null;
+}
+
 export interface CreateChallengeGroupPayload {
   name: string;
   description?: string;
@@ -78,9 +98,51 @@ function durationDays(group: ApiChallengeGroup): number {
   return Math.round((Date.parse(endDate) - Date.parse(startDate)) / DAY_MS) + 1;
 }
 
-function daysLeft(group: ApiChallengeGroup, now: Date): number {
-  const end = Date.parse(`${group.challenge.endDate}T23:59:59Z`);
+function daysLeftUntil(endDate: string, now: Date): number {
+  const end = Date.parse(`${endDate}T23:59:59Z`);
   return Math.max(0, Math.ceil((end - now.getTime()) / DAY_MS));
+}
+
+function daysLeft(group: ApiChallengeGroup, now: Date): number {
+  return daysLeftUntil(group.challenge.endDate, now);
+}
+
+function periodDays(startDate: string, endDate: string): number {
+  return Math.round((Date.parse(endDate) - Date.parse(startDate)) / DAY_MS) + 1;
+}
+
+/** Turns a discoverable group from the API into the card's text lines. */
+export function mapApiDiscoverableToCard(
+  group: ApiDiscoverableGroup,
+  now = new Date(),
+): DiscoverableGroup {
+  if (group.challenge) {
+    const { startDate, endDate, winMetric, status } = group.challenge;
+    const metric = METRIC_LABELS[winMetric].toLowerCase();
+    const left = daysLeftUntil(endDate, now);
+    return {
+      id: group.id,
+      name: group.name,
+      kind: group.kind,
+      memberCount: group.memberCount,
+      coverUrl: group.coverUrl,
+      dates: formatPeriod(startDate, periodDays(startDate, endDate)),
+      detail:
+        status === 'scheduled'
+          ? `Starts ${formatLongDate(startDate)} · ${metric} challenge`
+          : `${metric} challenge · ${left} ${left === 1 ? 'day' : 'days'} left`,
+    };
+  }
+  const round = group.round;
+  return {
+    id: group.id,
+    name: group.name,
+    kind: group.kind,
+    memberCount: group.memberCount,
+    coverUrl: group.coverUrl,
+    dates: round ? formatPeriod(round.startDate, periodDays(round.startDate, round.deadline)) : '',
+    detail: round ? `Round ${round.number}` : 'Book club',
+  };
 }
 
 export function mapApiGroupToSummary(group: ApiChallengeGroup, now = new Date()): GroupSummary {
@@ -250,6 +312,13 @@ export async function getUserGroups(): Promise<ApiChallengeGroup[]> {
   }
 
   return response.json() as Promise<ApiChallengeGroup[]>;
+}
+
+/** Public groups the reader is not a member of, optionally filtered by name. */
+export async function getDiscoverableGroups(search = ''): Promise<ApiDiscoverableGroup[]> {
+  const term = search.trim();
+  const query = term ? `?q=${encodeURIComponent(term)}` : '';
+  return getJson(`/groups/discover${query}`, 'Failed to load public groups');
 }
 
 /** A reader joins a public group (F-GRP-01). Invite-only groups answer 403. */

@@ -2,21 +2,25 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
 
+import DiscoverableGroupCard from '@/components/groups/DiscoverableGroupCard.vue';
 import GroupCard from '@/components/groups/GroupCard.vue';
 import MemberAvatar from '@/components/groups/MemberAvatar.vue';
 import PagePlate from '@/components/layout/PagePlate.vue';
 import PageSkeleton from '@/components/layout/PageSkeleton.vue';
 import {
   answerInvite,
+  getDiscoverableGroups,
   ApiError,
   getPendingInvites,
   getUserBookClubs,
   getUserGroups,
+  joinGroup,
   mapApiClubToSummary,
+  mapApiDiscoverableToCard,
   mapApiGroupToSummary,
   type ApiPendingInvite,
 } from '@/services/api';
-import type { GroupKind, GroupStatus, GroupSummary } from '@/types/groups';
+import type { DiscoverableGroup, GroupKind, GroupStatus, GroupSummary } from '@/types/groups';
 import { initialsOf } from '@/utils/groups';
 
 // The reader's challenges and book clubs, and their pending invites, all come from the API.
@@ -34,6 +38,13 @@ const inviteTarget = computed(() => {
   return typeof id === 'string' ? id : null;
 });
 const inviteState = ref<'loading' | 'ready' | 'error'>('loading');
+
+const discoverable = ref<DiscoverableGroup[]>([]);
+const discoveryLoading = ref(true);
+const discoveryError = ref('');
+const joinError = ref('');
+const discoverySearch = ref('');
+const joiningId = ref<string | null>(null);
 
 const filters = computed<{ id: FilterId; label: string; count: number }[]>(() => [
   { id: 'all', label: 'All groups', count: groups.value.length },
@@ -70,6 +81,12 @@ const sections = computed(() =>
 
 const activeCount = computed(() => groups.value.filter((g) => g.status === 'active').length);
 
+const filteredDiscoverable = computed(() => {
+  const term = discoverySearch.value.trim().toLowerCase();
+  if (!term) return discoverable.value;
+  return discoverable.value.filter((group) => group.name.toLowerCase().includes(term));
+});
+
 async function loadMine(): Promise<GroupSummary[]> {
   const [challenges, clubs] = await Promise.all([getUserGroups(), getUserBookClubs()]);
   return [
@@ -78,8 +95,22 @@ async function loadMine(): Promise<GroupSummary[]> {
   ];
 }
 
+async function loadDiscovery() {
+  discoveryLoading.value = true;
+  discoveryError.value = '';
+  try {
+    const list = await getDiscoverableGroups();
+    discoverable.value = list.map((group) => mapApiDiscoverableToCard(group));
+  } catch {
+    discoveryError.value = 'We could not load public groups. Please refresh the page.';
+  } finally {
+    discoveryLoading.value = false;
+  }
+}
+
 onMounted(async () => {
   // Load independently: an invite the API cannot read must not hide the reader's groups.
+  void loadDiscovery();
   try {
     groups.value = await loadMine();
   } catch {
@@ -140,6 +171,26 @@ async function answer(invite: ApiPendingInvite, choice: 'accept' | 'decline') {
   }
 }
 
+async function join(group: DiscoverableGroup) {
+  joiningId.value = group.id;
+  joinError.value = '';
+  try {
+    await joinGroup(group.id);
+  } catch (error) {
+    joinError.value = (error as Error).message;
+    joiningId.value = null;
+    return;
+  }
+  discoverable.value = discoverable.value.filter((g) => g.id !== group.id);
+  message.value = `You joined ${group.name}.`;
+  try {
+    groups.value = await loadMine();
+  } catch {
+    // The join worked; the reader's list refreshes on the next visit.
+  }
+  joiningId.value = null;
+}
+
 function rematch(group: GroupSummary) {
   message.value = `A rematch of ${group.name} is ready to set up.`;
 }
@@ -169,6 +220,44 @@ function rematch(group: GroupSummary) {
     </PagePlate>
 
     <div class="page-column">
+      <section class="discover" aria-labelledby="discover-title">
+        <div class="section-heading">
+          <h2 id="discover-title" class="section-title">Discover public groups</h2>
+          <span v-if="discoverable.length" class="section-meta">
+            {{ filteredDiscoverable.length }}
+            {{ filteredDiscoverable.length === 1 ? 'group' : 'groups' }}
+          </span>
+        </div>
+        <label class="discover-search" for="discover-search">
+          <span class="discover-search-label">Search by group name</span>
+          <input
+            id="discover-search"
+            v-model="discoverySearch"
+            class="field-input"
+            type="search"
+            placeholder="Search public groups"
+          />
+        </label>
+        <PageSkeleton v-if="discoveryLoading" variant="list" label="Loading public groups…" />
+        <p v-else-if="discoveryError" class="empty">{{ discoveryError }}</p>
+        <template v-else>
+          <p v-if="joinError" class="status" role="status">{{ joinError }}</p>
+          <ul v-if="filteredDiscoverable.length" class="discover-list">
+            <li v-for="group in filteredDiscoverable" :key="group.id">
+              <DiscoverableGroupCard
+                :group="group"
+                :joining="joiningId === group.id"
+                @join="join"
+              />
+            </li>
+          </ul>
+          <p v-else-if="discoverable.length" class="empty">
+            No public groups match “{{ discoverySearch.trim() }}”.
+          </p>
+          <p v-else class="empty">No public groups to join yet.</p>
+        </template>
+      </section>
+
       <section v-if="invites.length || inviteTarget" class="invites" aria-label="Invitations">
         <p
           v-if="inviteTarget && !message && !invites.some(({ id }) => id === inviteTarget)"
@@ -348,9 +437,39 @@ function rematch(group: GroupSummary) {
   color: var(--color-text-muted);
 }
 
+.discover {
+  padding: var(--space-10) 0 44px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.discover-search {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  align-items: flex-start;
+  margin-bottom: var(--space-6);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.discover-search .field-input {
+  width: min(360px, 100%);
+  height: 38px;
+}
+
+.discover-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-6) var(--space-14);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 @media (max-width: 899px) {
   .feature-list,
-  .compact-list {
+  .compact-list,
+  .discover-list {
     grid-template-columns: minmax(0, 1fr);
   }
 }

@@ -1,13 +1,16 @@
-import { desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, exists, ilike, inArray, notExists } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { challenges, groups, member } from '../../../database/schema.js';
 import { UserId } from '../../user/user.js';
 import { GroupId, GroupName, GroupPrivacy, memberRoleOf } from '../group/group.js';
+import { groupNameContains } from '../group/group-search.js';
 import { ChallengeGroup, ChallengePeriod, MetricGoal, WinMetric } from './challenge-group.js';
 
 export interface IChallengeGroupRepository {
   findById(id: GroupId): Promise<ChallengeGroup | null>;
   findByMember(userId: UserId): Promise<ChallengeGroup[]>;
+  /** Public challenges the reader is not a member of, matching `search` by name. */
+  findDiscoverable(readerId: UserId, search: string): Promise<ChallengeGroup[]>;
   /** Stores a new group with its members and challenge, all or nothing. */
   add(group: ChallengeGroup): Promise<void>;
 }
@@ -53,6 +56,33 @@ export class DrizzleChallengeGroupRepository implements IChallengeGroupRepositor
       .from(member)
       .where(eq(member.userId, userId.value));
     return this.load(rows.map((r) => r.groupId));
+  }
+
+  async findDiscoverable(readerId: UserId, search: string): Promise<ChallengeGroup[]> {
+    const term = search.trim();
+    const rows = await this.db
+      .select({ id: groups.id })
+      .from(groups)
+      .where(
+        and(
+          eq(groups.privacy, 'public'),
+          exists(
+            this.db
+              .select({ groupId: challenges.groupId })
+              .from(challenges)
+              .where(eq(challenges.groupId, groups.id)),
+          ),
+          notExists(
+            this.db
+              .select({ groupId: member.groupId })
+              .from(member)
+              .where(and(eq(member.groupId, groups.id), eq(member.userId, readerId.value))),
+          ),
+          term ? ilike(groups.name, groupNameContains(term)) : undefined,
+        ),
+      )
+      .orderBy(desc(groups.createdAt));
+    return this.load(rows.map((r) => r.id));
   }
 
   async add(group: ChallengeGroup): Promise<void> {

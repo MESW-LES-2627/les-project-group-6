@@ -262,6 +262,12 @@ A member's requests are deleted when they leave the group, so they can ask again
 | POST | `/groups/:id/join` | The reader joins a public group (`204`); joining twice is a no-op. An invite-only group answers `403`, an unknown group `404`. |
 | DELETE | `/groups/:id/members/me` | Leaves the group (`204`). Non-members get `404`. The admin gets `409` while other members remain and can leave once they are the last one. The reader can be invited again later. |
 
+### Group discovery (`features/groups/group/group-discovery-routes.ts`, #241)
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/groups/discover` | Lists public groups the reader is not a member of, newest first. Optional `q` (or `search`) filters by name, case-insensitive. Each item has `id`, `name`, `description`, `kind`, `coverUrl`, `memberCount`, `createdAt`, and either `challenge` (`startDate`, `endDate`, `winMetric`, `metricGoal`, `status`) or `round` (`number`, `startDate`, `deadline`); the other category is `null`. Invite-only groups and completed public challenges are left out. Join one with `POST /groups/:id/join`. |
+
 ### Group cover (`features/groups/group/group-cover-routes.ts`, #217)
 
 Only the group admin may use these (`403` for other members, `404` for non-members). The challenge and book club responses carry `coverUrl`, `null` for the default cover.

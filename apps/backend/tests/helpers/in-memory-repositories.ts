@@ -356,6 +356,16 @@ export class InMemoryChallengeGroupRepository implements IChallengeGroupReposito
     return [...this.groups.values()].filter((g) => g.isMember(userId));
   }
 
+  async findDiscoverable(readerId: UserId, search: string): Promise<ChallengeGroup[]> {
+    const term = search.trim().toLowerCase();
+    return [...this.groups.values()].filter(
+      (g) =>
+        g.privacy.isPublic &&
+        !g.isMember(readerId) &&
+        (term === '' || g.name.value.toLowerCase().includes(term)),
+    );
+  }
+
   async add(group: ChallengeGroup): Promise<void> {
     this.groups.set(group.id.value, group);
   }
@@ -509,6 +519,16 @@ export class InMemoryBookClubRepository implements IBookClubRepository {
 
   async findByMember(userId: UserId): Promise<BookClub[]> {
     return [...this.clubs.values()].filter((c) => c.isMember(userId));
+  }
+
+  async findDiscoverable(readerId: UserId, search: string): Promise<BookClub[]> {
+    const term = search.trim().toLowerCase();
+    return [...this.clubs.values()].filter(
+      (c) =>
+        c.privacy.isPublic &&
+        !c.isMember(readerId) &&
+        (term === '' || c.name.value.toLowerCase().includes(term)),
+    );
   }
 
   async save(club: BookClub): Promise<void> {
