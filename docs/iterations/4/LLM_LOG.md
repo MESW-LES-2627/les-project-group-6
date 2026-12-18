@@ -1326,3 +1326,33 @@ Also keep the friends list part on the privacy settings but add it also in the s
 #### Explanation of Changes
 
 The implementation was divided into parts and built incrementally, each part tested before the next. Created story #287 (estimate 8) with sub-issues #288 to #292. Added the `users.visibility` jsonb column with a check constraint, the `Visibility` value object and `CanSeeProfilePart` policy, and `visibility` on `GET`/`PATCH /me`. Applied the rule on the server to profiles, reviews and the public average, the friends' feed and "reading now". Added the Privacy page and per-part hiding on other readers' profiles. Limited activity and "reading now" to friends, showed the friends list on profiles, and gave the seed readers per-part settings after checking that the seed deletes no staging data. Updated F-PROF-02 and the API docs. [Iteration log](log.md#2026-12-17-who-can-see-each-part-of-a-profile-287-f-prof-02)
+
+### 2026-12-18: Iteration 4 retrospective
+
+- **Date:** 2026-12-18
+- **Author:** João Taveira
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** docs
+
+#### Prompt
+```text
+i want to do our retrospective,
+
+what went good: we finished all features of our MVP
+every high prio and crytical feature we planned was finished only leaving 1 medium behind
+
+what went bad:
+last iteration we did more of a cleaning up iteration with little feature aditions so this iteration we really needed to do many features and get some work back
+some features, even tho lower prio we're left behind
+
+i want to include a table with: all issues done in this iteration organized by effort
+
+what to do next:
+
+claen up the app and find and fix any buggs. 
+```
+
+#### Explanation of Changes
+Wrote `docs/iterations/4/retrospective.md` in the Iteration 3 format. The team's points went into "What went well" and "What went wrong". The open work table and the effort points table were built from the Iteration 4 items on the sprint board (26 done, 105 points). After review, the action points became broader goals for the time before the final presentation: stability, team testing and bug fixing, cleanup, and a deployed app that works end to end. [Iteration log](log.md#2026-12-18-iteration-4-retrospective)
+
