@@ -1,4 +1,4 @@
-// @req F-READ-01 F-HOME-01
+// @req F-READ-01 F-READ-02 F-HOME-01
 import { expect, test, type Page } from '@playwright/test';
 
 const DUNE = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -33,6 +33,8 @@ const running = (bookId = DUNE) => ({
   endedAt: null as string | null,
   elapsedSeconds: 125,
   countedMinutes: 0,
+  startPage: 40,
+  pagesRead: 0,
 });
 
 async function fixtures(
@@ -103,7 +105,13 @@ async function fixtures(
     }
     if (path === `/reading-sessions/${SESSION}/finish` && method === 'PATCH') {
       calls.finishes.push(SESSION);
-      const finished = { ...active!, endedAt: '2026-11-27T10:00:00Z', countedMinutes: 2 };
+      const { endPage } = route.request().postDataJSON() as { endPage: number };
+      const finished = {
+        ...active!,
+        endedAt: '2026-11-27T10:00:00Z',
+        countedMinutes: Math.floor(active!.elapsedSeconds / 60),
+        pagesRead: endPage - active!.startPage,
+      };
       active = null;
       return route.fulfill({ json: finished });
     }
@@ -112,6 +120,7 @@ async function fixtures(
       active = null;
       return route.fulfill({ status: 204 });
     }
+    if (path === `/users/${USER}/reviews`) return route.fulfill({ json: [] });
     if (path.endsWith('/reviews'))
       return route.fulfill({
         json: { mine: null, friends: [], publicReviews: [], publicAverage: null, publicCount: 0 },
@@ -130,6 +139,7 @@ async function fixtures(
         '/me/library/tags',
         '/friend-requests',
         '/me/group-invites',
+        '/me/friends',
       ].includes(path)
     )
       return route.fulfill({ json: [] });
@@ -170,6 +180,46 @@ test('Home continues the running session without a POST, then finishing restores
   await page.goto(`/library/${DUNE}`);
   await expect(page.getByRole('link', { name: 'Start session', exact: true })).toBeVisible();
   expect(calls.starts).toEqual([]);
+});
+
+test('returning to the profile after a qualifying session refreshes personal reading speed', async ({
+  page,
+}) => {
+  const calls = await fixtures(page, { ...running(), elapsedSeconds: 1800 });
+  let statsRequests = 0;
+  await page.route('**/api/me/reading-stats', (route) => {
+    statsRequests++;
+    const finished = calls.finishes.length > 0;
+    return route.fulfill({
+      json: {
+        totalMinutes: finished ? 180 : 150,
+        sessionsCount: finished ? 6 : 5,
+        readingSpeed: {
+          pagesPerMinute: finished ? 165 / 180 : 0.8,
+          displayPagesPerMinute: finished ? 0.92 : 0.8,
+          eligibleSessions: finished ? 6 : 5,
+          additionalSessionsRequired: 0,
+        },
+      },
+    });
+  });
+
+  await page.goto('/profile');
+  const speed = page.getByRole('region', { name: 'Reading speed' });
+  await expect(speed).toContainText('0.8 pages/minute');
+  expect(statsRequests).toBe(1);
+
+  await page.getByRole('link', { name: 'Continue Dune' }).click();
+  await page.getByRole('spinbutton', { name: 'Current page' }).fill('85');
+  await page.getByRole('button', { name: 'Stop & save session', exact: true }).click();
+  await expect(page.locator('.summary-counted')).toHaveText('30 minutes');
+  expect(calls.finishes).toEqual([SESSION]);
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+
+  await expect(page).toHaveURL((url) => url.pathname === '/profile');
+  await expect(speed).toContainText('0.92 pages/minute');
+  await expect(page.locator('.reading-time .sessions')).toHaveText('across 6 sessions');
+  expect(statsRequests).toBe(2);
 });
 
 test('Home shows the running session on a card that opens it without a POST (#226)', async ({

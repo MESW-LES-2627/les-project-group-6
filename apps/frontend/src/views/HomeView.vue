@@ -4,10 +4,10 @@ import { RouterLink, useRoute } from 'vue-router';
 
 import FriendActivity from '@/components/home/FriendActivity.vue';
 import FriendsReadingNow from '@/components/home/FriendsReadingNow.vue';
+import ReadingGoals from '@/components/profile/ReadingGoals.vue';
 import PageSkeleton from '@/components/layout/PageSkeleton.vue';
 import BookCoverImage from '@/components/library/BookCoverImage.vue';
 import SessionCard from '@/components/session/SessionCard.vue';
-import { mockHome } from '@/mocks/home';
 import { ApiError, type ApiReadingSession, type ApiStreak } from '@/services/api';
 import { home } from '@/services/home';
 import { session } from '@/stores/session';
@@ -24,8 +24,7 @@ import { firstNameOf, greetingFor } from '@/utils/home';
 
 // Every section loads through the home facade (services/home.ts) on its own, so one failing request does not blank
 // the page. Friends' activity (F-SOC-03) and "reading now" (F-SOC-04) load in their own
-// components. The goals are not built yet and still come from src/mocks/home.ts.
-const { goals } = mockHome;
+// components, and so do the yearly goals (#263, shared with the profile).
 
 // #148: the streak comes from GET /me/streak; a failure shows a short message instead.
 const streak = ref<ApiStreak | null>(null);
@@ -158,19 +157,6 @@ const bedsidePercent = computed(() =>
 const pagesToGo = computed(() =>
   bedside.value ? Math.max(0, bedside.value.pages - bedside.value.currentPage) : 0,
 );
-
-const booksToGo = goals.booksGoal - goals.booksRead;
-const minutesToGo = goals.minutesGoal - goals.minutesRead;
-const goalBars = [
-  {
-    label: `${goals.booksRead} of ${goals.booksGoal} books`,
-    percent: Math.round((goals.booksRead / goals.booksGoal) * 100),
-  },
-  {
-    label: `${goals.minutesRead.toLocaleString('en-US')} of ${goals.minutesGoal.toLocaleString('en-US')} counted minutes`,
-    percent: Math.round((goals.minutesRead / goals.minutesGoal) * 100),
-  },
-];
 
 // The last seven days, oldest first, as the API marks them (reader's timezone).
 const WEEKDAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -338,30 +324,7 @@ async function respondToInvite(invite: HomeInvitation, accept: boolean) {
           </p>
         </section>
 
-        <section class="goals-block" aria-labelledby="goals-title">
-          <div class="section-heading">
-            <h2 id="goals-title" class="section-title">Your {{ goals.year }} goals</h2>
-            <a class="text-link" href="#">Edit</a>
-          </div>
-          <div class="goals">
-            <div v-for="bar in goalBars" :key="bar.label">
-              <p class="goal-label">
-                <span>{{ bar.label }}</span>
-                <span class="section-meta">{{ bar.percent }}%</span>
-              </p>
-              <progress
-                class="progress-bar"
-                :value="bar.percent"
-                max="100"
-                :aria-label="bar.label"
-              ></progress>
-            </div>
-          </div>
-          <p class="note">
-            <template v-if="goals.onSchedule">On schedule · </template>{{ booksToGo }} books and
-            {{ minutesToGo.toLocaleString('en-US') }} min to go.
-          </p>
-        </section>
+        <ReadingGoals class="goals-block" variant="home" />
       </aside>
     </section>
 
@@ -683,10 +646,6 @@ async function respondToInvite(invite: HomeInvitation, accept: boolean) {
   font-weight: 600;
 }
 
-.goals-block .goals {
-  margin-top: var(--space-4);
-}
-
 .bedside-title {
   margin: 0;
   font-family: var(--font-heading);
@@ -842,19 +801,6 @@ async function respondToInvite(invite: HomeInvitation, accept: boolean) {
 .note {
   margin: var(--space-4) 0 0;
   color: var(--color-text-muted);
-  font-size: var(--font-size-sm);
-}
-
-.goals {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-.goal-label {
-  display: flex;
-  justify-content: space-between;
-  margin: 0 0 var(--space-2);
   font-size: var(--font-size-sm);
 }
 
