@@ -105,13 +105,18 @@ async function groups(meId: string, now = new Date()): Promise<HomeGroups> {
 /** Friend requests and group invites to answer. Never fails: a failure shows nothing. */
 async function requests(): Promise<HomeRequests> {
   const [incoming, invites] = await Promise.all([
-    getFriendRequests().catch(() => []),
-    getPendingInvites().catch(() => []),
+    friendRequests().catch(() => []),
+    invitations().catch(() => []),
   ]);
-  return {
-    friendRequests: incoming.map(toFriendRequest),
-    invitations: invites.map(toInvitation),
-  };
+  return { friendRequests: incoming, invitations: invites };
+}
+
+async function friendRequests(): Promise<HomeFriendRequest[]> {
+  return (await getFriendRequests()).map(toFriendRequest);
+}
+
+async function invitations(): Promise<HomeInvitation[]> {
+  return (await getPendingInvites()).map(toInvitation);
 }
 
 /** The reader's streak and last days (#148). */
@@ -139,6 +144,8 @@ export const home = {
   bedside,
   groups,
   requests,
+  friendRequests,
+  invitations,
   streak,
   trending,
   answerFriendRequest,

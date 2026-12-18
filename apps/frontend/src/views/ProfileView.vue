@@ -14,6 +14,7 @@ import RecapCard from '@/components/profile/RecapCard.vue';
 import ReadingTime from '@/components/profile/ReadingTime.vue';
 import BookShelf from '@/components/profile/BookShelf.vue';
 import ReviewList from '@/components/profile/ReviewList.vue';
+import ReadingGoals from '@/components/profile/ReadingGoals.vue';
 import ReadingStreak from '@/components/profile/ReadingStreak.vue';
 import { mockProfile } from '@/mocks/profile';
 import {
@@ -263,6 +264,7 @@ onMounted(async () => {
         <FriendsList class="top-rule" />
         <RecapCard class="top-rule" :recap="recap" />
         <RecapCard v-if="yearRecap" class="top-rule" :recap="yearRecap" :show-all="false" />
+        <ReadingGoals class="top-rule" />
       </div>
     </template>
   </main>

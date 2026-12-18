@@ -142,7 +142,9 @@ async function join() {
         </section>
 
         <section v-if="isMember" class="section" aria-labelledby="conversation-title">
-          <h2 id="conversation-title" class="section-title heading-gap">Conversation</h2>
+          <h2 id="conversation-title" class="section-title heading-gap" tabindex="-1">
+            Conversation
+          </h2>
           <GroupChat
             :messages="challenge.messages"
             :me="me"

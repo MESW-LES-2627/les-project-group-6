@@ -130,6 +130,18 @@ A recap is computed on each request from the reader's sessions, finished books a
 | GET | `/me/recaps` | The months and years that are ready, newest first: `200 { monthly: [{ period, kind, booksFinished, countedMinutes, freshStart }], yearly: [...] }`. Each list starts at the sign-up month or year (or an earlier one with activity) and ends at the last one that is over. |
 | GET | `/me/recaps/:period` | One month (`YYYY-MM`) or year (`YYYY`), with `kind` `month` or `year`: `period`, `kind`, `firstDay`, `lastDay`, `freshStart`, `booksFinished` (`[{ id, title, authors, coverUrl, finishedOn, rating }]`, oldest first), `pagesRead`, `countedMinutes`, `readingDays`, `readingDates`, `longestStreak`, `longestSessionMinutes`, `averageRating` (one decimal or `null`), `topRatedBook`, `challengesJoined` (finished challenges the reader took part in that ended in the period), `challengesWon` (those of them with the reader on top, ties included, top score above 0) and `badges`. A month or year that is not over is `404`; a malformed period is `400`. |
 
+### Reading goals (`features/reading/goal/reading-goal-routes.ts`, #263, F-READ-05)
+
+The signed-in reader's private yearly goals: at most one in `books` and one in `minutes` per year, so at most two a year. A goal is `{ id, year, metric, target, progress, createdAt, updatedAt }`. It stores only the `target` (a whole number from 1 to 1,000,000); `progress` is worked out on every read, so no other module has to update it: for `books`, the books marked finished with a `finished_on` day in that year; for `minutes`, the counted minutes of the sessions that ended in that year (UTC years). A goal of another reader answers `404`, and a malformed id `400`.
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/profile/goals?year=` | Lists the reader's goals, newest year first and `books` before `minutes`; `year` keeps only that year (a non-year is `400`). |
+| POST | `/profile/goals` | Creates a goal (`metric` `books` or `minutes`, `target`) and returns it (`201`). The year defaults to the current UTC year. A second goal with the same year and metric answers `409 GOAL_EXISTS`. |
+| GET | `/profile/goals/:goalId` | Returns one of the reader's goals. |
+| PUT | `/profile/goals/:goalId` | Changes the goal's `target` (and/or `metric`, `year`) at any time, also once it is reached; at least one field, else `400`. Moving it onto a year and metric that already has a goal answers `409 GOAL_EXISTS`. |
+| DELETE | `/profile/goals/:goalId` | Deletes the goal (`204`). |
+
 ### Profile picture (`features/user/profile-photo-routes.ts`, #251, F-PROF-01)
 
 The reader's own picture, in the public `avatars` bucket (migration `0025`), following the [image upload](#image-uploads-217) flow. `GET /me`, `GET /users/:username`, `GET /users`, `GET /me/friends` and the challenge and book club standings carry `photoUrl`, `null` to show the initials.
@@ -159,6 +171,18 @@ The home page's "From your circle" feed. Only the reader's accepted friends are 
 | Method | Path | Description |
 |---|---|---|
 | GET | `/me/activity` | Friends' events, newest first: `200 { events: [{ id, kind, occurredAt, actor: { id, username, displayName, photoUrl }, book: { id, title, coverUrl }, rating }], nextCursor }`. Optional `limit` (1 to 50, default 10) and `cursor` (the previous page's `nextCursor`, keyset pagination); `nextCursor` is `null` on the last page. A malformed cursor or limit is `400`. |
+
+### In-app notifications (#200, F-NOT-01)
+
+The inbox belongs to the signed-in reader. New friend requests, group invitations, and newly saved user messages can create entries. Each recipient gets at most one entry per event. The inbox carries the sender and group labels but omits chat text and attachments.
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/me/notifications` | Returns `{ items, nextCursor }` with up to 30 entries, newest first. Each entry has `id`, `kind` (`friend-request`, `group-invite`, or `chat-message`), `sourceId`, nullable `actorName`, `groupId`, `groupName`, ISO `createdAt`, and nullable ISO `readAt`. Pass `?before=<nextCursor>` for older entries. An unknown or another reader's cursor returns `404`. |
+| GET | `/me/notifications/unread-count` | Returns `{ count }` for the reader's entries where `readAt` is null. |
+| PATCH | `/me/notifications/:id/read` | Marks an entry read and returns `{ readAt }`. Repeated calls return the original read timestamp. An unknown or another reader's notification returns `404`. |
+
+The bell refreshes every 10 seconds in the foreground and on window focus. Opening an entry marks it read before navigating. Friend requests open `/home?friendRequest=<sourceId>`. Invitations open `/groups?invite=<sourceId>`, including for invite-only groups, and reuse the pending invite actions. Chat entries open `/groups/<groupId>#conversation-title`.
 
 ### Challenge groups (`features/groups/challenge/challenge-group-routes.ts`)
 
@@ -276,6 +300,8 @@ The chat uses **Socket.IO** on the same host and port as the HTTP API. The socke
 2. It opens the socket and emits `group:join`. Rooms are lost when the connection drops, so the client joins again on every `connect`.
 3. After each successful join, the client fetches what it missed with `GET ...?after=<last seq>`.
 4. New messages, edits and deletions arrive as `message:new` / `message:edited` / `message:deleted`. The client dedupes by `id` and `clientId` (its own sends) and orders by `seq`; an edit replaces the stored item with the same `id`.
+
+For in-app notifications, a chat is open while any authenticated tab has joined that group's room. The chat component joins when it mounts and disconnects on unmount. Leaving a group removes all of the reader's tabs from that room. An open chat in another group has no effect. The server checks room membership when saving a new user message and skips the sender and readers already in that room. System messages, edits and send retries do not create inbox entries.
 
 ## Frontend routes (Vue Router)
 

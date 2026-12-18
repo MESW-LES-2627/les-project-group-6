@@ -38,6 +38,10 @@ import type { IReviewRepository } from '../features/review/review-repository.js'
 import type { ReviewQuery } from '../features/review/review-query.js';
 import { reviewRoutes } from '../features/review/review-routes.js';
 import { ReviewService } from '../features/review/review-service.js';
+import { ReadingGoalProgress } from '../features/reading/goal/goal-progress.js';
+import type { IReadingGoalRepository } from '../features/reading/goal/reading-goal-repository.js';
+import { readingGoalRoutes } from '../features/reading/goal/reading-goal-routes.js';
+import { ReadingGoalService } from '../features/reading/goal/reading-goal-service.js';
 import { readingStatusRoutes } from '../features/reading/status/reading-status-routes.js';
 import { ReadingStatusService } from '../features/reading/status/reading-status-service.js';
 import type { IChallengeGroupRepository } from '../features/groups/challenge/challenge-group-repository.js';
@@ -54,6 +58,8 @@ import type { ClubProgressQuery } from '../features/groups/book-club/club-progre
 import type { IFriendRepository } from '../features/social/friend/friend-repository.js';
 import { friendRoutes } from '../features/social/friend/friend-routes.js';
 import { FriendService } from '../features/social/friend/friend-service.js';
+import type { NotificationRepository } from '../features/social/notifications/notification-repository.js';
+import { notificationRoutes } from '../features/social/notifications/notification-routes.js';
 import { FriendsReadingNowService } from '../features/social/friend/friends-reading-now.js';
 import { friendsReadingNowRoutes } from '../features/social/friend/friends-reading-now-routes.js';
 import type { IGroupInviteRepository } from '../features/groups/invite/group-invite-repository.js';
@@ -115,6 +121,8 @@ export interface ApiDependencies {
   readingSessionRepository?: IReadingSessionRepository;
   readingActivityQuery?: ReadingActivityQuery;
   readingProgressQuery?: ReadingProgressQuery;
+  /** The reader's yearly goals (#263, F-READ-05). */
+  readingGoalRepository?: IReadingGoalRepository;
   reviewRepository?: IReviewRepository;
   reviewQuery?: ReviewQuery;
   /** Friends' activity feed on the home page (F-SOC-03). */
@@ -126,6 +134,7 @@ export interface ApiDependencies {
   standingsQuery?: StandingsQuery;
   groupRosterRepository?: IGroupRosterRepository;
   friendRepository?: IFriendRepository;
+  notificationRepository?: NotificationRepository;
   groupInviteRepository?: IGroupInviteRepository;
   /** Members' requests for their reader-added books to count in a challenge (#178). */
   groupBookRepository?: IGroupBookRepository;
@@ -284,7 +293,25 @@ export class ApiBuilder {
 
   /** Reading: library entries (status and progress) and timed sessions; both feed the streak. */
   withReading(): this {
-    const { bookRepository, readingStatusRepository, readingSessionRepository } = this.deps;
+    const {
+      bookRepository,
+      readingStatusRepository,
+      readingSessionRepository,
+      readingGoalRepository,
+      readingActivityQuery,
+      readingProgressQuery,
+    } = this.deps;
+    // Yearly goals: progress comes from the Reading context's read ports (#263).
+    if (readingGoalRepository && readingActivityQuery && readingProgressQuery) {
+      this.protectedRoutes.use(
+        readingGoalRoutes(
+          new ReadingGoalService(
+            readingGoalRepository,
+            new ReadingGoalProgress(readingActivityQuery, readingProgressQuery),
+          ),
+        ),
+      );
+    }
     if (!bookRepository) return this;
     const streakListeners = this.streaks ? [this.streaks] : [];
     const statuses = readingStatusRepository
@@ -329,6 +356,7 @@ export class ApiBuilder {
       bookClubRepository,
       bookPollRepository,
       clubProgressQuery,
+      chatNotifier,
     } = this.deps;
 
     // Who reacts when an admin creates a group, starts a round or opens a vote
@@ -408,7 +436,14 @@ export class ApiBuilder {
     }
     if (groupRosterRepository) {
       this.protectedRoutes.use(
-        groupMembershipRoutes(new GroupMembershipService(groupRosterRepository, joinListeners)),
+        groupMembershipRoutes(
+          new GroupMembershipService(
+            groupRosterRepository,
+            joinListeners,
+            undefined,
+            (reader, group) => chatNotifier?.leave(reader.value, group.value),
+          ),
+        ),
       );
     }
     if (groupRosterRepository && this.images) {
@@ -419,7 +454,7 @@ export class ApiBuilder {
     return this;
   }
 
-  /** Social: friends, their activity feed and what they are reading now. */
+  /** Social: notifications, friends, their activity feed and what they are reading now. */
   withSocial(): this {
     const {
       friendRepository,
@@ -427,7 +462,10 @@ export class ApiBuilder {
       activityQuery,
       readingSessionRepository,
       bookRepository,
+      notificationRepository,
     } = this.deps;
+    if (notificationRepository)
+      this.protectedRoutes.use(notificationRoutes(notificationRepository));
     if (!friendRepository) return this;
     if (userRepository) {
       this.protectedRoutes.use(friendRoutes(new FriendService(friendRepository, userRepository)));

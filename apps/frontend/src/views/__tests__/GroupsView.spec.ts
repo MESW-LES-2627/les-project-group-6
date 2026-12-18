@@ -1,6 +1,7 @@
-// @req F-GRP-01
+// @req F-GRP-01 F-NOT-01
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createMemoryHistory, createRouter } from 'vue-router';
 
 import router from '@/router';
 import type {
@@ -108,6 +109,40 @@ function useGroups() {
 describe('GroupsView', () => {
   afterEach(() => {
     vi.resetAllMocks();
+  });
+
+  it('focuses the specific invite even before the group is in the reader’s list', async () => {
+    getUserGroups.mockResolvedValue([]);
+    getUserBookClubs.mockResolvedValue([]);
+    getPendingInvites.mockResolvedValue([{ ...invite, id: 'other' }, invite]);
+    answerInvite.mockResolvedValue({} as ApiGroupInvite);
+    const navigation = createRouter({
+      history: createMemoryHistory(),
+      routes: router.options.routes,
+    });
+    await navigation.push({ name: 'groups', query: { invite: invite.id } });
+    const wrapper = mount(GroupsView, {
+      global: { plugins: [navigation] },
+      attachTo: document.body,
+    });
+    try {
+      await flushPromises();
+      expect(wrapper.findAll('article')).toHaveLength(0);
+      const target = wrapper.get(`#group-invite-${invite.id}`);
+      expect(document.activeElement).toBe(target.element);
+      await target.get('button').trigger('click');
+      await flushPromises();
+      expect(answerInvite).toHaveBeenCalledWith(invite.id, 'accept');
+
+      getPendingInvites.mockResolvedValue([]);
+      await navigation.push({ name: 'groups', query: { invite: 'removed' } });
+      await flushPromises();
+      const status = wrapper.get('#group-invite-status');
+      expect(status.text()).toBe('This invitation is no longer pending.');
+      expect(document.activeElement).toBe(status.element);
+    } finally {
+      wrapper.unmount();
+    }
   });
 
   it('shows the plate and the reader groups from the API by status', async () => {

@@ -53,14 +53,10 @@ export class FriendService {
       throw new InvalidValueError('One or both user IDs are not valid users');
     }
 
-    const existing = await this.friends.findBetween(requester, target);
-    if (existing?.isOpen) {
-      return { outcome: 'no_changes', friendship: existing };
-    }
-
-    const friendship = Friendship.request(requester, target, this.now());
-    await this.friends.save(friendship);
-    return { outcome: 'ok', friendship };
+    const { friendship, created } = await this.friends.createRequest(
+      Friendship.request(requester, target, this.now()),
+    );
+    return { outcome: created ? 'ok' : 'no_changes', friendship };
   }
 
   /**
