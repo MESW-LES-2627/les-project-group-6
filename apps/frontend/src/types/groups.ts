@@ -35,6 +35,20 @@ export interface GroupSummary {
   coverUrl?: string | null;
 }
 
+/** A public group the reader can join, as the groups page's discovery list shows it. */
+export interface DiscoverableGroup {
+  id: string;
+  name: string;
+  kind: GroupKind;
+  memberCount: number;
+  /** The group's uploaded cover; null or absent shows the default cover */
+  coverUrl?: string | null;
+  /** When the challenge or the current round runs, ready to show. */
+  dates: string;
+  /** Short line about the challenge metric or the club's round. */
+  detail: string;
+}
+
 export interface GroupInvitation {
   id: string;
   name: string;

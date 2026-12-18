@@ -16,7 +16,7 @@ A running record of project work and decisions for iteration 4, with the newest 
 | Code smells ([design.md §6](../../design.md#6-existing-code-smells-and-possible-refactorings)) | 6.1 to 6.6 fixed: streak as an observer, `DatePeriod`, `MembershipList`, `Friendship.relationTo`, `Username.parse`. Still open: long constructor parameter lists in the services and the router |
 | Image uploads (#217, F-GRP-01, F-BOOK-02, F-GRP-02) | Buckets (migration `0022`), signed-upload endpoints, the `ImageStorage` port, migration `0023` (`groups.cover_url`, `group_messages.image_path`) and the UI (chat pictures, group covers, manual book cover) are built. Not yet tried against a real Supabase project |
 | Friends list (#185, F-SOC-01) | A section on `/profile` lists the reader's accepted friends with name and username, opens each profile and removes a friend; an empty state points to Explore. The Friends tab and `/friends` route are gone. Deterministic Playwright checks cover all four scenarios |
-| Group privacy (F-GRP-01) | Built: the creator chooses Public or Invite only (default), migration `0027` stores it with `invite-only` for existing groups, public groups open to any signed-in reader and accept a join; the group page shows who can join and offers "Join this group" |
+| Group privacy (F-GRP-01) | Built: the creator chooses Public or Invite only (default), migration `0027` stores it with `invite-only` for existing groups, public groups open to any signed-in reader and accept a join; the groups page discovers public groups with a name search, the group page shows who can join and offers "Join this group" |
 | Book moderation (#180, #181, F-BOOK-02) | Implemented on `feat/book-moderation` (not merged): [ADR-0007](../../architecture/adr/0007-moderation-of-manually-added-books.md) accepted without the AI check. Moderation states, automatic checks (duplicate title, ISBN against Open Library), platform admin queue page and the creator's badge |
 | In-app notifications (#200, F-NOT-01) | Built locally. The header inbox shows friend requests, group invitations, and new messages from chats the reader does not have open. Read state persists. Staging verification is pending. |
 | Personal reading goals (#263, F-READ-05) | Built: `reading_goals` table (migration `0031`), `/profile/goals` routes with live progress, and the goals section on the profile and Home (add, edit, delete); the Home goals mock is gone |
@@ -33,7 +33,7 @@ A running record of project work and decisions for iteration 4, with the newest 
 - #217: files uploaded but never saved stay in the buckets; add a cleanup job if they pile up.
 - #217: add `SUPABASE_SERVICE_ROLE_KEY` to the backend's Render environment on staging and production (the backend needs it to upload).
 - #251: apply migration `0025` to staging and production, then try a picture upload end to end.
-- Group privacy: apply migration `0027` to staging and production, and decide whether public groups need a discovery list (the current change only opens a group the reader already has the link to).
+- Group privacy: apply migration `0027` to staging and production.
 - Apply migration `0022` to staging: [`backend-cd-stg.yml`](../../../.github/workflows/backend-cd-stg.yml) does not run migrations, only production CD does.
 - #219: run the TypeScript backfill after releasing the badge migration and backend.
 - #254: add `badge-earned` events to the friends' feed (a third `union all` branch in `DrizzleActivityQuery` and a new `kind`).
@@ -402,6 +402,12 @@ Applied the opportunities found by the [`decoupling-patterns`](../../../.claude/
 - **Code:** [`WelcomeView.vue`](../../../apps/frontend/src/views/WelcomeView.vue), [`services/onboarding.ts`](../../../apps/frontend/src/services/onboarding.ts), the `/welcome` route and the guard in [`router/index.ts`](../../../apps/frontend/src/router/index.ts), and `?mode=signup` in [`LoginView.vue`](../../../apps/frontend/src/views/LoginView.vue).
 - **Tests:** frontend 857 passing, 97.2% line coverage. New specs for the flag, the story and the guard, plus [`e2e/welcome.spec.ts`](../../../apps/frontend/e2e/welcome.spec.ts) (first visit to sign-up, shown once, Skip).
 
+### 2026-12-16: Public group discovery and joining (#241, F-GRP-01)
+
+- **Backend:** `GET /groups/discover` lists public challenges and book clubs the reader is not a member of, newest first, with kind, member count and dates. Both Drizzle repositories exclude invite-only groups and groups the reader belongs to; the service drops completed public challenges. Optional `q` searches by name (case-insensitive, wildcards escaped). A public group is joined through the existing `POST /groups/:id/join`, and standings already count reading only from the member's `joinedAt` through `memberWindows`. [API routes](../../architecture/api_routes.md#group-discovery-featuresgroupsgroupgroup-discovery-routests-241)
+- **Frontend:** [`GroupsView.vue`](../../../apps/frontend/src/views/GroupsView.vue) adds a "Discover public groups" section with a name search and [`DiscoverableGroupCard.vue`](../../../apps/frontend/src/components/groups/DiscoverableGroupCard.vue), which shows kind, member count, dates and a Join button. Joining refreshes the reader's groups and removes the card from discovery. Discovery loads independently so an error does not hide the reader's own groups.
+- **Tests:** unit [`group-discovery.test.ts`](../../../apps/backend/tests/unit/group-discovery.test.ts), integration [`group-discovery-api.test.ts`](../../../apps/backend/tests/integration/group-discovery-api.test.ts) (needs a live PostgreSQL), frontend [`GroupsView.spec.ts`](../../../apps/frontend/src/views/__tests__/GroupsView.spec.ts) and the API client spec. Tagged `F-GRP-01`.
+
 ### 2026-12-17: Verify the notifications-only upgrade (#219, PR #276)
 
 - The branch owner verified that staging has the notifications table, with no badge award table or journal entry for the original badge migration. This confirms that the consolidated migration `0031` is the release path after notifications.
@@ -442,6 +448,11 @@ Applied the opportunities found by the [`decoupling-patterns`](../../../.claude/
 - **Decision: per-item privacy is a separate story.** The account menu's "Privacy" item stays as it was. A privacy page with "only me / friends / everyone" per item (books, stats, reviews, activity, reading now, search) needs a new table and a check in every place that shows a reader's data, so it is about an 8 and is left for its own issue.
 - **Auth service:** `usesPassword()` and `changePassword(current, next)` in [`auth.ts`](../../../apps/frontend/src/services/auth.ts), with clear messages for a wrong current password, the same password and a weak one.
 - **Tests:** tagged `F-PROF-01 F-PROF-02 F-AUTH-02`: [`SettingsView.spec.ts`](../../../apps/frontend/src/views/__tests__/SettingsView.spec.ts) (current values, only the changes sent, empty name, server error, password change, wrong password, checks before sending, Google accounts), the auth spec (6 new tests on the Supabase calls), the account menu link and a router test that `/settings` is not public. Frontend 857 pass.
+
+### 2026-12-17: Public group search at the top of Groups
+
+- Moved the "Discover public groups" section, including its name search, to the top of [`GroupsView.vue`](../../../apps/frontend/src/views/GroupsView.vue). Readers no longer scroll past their own groups to find the search; the discovery list now comes before invites and the reader's groups. Discovery loading and join errors stay independent, so they never hide the reader's own groups.
+- **Tests:** [`GroupsView.spec.ts`](../../../apps/frontend/src/views/__tests__/GroupsView.spec.ts) checks that the search section is the first content of the page column, even when there are pending invites.
 
 ### 2026-12-17: Who can see each part of a profile (#287, F-PROF-02)
 
