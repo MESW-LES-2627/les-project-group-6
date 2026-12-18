@@ -1214,3 +1214,21 @@ Leave changes local for review.
 #### Explanation of Changes
 
 Extended the existing reading time component and typed statistics client with the backend's personal reading-speed response. The owner's profile presents the display value or remaining-session hint and uses its existing loading and error states. The route requests fresh statistics on return from a reading session. Added tests for the speed, wording, loading, errors, API response, navigation refresh and privacy, and updated the README files, API documentation and iteration log.
+
+### 2026-12-17: Profile links open books, folders and challenges (#283)
+
+- **Date:** 2026-12-17
+- **Author:** Vasco Gonçalves
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** frontend, testing
+
+#### Prompt
+
+```text
+You are going to fix the links in the profile page that are supposed to lead to other tabs. Meaning the Challanges, books and folders. The endpoints and pages are already created, only route the links to the correct page on the app.
+```
+
+#### Explanation of Changes
+
+Turned the profile's shelf books, folder cards and "See challenges" into router links to the book page, the library on that folder (`/library?folder=<id>`, which the library page now reads) and the groups page, and "New folder" into a link to the library with its create form open (`/library?newFolder=1`); with tests for each link and for opening the library on a folder. [Iteration log](log.md#2026-12-17-profile-links-open-books-folders-and-challenges-283)

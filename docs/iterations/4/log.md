@@ -425,6 +425,13 @@ Applied the opportunities found by the [`decoupling-patterns`](../../../.claude/
 - Added tests for available and unavailable speed, singular and plural hints, loading, errors, profile navigation after a session, and visibility. [Owner profile tests](../../../apps/frontend/src/views/__tests__/ProfileView.spec.ts) · [Reader profile tests](../../../apps/frontend/src/views/__tests__/UserView.spec.ts)
 - `make check APP=frontend` passed with 846 frontend tests. The 16 deterministic desktop and mobile Chromium session tests also passed, including finishing a session and returning through the Done button to the updated speed. [Browser tests](../../../apps/frontend/e2e/continue-session.spec.ts)
 
+### 2026-12-17: Profile links open books, folders and challenges (#283)
+
+- **Issue:** [#283](https://github.com/MESW-LES-2627/les-project-group-6/issues/283) created and assigned to Vasco (estimate 1). The profile's shelf books, folder cards and "See challenges" used `href="#"` and did nothing.
+- **Fix:** they are now `RouterLink`s to pages that already existed: a shelf book opens its book page (`/library/:bookId`, [`BookShelf.vue`](../../../apps/frontend/src/components/profile/BookShelf.vue)), a folder card opens the library on that folder (`/library?folder=<id>`, [`FolderList.vue`](../../../apps/frontend/src/components/profile/FolderList.vue)) "See challenges" opens `/groups` ([`ChallengesSummary.vue`](../../../apps/frontend/src/components/profile/ChallengesSummary.vue)), and the "New folder" tile, which emitted an event nobody handled, opens the library with its New folder form open and focused (`/library?newFolder=1`, [`LibrarySidebar.vue`](../../../apps/frontend/src/components/library/LibrarySidebar.vue)), so folders are still created in one place. No backend change.
+- **Decision:** the library page reads `?folder=` to select that folder and `?newFolder=1` to open the create form ([`LibraryView.vue`](../../../apps/frontend/src/views/LibraryView.vue)), so a folder can be linked from anywhere; an id that is not one of the reader's folders shows the whole library. Rejected: opening the folder through shared state between the two pages, which is lost on reload and cannot be bookmarked.
+- **Tests:** one per link (where it points), a new [`ChallengesSummary.spec.ts`](../../../apps/frontend/src/components/profile/__tests__/ChallengesSummary.spec.ts), and library tests (open on a folder, unknown folder, New folder form open and focused); the library spec now signs in with the fake session so the login guard lets a direct link through. Frontend 848 pass, tagged `F-PROF-01`.
+
 ### 2026-12-18: Merge main into the secret badges branch (#244, PR #281)
 
 - After #276 merged, main's `0032_reading_badges` took index `0032`, and #281's `0032_secret_badge_session_index` had an older journal time (`1797497180478` against `1797548340981`), so production's migrate would have skipped it silently. Took main's journal and snapshots, removed the old file and ran `pnpm db:generate --name secret_badge_session_index`, which gave [`0033_secret_badge_session_index`](../../../apps/backend/src/database/migrations/0033_secret_badge_session_index.sql) with a newer time. It uses `CREATE INDEX IF NOT EXISTS`, so a database that already ran the old `0032` is not broken.
@@ -434,3 +441,8 @@ Applied the opportunities found by the [`decoupling-patterns`](../../../.claude/
 
 - Merged main (badges, secret badges, monthly and yearly recaps, welcome story) into `feat/242-reading-speed`. The profile keeps main's loaders with this branch's `loadReadingStats()` name, so badges, recaps and reading speed all load.
 - `readingSpeed` is now required in `ApiReadingStats`, so the three recap tests in [`ProfileView.spec.ts`](../../../apps/frontend/src/views/__tests__/ProfileView.spec.ts) that mocked the stats without it got the field; without it the frontend type check and build failed.
+
+### 2026-12-18: Merge main into the profile links branch (#283, PR #284)
+
+- Merged main (badges, secret badges, monthly and yearly recaps, welcome story, reading speed) into `feat/profile-links`. Only the two logs conflicted; both sides' code was kept.
+- #242's test "fetches updated statistics when returning to the profile after a reading session" builds its own router without the `book-detail` and `groups` routes, which the profile now links to, so the profile did not render in it. Added both routes to that test's router in [`ProfileView.spec.ts`](../../../apps/frontend/src/views/__tests__/ProfileView.spec.ts).

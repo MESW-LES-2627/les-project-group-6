@@ -440,6 +440,8 @@ describe('ProfileView reading statistics', () => {
         { path: '/profile', name: 'profile', component: ProfileView },
         { path: '/session/:bookId', name: 'active-session', component: placeholder },
         { path: '/library', name: 'library', component: placeholder },
+        { path: '/library/:bookId', name: 'book-detail', component: placeholder },
+        { path: '/groups', name: 'groups', component: placeholder },
         { path: '/explore', name: 'explore', component: placeholder },
       ],
     });
