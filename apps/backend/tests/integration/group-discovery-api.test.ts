@@ -30,6 +30,7 @@ interface DiscoverableGroup {
     startDate: string;
     endDate: string;
     winMetric: string;
+    metricGoal: number;
     status: string;
   } | null;
   round: { number: number; startDate: string; deadline: string } | null;
@@ -166,6 +167,7 @@ describe('Public group discovery API', () => {
       startDate: isoDay(-2),
       endDate: isoDay(7),
       winMetric: 'minutes',
+      metricGoal: 0,
       status: 'active',
     });
     assert.strictEqual(found[1]!.id, open.id);

@@ -258,7 +258,21 @@ function rematch(group: GroupSummary) {
         </template>
       </section>
 
-      <section v-if="invites.length" class="invites" aria-label="Invitations">
+      <section v-if="invites.length || inviteTarget" class="invites" aria-label="Invitations">
+        <p
+          v-if="inviteTarget && !message && !invites.some(({ id }) => id === inviteTarget)"
+          id="group-invite-status"
+          tabindex="-1"
+          role="status"
+        >
+          {{
+            inviteState === 'loading'
+              ? 'Loading the invitation…'
+              : inviteState === 'error'
+                ? 'Could not load the invitation.'
+                : 'This invitation is no longer pending.'
+          }}
+        </p>
         <ul>
           <li
             v-for="invite in invites"
