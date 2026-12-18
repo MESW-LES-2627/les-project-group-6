@@ -493,4 +493,4 @@ Built in parts, one sub-issue at a time, each tested before the next: [#288](htt
 
 ### 2026-12-18: Iteration 4 claim
 
-- Wrote the [claim](CLAIM.md) in the Iteration 3 format: sprint summary, permalinks on tag `iter-4` (retrospective, logs, design report and the Iteration 4 diagrams) and the CI/CD pipelines. The `iter-4` tag must be created on the commit that includes it.
+- Wrote the [claim](CLAIM.md) in the Iteration 3 format: permalinks on tag `iter-4` (retrospective, logs, design report and the Iteration 4 diagrams) and the CI/CD pipelines. The `iter-4` tag must be created on the commit that includes it.
