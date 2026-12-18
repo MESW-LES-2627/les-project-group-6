@@ -27,9 +27,20 @@ Wiring: [`apps/backend/src/api/api-builder.ts`](../../apps/backend/src/api/api-b
 | POST | `/me` | Token only | Creates the signed-in reader's `users` row (`username`, `displayName`, `timezone`); `409 USERNAME_TAKEN` if taken. |
 | GET | `/me` | Token + profile | Returns the signed-in reader's profile with the live streak (`streakType`, `currentStreak`, `longestStreak`, `readToday`) and `isPlatformAdmin` (#180). `currentStreak` is 0 once a whole day was missed (F-READ-04). |
 | GET | `/me/streak` | Token + profile | Returns the signed-in reader's live streak and the last 28 days (`current`, `longest`, `readToday`, `lastReadDate`, `streakType`, `freezesLeft`, `days`). A day is `read` when its sessions add up to 5+ counted minutes or it belongs to the current run of the streak. Every screen (Home, my profile, another reader's profile) gets this same shape. |
+| GET | `/me/badges` | Token + profile | Lists seven visible badges and three secret badge slots for the signed-in reader. Visible and unlocked entries have `id`, `name`, `description`, `progress`, `target`, `unit` and `earnedAt` (an ISO timestamp or `null`). Unlocked secrets also have `icon` and `iconUrl` (an SVG image data URL). A locked secret has only an opaque `id`, `name: "???"` and `earnedAt: null`. |
 | PATCH | `/me` | Token + profile | Updates the reader's `displayName`, `timezone`, `bio` (F-PROF-01: at most 160 characters, trimmed; empty or `null` clears it; longer is `400`) and/or `profileVisibility` (`public` or `private`, anything else is `400`; F-PROF-02), returning the updated profile with streak data. |
 | GET | `/users?q=` | Token + profile | Searches readers by username or display name (F-SOC-02, F-EXP-01). Strips `@`, matches case-insensitively, returns at most 20 matching reader cards (`id`, `username`, `displayName`, `photoUrl`, `bio`, `profileVisibility`). |
-| GET | `/users/:username` | Token + profile | Returns another reader's profile by username (case-insensitive, `@` stripped). Enforces privacy (F-PROF-02), includes reading stats when visible (`streak`, the same object as `GET /me/streak` with the reader's 28-day calendar, or `null` when hidden; `books`, their library entries in progress and finished with `folderIds` and `tagIds` emptied, or `null` when hidden; `totalMinutes`, `sessionsCount`), and returns friendship status with the caller (`none`, `pending_sent`, `pending_received`, `friends`, `self`). A hidden profile (private and the caller is not a friend) shows only the name, username and picture: `bio`, `streak` and `books` are `null` and the stats are `0`. |
+| GET | `/users/:username` | Token + profile | Returns a reader's profile by username (case-insensitive, `@` stripped). Visible profiles include `streak` (same shape as `GET /me/streak`), `books` (library entries in progress and finished with empty `folderIds` and `tagIds`), `totalMinutes`, `sessionsCount`, and earned `badges` (`id`, `name`, `description`, `earnedAt`). The friendship status is `none`, `pending_sent`, `pending_received`, `friends` or `self`. A hidden profile has `null` for `bio`, `streak`, `books` and `badges`, and `0` for the stats (F-PROF-02). |
+
+### Profile badges (#219, F-GAM-01)
+
+`/profile` reads `GET /me/badges`. Earned badges show the UTC calendar date from `earnedAt`. Unearned visible badges show `description` and progress such as `4/7 days` from `progress`, `target` and `unit`. Locked secret badges use the API's opaque key and `???` label with a generic lock icon. Earned secret cards display the API's image from `iconUrl` and the unlock condition from `description`.
+
+Secret badges (#244) unlock when a saved active timer is completed by the backend after release, using the persisted session end and reader timezone. Each unlocked secret reports one qualifying session (`progress: 1`, `target: 1`, `unit: "sessions"`). It uses the real badge ID and the saved session end time as `earnedAt`. Later sessions preserve that timestamp. Comeback uses the latest earlier completed session, including history saved before release.
+
+`/users/:username` reads `badges` from the existing profile response. Visible profiles receive earned awards only. The view uses the same earned cards as the owner, including `iconUrl` and `description` for earned secret badges. The section has an empty state for `[]`. Profiles with `isVisible: false` omit the section.
+
+Badge eligibility and thresholds are defined in the backend. A qualifying reading status, session or streak save commits its new awards in the same transaction. The release backfill uses the seven visible badge rules and leaves secret slots locked until a qualifying timer is completed. See the [release command](../../README.md#production-deploy-and-versions).
 
 ### Books (`features/book/book-routes.ts`)
 
@@ -166,7 +177,7 @@ The reader's own picture, in the public `avatars` bucket (migration `0025`), fol
 
 ### Friends' activity (`features/social/activity/activity-routes.ts`, #254, F-SOC-03)
 
-The home page's "From your circle" feed. Only the reader's accepted friends are included (enforced in the backend); a friend always passes `CanViewProfile`, so a private profile does not hide a friend's events, and strangers' events never show even when their profile is public. Events of reader-added books (#178) are left out. There are no badges yet, so the kinds are `review-added` (when the review was written, with `rating`) and `book-finished` (when the finished status was last saved).
+The home page's "From your circle" feed includes events from accepted friends. A friend passes `CanViewProfile` even with a private profile. The feed covers public books and supports `review-added` (when the review was written, with `rating`) and `book-finished` (when the finished status was last saved).
 
 | Method | Path | Description |
 |---|---|---|
@@ -319,9 +330,9 @@ Defined in [`apps/frontend/src/router/index.ts`](../../apps/frontend/src/router/
 | `/groups` | `groups` | Signed in | Lists the reader's challenges and book clubs, plus pending invites. |
 | `/groups/new` | `group-create` | Signed in | Creates a challenge or a book club. |
 | `/groups/:groupId` | `group-detail` | Signed in | A challenge or book club page, with standings, chat, voting and admin. |
-| `/profile` | `profile` | Signed in | The reader's profile: bookplate, books, folders, reading stats, reviews and friends (with a link to each friend's profile and a remove action; an empty state points to Explore). |
+| `/profile` | `profile` | Signed in | The reader's bookplate, books, folders, reading stats, badge catalogue and progress, reviews, and friends. The friends section links to each friend's profile, includes a remove action and points to Explore when empty. |
 | `/profile/recaps` | `recaps` | Signed in | F-RET-01: a grid of months per year; each month with a recap opens its story, coloured by how much was read. A year that is over has its own recap above its months; the current one says when it arrives. |
 | `/profile/recaps/:period` | `recap` | Signed in | F-RET-01: one month's (`2026-11`) or year's (`2026`) recap told as full-screen plates (time, books, pages, reading days, favourite, wins, summary), or a single "fresh start" plate. A year shows a wall of covers, its reading days per month and the book of the year. No app header; arrows, keys and taps move through it. |
-| `/users/:username` | `user-profile` | Signed in | Another reader's profile, reading activity, and friendship actions. |
+| `/users/:username` | `user-profile` | Signed in | Another reader's profile, reading activity, and friendship actions. Earned badges appear when the viewer can see the profile. |
 | `/admin/moderation` | `moderation` | Platform admin | #180, #181: the moderation queue of reader-added books, with approve and reject. Other readers are sent to `/home`; a "Moderation" link shows in the header for admins only. |
 | `/:pathMatch(.*)*` | `not-found` | Signed in | Not-found page for unknown paths. |

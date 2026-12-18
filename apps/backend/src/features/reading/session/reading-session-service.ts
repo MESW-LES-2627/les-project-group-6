@@ -43,8 +43,8 @@ export interface SessionCompleted {
   endPage: number | null;
 }
 
-// Observer: features that react to a finished session (the library page, the streak,
-// badges) subscribe here instead of being called by this service.
+// Post-commit observers update the library page and streak. The session repository
+// persists session awards in the same transaction as the completed session.
 export interface SessionCompletedListener {
   sessionCompleted(event: SessionCompleted): Promise<void>;
 }
