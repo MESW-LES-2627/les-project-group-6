@@ -300,16 +300,6 @@ Applied the opportunities found by the [`decoupling-patterns`](../../../.claude/
 - The moderation checks now link to each other, as in the GoF book ([design.md §5.2.4](../../design.md#524-checking-books-added-by-hand--chain-of-responsibility), [ADR-0007 amendment](../../architecture/adr/0007-moderation-of-manually-added-books.md)). [`ModerationCheck`](../../../apps/backend/src/features/book/moderation/moderation-chain.ts) is an abstract class with a `next` link: `handle(book)` runs the check and calls `next.handle(book)` only when the book passes. `ModerationChain` was removed; [`ApiBuilder`](../../../apps/backend/src/api/api-builder.ts) links `DuplicateTitleCheck` to `IsbnCatalogCheck` with `setNext`. Behaviour is unchanged: the first check that does not pass ends the chain, and a check that throws still counts as `unknown`. The [class diagram source](../../oop_assets/class_diagram_iteration_4.md) was updated.
 - **Why:** the presentation explains the textbook pattern, where each handler passes the request on. **Rejected:** keeping the list-based chain object (fine, but a variant that needed explaining).
 
-### 2026-12-16: Public group discovery and joining (#241, F-GRP-01)
-
-- **Backend:** `GET /groups/discover` lists public challenges and book clubs the reader is not a member of, newest first, with kind, member count and dates. Both Drizzle repositories exclude invite-only groups and groups the reader belongs to; the service drops completed public challenges. Optional `q` searches by name (case-insensitive, wildcards escaped). A public group is joined through the existing `POST /groups/:id/join`, and standings already count reading only from the member's `joinedAt` through `memberWindows`. [API routes](../../architecture/api_routes.md#group-discovery-featuresgroupsgroupgroup-discovery-routests-241)
-- **Frontend:** [`GroupsView.vue`](../../../apps/frontend/src/views/GroupsView.vue) adds a "Discover public groups" section with a name search and [`DiscoverableGroupCard.vue`](../../../apps/frontend/src/components/groups/DiscoverableGroupCard.vue), which shows kind, member count, dates and a Join button. Joining refreshes the reader's groups and removes the card from discovery. Discovery loads independently so an error does not hide the reader's own groups.
-- **Tests:** unit [`group-discovery.test.ts`](../../../apps/backend/tests/unit/group-discovery.test.ts), integration [`group-discovery-api.test.ts`](../../../apps/backend/tests/integration/group-discovery-api.test.ts) (needs a live PostgreSQL), frontend [`GroupsView.spec.ts`](../../../apps/frontend/src/views/__tests__/GroupsView.spec.ts) and the API client spec. Tagged `F-GRP-01`.
-
-### 2026-12-17: Public group search at the top of Groups
-
-- Moved the "Discover public groups" section, including its name search, to the top of [`GroupsView.vue`](../../../apps/frontend/src/views/GroupsView.vue). Readers no longer scroll past their own groups to find the search; the discovery list now comes before invites and the reader's groups. Discovery loading and join errors stay independent, so they never hide the reader's own groups.
-- **Tests:** [`GroupsView.spec.ts`](../../../apps/frontend/src/views/__tests__/GroupsView.spec.ts) checks that the search section is the first content of the page column, even when there are pending invites.
 ### 2026-12-16: Merge main into the notification branch (#200, F-NOT-01)
 
 - Integrated #200 with main's `ApiBuilder`, modular API client and Home facade. Kept transactional delivery for all three event types and Socket.IO room eviction on group leave. [API builder](../../../apps/backend/src/api/api-builder.ts) · [Notification client](../../../apps/frontend/src/services/api/notifications.ts)
@@ -410,6 +400,12 @@ Applied the opportunities found by the [`decoupling-patterns`](../../../.claude/
 - **Code:** [`WelcomeView.vue`](../../../apps/frontend/src/views/WelcomeView.vue), [`services/onboarding.ts`](../../../apps/frontend/src/services/onboarding.ts), the `/welcome` route and the guard in [`router/index.ts`](../../../apps/frontend/src/router/index.ts), and `?mode=signup` in [`LoginView.vue`](../../../apps/frontend/src/views/LoginView.vue).
 - **Tests:** frontend 857 passing, 97.2% line coverage. New specs for the flag, the story and the guard, plus [`e2e/welcome.spec.ts`](../../../apps/frontend/e2e/welcome.spec.ts) (first visit to sign-up, shown once, Skip).
 
+### 2026-12-16: Public group discovery and joining (#241, F-GRP-01)
+
+- **Backend:** `GET /groups/discover` lists public challenges and book clubs the reader is not a member of, newest first, with kind, member count and dates. Both Drizzle repositories exclude invite-only groups and groups the reader belongs to; the service drops completed public challenges. Optional `q` searches by name (case-insensitive, wildcards escaped). A public group is joined through the existing `POST /groups/:id/join`, and standings already count reading only from the member's `joinedAt` through `memberWindows`. [API routes](../../architecture/api_routes.md#group-discovery-featuresgroupsgroupgroup-discovery-routests-241)
+- **Frontend:** [`GroupsView.vue`](../../../apps/frontend/src/views/GroupsView.vue) adds a "Discover public groups" section with a name search and [`DiscoverableGroupCard.vue`](../../../apps/frontend/src/components/groups/DiscoverableGroupCard.vue), which shows kind, member count, dates and a Join button. Joining refreshes the reader's groups and removes the card from discovery. Discovery loads independently so an error does not hide the reader's own groups.
+- **Tests:** unit [`group-discovery.test.ts`](../../../apps/backend/tests/unit/group-discovery.test.ts), integration [`group-discovery-api.test.ts`](../../../apps/backend/tests/integration/group-discovery-api.test.ts) (needs a live PostgreSQL), frontend [`GroupsView.spec.ts`](../../../apps/frontend/src/views/__tests__/GroupsView.spec.ts) and the API client spec. Tagged `F-GRP-01`.
+
 ### 2026-12-17: Verify the notifications-only upgrade (#219, PR #276)
 
 - The branch owner verified that staging has the notifications table, with no badge award table or journal entry for the original badge migration. This confirms that the consolidated migration `0031` is the release path after notifications.
@@ -450,6 +446,11 @@ Applied the opportunities found by the [`decoupling-patterns`](../../../.claude/
 - **Decision: per-item privacy is a separate story.** The account menu's "Privacy" item stays as it was. A privacy page with "only me / friends / everyone" per item (books, stats, reviews, activity, reading now, search) needs a new table and a check in every place that shows a reader's data, so it is about an 8 and is left for its own issue.
 - **Auth service:** `usesPassword()` and `changePassword(current, next)` in [`auth.ts`](../../../apps/frontend/src/services/auth.ts), with clear messages for a wrong current password, the same password and a weak one.
 - **Tests:** tagged `F-PROF-01 F-PROF-02 F-AUTH-02`: [`SettingsView.spec.ts`](../../../apps/frontend/src/views/__tests__/SettingsView.spec.ts) (current values, only the changes sent, empty name, server error, password change, wrong password, checks before sending, Google accounts), the auth spec (6 new tests on the Supabase calls), the account menu link and a router test that `/settings` is not public. Frontend 857 pass.
+
+### 2026-12-17: Public group search at the top of Groups
+
+- Moved the "Discover public groups" section, including its name search, to the top of [`GroupsView.vue`](../../../apps/frontend/src/views/GroupsView.vue). Readers no longer scroll past their own groups to find the search; the discovery list now comes before invites and the reader's groups. Discovery loading and join errors stay independent, so they never hide the reader's own groups.
+- **Tests:** [`GroupsView.spec.ts`](../../../apps/frontend/src/views/__tests__/GroupsView.spec.ts) checks that the search section is the first content of the page column, even when there are pending invites.
 
 ### 2026-12-18: Merge main into the secret badges branch (#244, PR #281)
 
