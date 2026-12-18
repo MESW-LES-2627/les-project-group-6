@@ -10,6 +10,7 @@ export class GroupMembershipService {
     private readonly rosters: IGroupRosterRepository,
     private readonly listeners: MemberJoinedListener[] = [],
     private readonly now: Clock = () => new Date(),
+    private readonly onMemberLeft?: (userId: UserId, groupId: GroupId) => void,
   ) {}
 
   /**
@@ -39,5 +40,6 @@ export class GroupMembershipService {
     if (!group || !group.isMember(reader)) throw new NotFoundError('Group');
     group.requireCanLeave(reader);
     await this.rosters.removeMember(group.groupId, reader);
+    this.onMemberLeft?.(reader, group.groupId);
   }
 }

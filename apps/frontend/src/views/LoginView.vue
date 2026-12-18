@@ -6,7 +6,8 @@ import { session } from '@/stores/session';
 
 const router = useRouter();
 const route = useRoute();
-const mode = ref<'login' | 'signup'>('login');
+// F-ONB-01: the welcome story's "Create an account" opens the sign-up tab directly.
+const mode = ref<'login' | 'signup'>(route.query.mode === 'signup' ? 'signup' : 'login');
 const login = reactive({ email: '', password: '', remember: false });
 const signup = reactive({ displayName: '', username: '', email: '', password: '' });
 const pending = ref<'login' | 'signup' | null>(null);

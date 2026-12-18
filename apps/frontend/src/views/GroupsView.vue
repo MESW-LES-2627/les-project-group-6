@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
-import { RouterLink } from 'vue-router';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { RouterLink, useRoute } from 'vue-router';
 
 import DiscoverableGroupCard from '@/components/groups/DiscoverableGroupCard.vue';
 import GroupCard from '@/components/groups/GroupCard.vue';
@@ -10,6 +10,7 @@ import PageSkeleton from '@/components/layout/PageSkeleton.vue';
 import {
   answerInvite,
   getDiscoverableGroups,
+  ApiError,
   getPendingInvites,
   getUserBookClubs,
   getUserGroups,
@@ -31,6 +32,12 @@ const loadError = ref('');
 const invites = ref<ApiPendingInvite[]>([]);
 const filter = ref<FilterId>('all');
 const message = ref('');
+const route = useRoute();
+const inviteTarget = computed(() => {
+  const id = route.query.invite;
+  return typeof id === 'string' ? id : null;
+});
+const inviteState = ref<'loading' | 'ready' | 'error'>('loading');
 
 const discoverable = ref<DiscoverableGroup[]>([]);
 const discoveryLoading = ref(true);
@@ -109,13 +116,39 @@ onMounted(async () => {
   } catch {
     loadError.value = 'We could not load your groups. Please refresh the page.';
   }
-  try {
-    invites.value = await getPendingInvites();
-  } catch {
-    invites.value = [];
-  }
   loading.value = false;
 });
+
+watch(
+  inviteTarget,
+  async (id, _previous, onCleanup) => {
+    let current = true;
+    onCleanup(() => {
+      current = false;
+    });
+    message.value = '';
+    inviteState.value = 'loading';
+    try {
+      const pending = await getPendingInvites();
+      if (!current) return;
+      invites.value = pending;
+      inviteState.value = 'ready';
+    } catch {
+      if (!current) return;
+      invites.value = [];
+      inviteState.value = 'error';
+    }
+    if (id) {
+      await nextTick();
+      if (current)
+        (
+          document.getElementById(`group-invite-${id}`) ??
+          document.getElementById('group-invite-status')
+        )?.focus();
+    }
+  },
+  { immediate: true },
+);
 
 async function answer(invite: ApiPendingInvite, choice: 'accept' | 'decline') {
   try {
@@ -129,7 +162,12 @@ async function answer(invite: ApiPendingInvite, choice: 'accept' | 'decline') {
     message.value =
       choice === 'accept' ? `You joined ${invite.groupName}.` : `You declined ${invite.groupName}.`;
   } catch (error) {
-    message.value = (error as Error).message;
+    if (error instanceof ApiError && [404, 409].includes(error.status)) {
+      invites.value = invites.value.filter(({ id }) => id !== invite.id);
+      message.value = 'This invitation is no longer pending.';
+    } else {
+      message.value = (error as Error).message;
+    }
   }
 }
 
@@ -222,7 +260,13 @@ function rematch(group: GroupSummary) {
 
       <section v-if="invites.length" class="invites" aria-label="Invitations">
         <ul>
-          <li v-for="invite in invites" :key="invite.id" class="invite">
+          <li
+            v-for="invite in invites"
+            :id="`group-invite-${invite.id}`"
+            :key="invite.id"
+            class="invite"
+            tabindex="-1"
+          >
             <MemberAvatar :initials="initialsOf(invite.inviterName)" />
             <div class="invite-text">
               <p class="invite-line">

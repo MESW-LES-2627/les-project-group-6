@@ -1,4 +1,12 @@
 import type { ImageBucket } from '../../src/features/image-upload/image.js';
+import type { IReadingGoalRepository } from '../../src/features/reading/goal/reading-goal-repository.js';
+import {
+  GoalTakenError,
+  type GoalMetric,
+  type GoalYear,
+  type ReadingGoal,
+  type ReadingGoalId,
+} from '../../src/features/reading/goal/reading-goal.js';
 import { foldTitle, titleSimilarity } from '../../src/features/book/moderation/title-similarity.js';
 import type { ModerationStatusType } from '../../src/features/book/moderation/moderation-state.js';
 import type { ImageStorage, UploadTicket } from '../../src/features/image-upload/image-storage.js';
@@ -17,6 +25,7 @@ import type {
   ReadingSessionId,
 } from '../../src/features/reading/session/reading-session.js';
 import type {
+  CompletedSessionActivity,
   IReadingSessionRepository,
   ReadingStats,
 } from '../../src/features/reading/session/reading-session-repository.js';
@@ -231,15 +240,16 @@ export class InMemoryReadingSessionRepository implements IReadingSessionReposito
     return [...this.sessions.values()].find((s) => s.userId.equals(userId) && s.isActive) ?? null;
   }
 
-  async findCompletedSessions(
-    userId: UserId,
-    since?: Date,
-  ): Promise<{ endedAt: Date; countedMinutes: number }[]> {
+  async findCompletedSessions(userId: UserId, since?: Date): Promise<CompletedSessionActivity[]> {
     return [...this.sessions.values()]
       .filter(
         (s) => s.userId.equals(userId) && s.endedAt !== null && (!since || s.endedAt >= since),
       )
-      .map((s) => ({ endedAt: s.endedAt!, countedMinutes: s.countedMinutes }))
+      .map((s) => ({
+        endedAt: s.endedAt!,
+        countedMinutes: s.countedMinutes,
+        pagesRead: s.pagesRead,
+      }))
       .sort((a, b) => b.endedAt.getTime() - a.endedAt.getTime());
   }
 
@@ -400,6 +410,17 @@ export class InMemoryFriendRepository implements IFriendRepository {
   private readonly pairs = new Set<string>();
   private readonly friendships = new Map<string, Friendship>();
 
+  async createRequest(
+    friendship: Friendship,
+  ): Promise<{ friendship: Friendship; created: boolean }> {
+    const existing = await this.findBetween(friendship.requesterId, friendship.addresseeId);
+    if (existing?.isOpen) {
+      return { friendship: existing, created: false };
+    }
+    await this.save(friendship);
+    return { friendship, created: true };
+  }
+
   befriend(a: UserId, b: UserId): void {
     this.pairs.add(`${a.value}:${b.value}`);
     this.pairs.add(`${b.value}:${a.value}`);
@@ -457,6 +478,10 @@ export class InMemoryFriendRepository implements IFriendRepository {
 
 export class InMemoryGroupInviteRepository implements IGroupInviteRepository {
   private readonly invites = new Map<string, GroupInvite>();
+
+  async createInvite(invite: GroupInvite): Promise<void> {
+    await this.save(invite);
+  }
 
   async findById(id: InviteId): Promise<GroupInvite | null> {
     return this.invites.get(id.value) ?? null;
@@ -779,5 +804,46 @@ export class InMemoryImageStorage implements ImageStorage {
     return new Map(
       paths.map((p) => [p, `https://storage.test/sign/${bucket}/${p}?ttl=${seconds}`]),
     );
+  }
+}
+
+export class InMemoryReadingGoalRepository implements IReadingGoalRepository {
+  private readonly goals = new Map<string, ReadingGoal>();
+
+  async findById(id: ReadingGoalId): Promise<ReadingGoal | null> {
+    return this.goals.get(id.value) ?? null;
+  }
+
+  async findForUser(userId: UserId, year?: GoalYear): Promise<ReadingGoal[]> {
+    return [...this.goals.values()]
+      .filter((g) => g.isOwnedBy(userId) && (!year || g.year.value === year.value))
+      .sort((a, b) => b.year.value - a.year.value || a.metric.localeCompare(b.metric));
+  }
+
+  async findFor(userId: UserId, year: GoalYear, metric: GoalMetric): Promise<ReadingGoal | null> {
+    return (
+      [...this.goals.values()].find((g) => g.isOwnedBy(userId) && g.covers(year, metric)) ?? null
+    );
+  }
+
+  async add(goal: ReadingGoal): Promise<void> {
+    this.ensureFree(goal);
+    this.goals.set(goal.id.value, goal);
+  }
+
+  async save(goal: ReadingGoal): Promise<void> {
+    this.ensureFree(goal);
+    this.goals.set(goal.id.value, goal);
+  }
+
+  async delete(id: ReadingGoalId): Promise<void> {
+    this.goals.delete(id.value);
+  }
+
+  private ensureFree(goal: ReadingGoal): void {
+    const taken = [...this.goals.values()].some(
+      (g) => !g.id.equals(goal.id) && g.isOwnedBy(goal.userId) && g.covers(goal.year, goal.metric),
+    );
+    if (taken) throw new GoalTakenError(goal.year, goal.metric);
   }
 }

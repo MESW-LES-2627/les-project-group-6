@@ -1,10 +1,12 @@
-// @req F-PROF-01 F-READ-04 F-GRP-04 F-PROF-02 F-SOC-01
+// @req F-PROF-01 F-READ-04 F-GRP-04 F-PROF-02 F-SOC-01 F-GAM-01 F-RET-01 F-READ-05 F-READ-02
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createMemoryHistory, createRouter } from 'vue-router';
 
 import router from '@/router';
 import {
   ApiError,
+  type ApiBadgeCatalogueEntry,
   type ApiChallengeGroup,
   type ApiChallengeGroupDetail,
   type ApiFriend,
@@ -12,6 +14,8 @@ import {
   type ApiMe,
   type ApiProfileReview,
   type ApiReadingStats,
+  type ApiRecap,
+  type ApiRecapList,
   type ApiStreak,
   type ApiUserProfile,
 } from '@/services/api';
@@ -20,6 +24,28 @@ import ProfileView from '../ProfileView.vue';
 
 const getReadingStats = vi.hoisted(() => vi.fn<() => Promise<ApiReadingStats>>());
 const getStreak = vi.hoisted(() => vi.fn<() => Promise<ApiStreak>>());
+const EMPTY_READING_STATS: ApiReadingStats = {
+  totalMinutes: 0,
+  sessionsCount: 0,
+  readingSpeed: {
+    pagesPerMinute: null,
+    displayPagesPerMinute: null,
+    eligibleSessions: 0,
+    additionalSessionsRequired: 5,
+  },
+};
+
+const AVAILABLE_READING_STATS: ApiReadingStats = {
+  totalMinutes: 150,
+  sessionsCount: 5,
+  readingSpeed: {
+    pagesPerMinute: 0.8,
+    displayPagesPerMinute: 0.8,
+    eligibleSessions: 5,
+    additionalSessionsRequired: 0,
+  },
+};
+
 const ME: ApiMe = {
   id: 'me-id',
   email: 'eleanor@example.com',
@@ -33,6 +59,7 @@ const ME: ApiMe = {
 
 const api = vi.hoisted(() => ({
   getMe: vi.fn<() => Promise<ApiMe>>(),
+  getBadges: vi.fn<() => Promise<ApiBadgeCatalogueEntry[]>>(),
   getUserProfile: vi.fn<(username: string) => Promise<ApiUserProfile>>(),
   getUserReviews: vi.fn<(userId: string) => Promise<ApiProfileReview[]>>(async () => []),
   getUserLibrary: vi.fn<() => Promise<ApiLibraryItem[]>>(async () => []),
@@ -42,6 +69,9 @@ const api = vi.hoisted(() => ({
   getFriendList: vi.fn<() => Promise<ApiFriend[]>>(async () => []),
   removeFriend: vi.fn<(userId: string) => Promise<void>>(async () => {}),
   updateMe: vi.fn<(payload: { profileVisibility: 'public' | 'private' }) => Promise<ApiMe>>(),
+  getRecaps: vi.fn<() => Promise<ApiRecapList>>(async () => ({ monthly: [], yearly: [] })),
+  getRecap: vi.fn<(period: string) => Promise<ApiRecap>>(),
+  getReadingGoals: vi.fn<(year?: number) => Promise<unknown[]>>(async () => []),
 }));
 
 vi.mock('@/services/api', async (importOriginal) => ({
@@ -80,6 +110,7 @@ const item = (
 
 beforeEach(() => {
   api.getMe.mockResolvedValue(ME);
+  api.getBadges.mockResolvedValue([]);
   api.getUserProfile.mockResolvedValue({
     bio: 'Usually somewhere between a cup of tea and one more chapter.',
   } as ApiUserProfile);
@@ -91,7 +122,7 @@ describe('ProfileView reader and books', () => {
   });
 
   it('shows the signed-in reader on the bookplate', async () => {
-    getReadingStats.mockResolvedValueOnce({ totalMinutes: 0, sessionsCount: 0 });
+    getReadingStats.mockResolvedValueOnce(EMPTY_READING_STATS);
     const wrapper = mountView();
     await flushPromises();
 
@@ -102,8 +133,106 @@ describe('ProfileView reader and books', () => {
     expect(wrapper.text()).toContain('Public profile');
   });
 
+  it('displays the badge name and earned date on my profile', async () => {
+    const earnedAt = '2026-11-14T00:15:00.000Z';
+    api.getBadges.mockResolvedValueOnce([
+      {
+        id: 'first-book',
+        name: 'First Book',
+        description: 'Finish one book.',
+        earnedAt,
+        progress: 2,
+        target: 1,
+        unit: 'books',
+      },
+    ]);
+
+    const wrapper = mountView();
+    await flushPromises();
+
+    const section = wrapper.get('section[aria-labelledby="achievements-title"]');
+    expect(api.getBadges).toHaveBeenCalledOnce();
+    expect(section.get('h2').text()).toBe('Badges and achievements');
+    expect(section.get('h3').text()).toBe('First Book');
+    expect(section.get('time').text()).toBe('14 Nov 2026');
+    expect(section.get('time').attributes('datetime')).toBe(earnedAt);
+    expect(section.text()).not.toContain('2/1');
+  });
+
+  it('displays the unlock condition and live progress for an unearned badge', async () => {
+    api.getBadges.mockResolvedValueOnce([
+      {
+        id: 'week-warrior',
+        name: 'Week Warrior',
+        description: 'Reach a seven-day reading streak.',
+        earnedAt: null,
+        progress: 4,
+        target: 7,
+        unit: 'days',
+      },
+    ]);
+
+    const wrapper = mountView();
+    await flushPromises();
+
+    const section = wrapper.get('section[aria-labelledby="achievements-title"]');
+    expect(section.get('h3').text()).toBe('Week Warrior');
+    expect(section.text()).toContain('Reach a seven-day reading streak.');
+    expect(section.text()).toContain('4/7 days');
+    expect(section.find('time').exists()).toBe(false);
+  });
+
+  it('uses the opaque secret placeholder with a generic icon and no details', async () => {
+    api.getBadges.mockResolvedValueOnce([
+      { id: 'opaque-slot-a', name: '???', earnedAt: null },
+      { id: 'opaque-slot-b', name: '???', earnedAt: null },
+      { id: 'opaque-slot-c', name: '???', earnedAt: null },
+    ]);
+
+    const wrapper = mountView();
+    await flushPromises();
+
+    const cards = wrapper.findAll('section[aria-labelledby="achievements-title"] li');
+    expect(cards).toHaveLength(3);
+    for (const card of cards) {
+      expect(card.text()).toBe('???');
+      expect(card.get('svg.locked-icon').attributes('aria-hidden')).toBe('true');
+      expect(card.find('img, .note, .progress, time').exists()).toBe(false);
+    }
+  });
+
+  it('shows the icon, condition and earned date supplied by the API after a secret unlocks', async () => {
+    const iconUrl =
+      'data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%2F%3E';
+    const earnedAt = '2026-11-14T00:15:00.000Z';
+    api.getBadges.mockResolvedValueOnce([
+      {
+        id: 'sample-award',
+        name: 'Sample award',
+        description: 'Complete the sample milestone.',
+        icon: 'sample',
+        iconUrl,
+        earnedAt,
+        progress: 1,
+        target: 1,
+        unit: 'sessions',
+      },
+    ]);
+
+    const wrapper = mountView();
+    await flushPromises();
+
+    const card = wrapper.get('section[aria-labelledby="achievements-title"] li.earned');
+    expect(card.get('h3').text()).toBe('Sample award');
+    expect(card.get('img').attributes('src')).toBe(iconUrl);
+    expect(card.text()).toContain('Complete the sample milestone.');
+    expect(card.get('time').text()).toBe('14 Nov 2026');
+    expect(card.get('time').attributes('datetime')).toBe(earnedAt);
+    expect(card.find('.locked-icon, .progress').exists()).toBe(false);
+  });
+
   it('switches the profile to private from the bookplate (F-PROF-02)', async () => {
-    getReadingStats.mockResolvedValueOnce({ totalMinutes: 0, sessionsCount: 0 });
+    getReadingStats.mockResolvedValueOnce(EMPTY_READING_STATS);
     api.updateMe.mockResolvedValueOnce({ ...ME, profileVisibility: 'private' });
     const wrapper = mountView();
     await flushPromises();
@@ -116,7 +245,7 @@ describe('ProfileView reader and books', () => {
   });
 
   it('closes the profile editor once the bio is saved (F-PROF-01)', async () => {
-    getReadingStats.mockResolvedValueOnce({ totalMinutes: 0, sessionsCount: 0 });
+    getReadingStats.mockResolvedValueOnce(EMPTY_READING_STATS);
     api.updateMe.mockResolvedValueOnce({ ...ME, bio: 'New bio' } as ApiMe);
     const wrapper = mountView();
     await flushPromises();
@@ -133,7 +262,7 @@ describe('ProfileView reader and books', () => {
   });
 
   it('keeps the visibility and says so when the switch fails', async () => {
-    getReadingStats.mockResolvedValueOnce({ totalMinutes: 0, sessionsCount: 0 });
+    getReadingStats.mockResolvedValueOnce(EMPTY_READING_STATS);
     api.updateMe.mockRejectedValueOnce(new Error('offline'));
     const wrapper = mountView();
     await flushPromises();
@@ -148,7 +277,7 @@ describe('ProfileView reader and books', () => {
   });
 
   it('shows an error instead of a mock reader when the profile cannot be loaded', async () => {
-    getReadingStats.mockResolvedValueOnce({ totalMinutes: 0, sessionsCount: 0 });
+    getReadingStats.mockResolvedValueOnce(EMPTY_READING_STATS);
     api.getMe.mockRejectedValueOnce(new Error('offline'));
     const wrapper = mountView();
     await flushPromises();
@@ -158,7 +287,7 @@ describe('ProfileView reader and books', () => {
   });
 
   it('builds currently reading, the shelf, recently added and folders from the library', async () => {
-    getReadingStats.mockResolvedValueOnce({ totalMinutes: 0, sessionsCount: 0 });
+    getReadingStats.mockResolvedValueOnce(EMPTY_READING_STATS);
     api.getUserLibrary.mockResolvedValueOnce([
       item('emma', 'Emma', 'in-progress', '2026-11-16T00:00:00Z', ['f1']),
       item('persuasion', 'Persuasion', 'finished', '2026-11-10T00:00:00Z', ['f1']),
@@ -179,7 +308,7 @@ describe('ProfileView reader and books', () => {
   });
 
   it('shows the empty states for a reader with no books', async () => {
-    getReadingStats.mockResolvedValueOnce({ totalMinutes: 0, sessionsCount: 0 });
+    getReadingStats.mockResolvedValueOnce(EMPTY_READING_STATS);
     const wrapper = mountView();
     await flushPromises();
 
@@ -188,13 +317,17 @@ describe('ProfileView reader and books', () => {
   });
 });
 
-describe('ProfileView reading time', () => {
+describe('ProfileView reading statistics', () => {
   afterEach(() => {
     vi.clearAllMocks();
   });
 
   it('shows the minutes and sessions from the reading stats API', async () => {
-    getReadingStats.mockResolvedValueOnce({ totalMinutes: 40, sessionsCount: 1 });
+    getReadingStats.mockResolvedValueOnce({
+      ...EMPTY_READING_STATS,
+      totalMinutes: 40,
+      sessionsCount: 1,
+    });
     const wrapper = mountView();
     await flushPromises();
 
@@ -205,7 +338,7 @@ describe('ProfileView reading time', () => {
   });
 
   it('shows the empty hint when no session has been finished', async () => {
-    getReadingStats.mockResolvedValueOnce({ totalMinutes: 0, sessionsCount: 0 });
+    getReadingStats.mockResolvedValueOnce(EMPTY_READING_STATS);
     const wrapper = mountView();
     await flushPromises();
 
@@ -213,6 +346,9 @@ describe('ProfileView reading time', () => {
     expect(readingTime.get('.number').text()).toBe('0');
     expect(readingTime.find('.sessions').exists()).toBe(false);
     expect(readingTime.text()).toContain('Start a reading session');
+    expect(wrapper.get('.reading-speed .hint').text()).toBe(
+      'Log 5 more reading sessions with pages to unlock your reading speed.',
+    );
   });
 
   it('shows an empty reading time and an error, not mock data, when the API is unreachable', async () => {
@@ -223,6 +359,107 @@ describe('ProfileView reading time', () => {
     expect(wrapper.get('.reading-time .number').text()).toBe('0');
     expect(wrapper.find('.reading-time .sessions').exists()).toBe(false);
     expect(wrapper.get('[role="alert"]').text()).toContain('reading stats could not be loaded');
+    const speed = wrapper.get('.reading-speed');
+    expect(speed.text()).toContain('Reading speed could not be loaded.');
+    expect(speed.find('.number').exists()).toBe(false);
+    expect(speed.text()).not.toContain('unlock');
+  });
+
+  it('shows the available personal reading speed from the API', async () => {
+    getReadingStats.mockResolvedValueOnce(AVAILABLE_READING_STATS);
+    const wrapper = mountView();
+    await flushPromises();
+
+    const speed = wrapper.get('.reading-speed');
+    expect(speed.get('h3').text()).toBe('Reading speed');
+    expect(speed.get('.number').text()).toBe('0.8');
+    expect(speed.get('.speed-value').text()).toBe('0.8 pages/minute');
+    expect(speed.text()).not.toContain('unlock');
+  });
+
+  it.each([
+    [3, 2, 'Log 2 more reading sessions with pages to unlock your reading speed.'],
+    [4, 1, 'Log 1 more reading session with pages to unlock your reading speed.'],
+  ])(
+    'uses the remaining count for %i eligible sessions',
+    async (eligibleSessions, additionalSessionsRequired, message) => {
+      getReadingStats.mockResolvedValueOnce({
+        totalMinutes: 240,
+        sessionsCount: 8,
+        readingSpeed: {
+          pagesPerMinute: null,
+          displayPagesPerMinute: null,
+          eligibleSessions,
+          additionalSessionsRequired,
+        },
+      });
+      const wrapper = mountView();
+      await flushPromises();
+
+      const speed = wrapper.get('.reading-speed');
+      expect(speed.get('h3').text()).toBe('Reading speed');
+      expect(speed.get('.hint').text()).toBe(message);
+      expect(speed.find('.number').exists()).toBe(false);
+    },
+  );
+
+  it('keeps the profile skeleton until reading statistics load', async () => {
+    let resolveStats!: (stats: ApiReadingStats) => void;
+    getReadingStats.mockReturnValueOnce(
+      new Promise<ApiReadingStats>((resolve) => {
+        resolveStats = resolve;
+      }),
+    );
+    const wrapper = mountView();
+    await flushPromises();
+
+    expect(wrapper.get('.page-skeleton[role="status"]').text()).toContain('Loading your profile');
+    expect(wrapper.find('.reading-speed').exists()).toBe(false);
+
+    resolveStats(AVAILABLE_READING_STATS);
+    await flushPromises();
+    expect(wrapper.find('.page-skeleton').exists()).toBe(false);
+    expect(wrapper.get('.reading-speed .number').text()).toBe('0.8');
+  });
+
+  it('fetches updated statistics when returning to the profile after a reading session', async () => {
+    getReadingStats.mockResolvedValueOnce(AVAILABLE_READING_STATS).mockResolvedValueOnce({
+      totalMinutes: 180,
+      sessionsCount: 6,
+      readingSpeed: {
+        pagesPerMinute: 165 / 180,
+        displayPagesPerMinute: 0.92,
+        eligibleSessions: 6,
+        additionalSessionsRequired: 0,
+      },
+    });
+    const placeholder = { template: '<p />' };
+    const testRouter = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/profile', name: 'profile', component: ProfileView },
+        { path: '/session/:bookId', name: 'active-session', component: placeholder },
+        { path: '/library', name: 'library', component: placeholder },
+        { path: '/explore', name: 'explore', component: placeholder },
+      ],
+    });
+    await testRouter.push('/profile');
+    const wrapper = mount({ template: '<RouterView />' }, { global: { plugins: [testRouter] } });
+    await flushPromises();
+    expect(wrapper.get('.reading-speed .number').text()).toBe('0.8');
+    expect(getReadingStats).toHaveBeenCalledTimes(1);
+
+    await testRouter.push('/session/b1');
+    await flushPromises();
+    expect(wrapper.find('.reading-speed').exists()).toBe(false);
+
+    await testRouter.push('/profile');
+    await flushPromises();
+    expect(getReadingStats).toHaveBeenCalledTimes(2);
+    expect(wrapper.get('.reading-time .number').text()).toBe('180');
+    expect(wrapper.get('.reading-time .sessions').text()).toBe('across 6 sessions');
+    expect(wrapper.get('.reading-speed .number').text()).toBe('0.92');
+    wrapper.unmount();
   });
 });
 
@@ -232,7 +469,7 @@ describe('ProfileView reviews', () => {
   });
 
   it('lists the books I reviewed with their rating', async () => {
-    getReadingStats.mockResolvedValueOnce({ totalMinutes: 0, sessionsCount: 0 });
+    getReadingStats.mockResolvedValueOnce(EMPTY_READING_STATS);
     api.getUserReviews.mockResolvedValueOnce([
       {
         book: { id: 'b1', title: 'Dune', coverUrl: null },
@@ -252,7 +489,7 @@ describe('ProfileView reviews', () => {
   });
 
   it('hides the section when the reviews cannot be loaded', async () => {
-    getReadingStats.mockResolvedValueOnce({ totalMinutes: 0, sessionsCount: 0 });
+    getReadingStats.mockResolvedValueOnce(EMPTY_READING_STATS);
     api.getUserReviews.mockRejectedValueOnce(new ApiError('This profile is private', 403));
     const wrapper = mountView();
     await flushPromises();
@@ -331,7 +568,7 @@ describe('ProfileView logged-in user and streak', () => {
   });
 
   it('shows no error when everything loads', async () => {
-    getReadingStats.mockResolvedValueOnce({ totalMinutes: 0, sessionsCount: 0 });
+    getReadingStats.mockResolvedValueOnce(EMPTY_READING_STATS);
     getStreak.mockResolvedValueOnce({
       current: 0,
       longest: 0,
@@ -365,7 +602,7 @@ describe('ProfileView challenges won', () => {
     }) as unknown as ApiChallengeGroupDetail;
 
   it('counts the finished challenges the reader won', async () => {
-    getReadingStats.mockResolvedValueOnce({ totalMinutes: 0, sessionsCount: 0 });
+    getReadingStats.mockResolvedValueOnce(EMPTY_READING_STATS);
     const groups = [
       finished('g1', 'completed', 'me-id'),
       finished('g2', 'completed', 'me-id'),
@@ -383,7 +620,7 @@ describe('ProfileView challenges won', () => {
   });
 
   it('shows no wins when the groups cannot be loaded', async () => {
-    getReadingStats.mockResolvedValueOnce({ totalMinutes: 0, sessionsCount: 0 });
+    getReadingStats.mockResolvedValueOnce(EMPTY_READING_STATS);
     api.getUserGroups.mockRejectedValueOnce(new Error('offline'));
 
     const wrapper = mountView();
@@ -399,7 +636,7 @@ describe('ProfileView friends (F-SOC-01)', () => {
   });
 
   it('shows the reader’s friends inside the profile', async () => {
-    getReadingStats.mockResolvedValueOnce({ totalMinutes: 0, sessionsCount: 0 });
+    getReadingStats.mockResolvedValueOnce(EMPTY_READING_STATS);
     api.getFriendList.mockResolvedValueOnce([
       { userId: 'u-ana', displayName: 'Ana Silva', username: 'ana.silva' },
     ]);
@@ -410,5 +647,181 @@ describe('ProfileView friends (F-SOC-01)', () => {
     expect(wrapper.get('#friends-title').text()).toBe('Friends');
     expect(wrapper.get('.friend').text()).toContain('Ana Silva');
     expect(wrapper.get('.friend').text()).toContain('@ana.silva');
+  });
+});
+
+describe('ProfileView recaps (F-RET-01)', () => {
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('shows the newest recap, a month that is over, and links to it', async () => {
+    getReadingStats.mockResolvedValueOnce({
+      totalMinutes: 0,
+      sessionsCount: 0,
+      readingSpeed: {
+        pagesPerMinute: null,
+        displayPagesPerMinute: null,
+        eligibleSessions: 0,
+        additionalSessionsRequired: 5,
+      },
+    });
+    api.getRecaps.mockResolvedValueOnce({
+      monthly: [
+        {
+          period: '2026-11',
+          kind: 'month',
+          booksFinished: 1,
+          countedMinutes: 90,
+          freshStart: false,
+        },
+        { period: '2026-10', kind: 'month', booksFinished: 0, countedMinutes: 0, freshStart: true },
+      ],
+      yearly: [],
+    });
+    api.getRecap.mockResolvedValueOnce({
+      period: '2026-11',
+      kind: 'month',
+      firstDay: '2026-11-01',
+      lastDay: '2026-11-30',
+      freshStart: false,
+      booksFinished: [
+        {
+          id: 'emma',
+          title: 'Emma',
+          authors: ['Jane Austen'],
+          coverUrl: null,
+          finishedOn: '2026-11-09',
+          rating: 5,
+        },
+      ],
+      pagesRead: 120,
+      countedMinutes: 90,
+      readingDays: 3,
+      readingDates: [],
+      longestStreak: 2,
+      longestSessionMinutes: 40,
+      averageRating: 5,
+      topRatedBook: null,
+      challengesJoined: 0,
+      challengesWon: 0,
+      badges: [],
+    });
+    const wrapper = mountView();
+    await flushPromises();
+
+    expect(api.getRecap).toHaveBeenCalledWith('2026-11');
+    expect(wrapper.get('#recap-title-2026-11').text()).toBe('November recap');
+    expect(wrapper.text()).toContain('1 book, 1 h 30 min read');
+    expect(wrapper.get('.recap .card-link').attributes('href')).toBe('/profile/recaps/2026-11');
+    expect(wrapper.findAll('section.recap')).toHaveLength(1);
+  });
+
+  it('on 1 January also shows the recap of the year that just ended', async () => {
+    getReadingStats.mockResolvedValueOnce({
+      totalMinutes: 0,
+      sessionsCount: 0,
+      readingSpeed: {
+        pagesPerMinute: null,
+        displayPagesPerMinute: null,
+        eligibleSessions: 0,
+        additionalSessionsRequired: 5,
+      },
+    });
+    api.getRecaps.mockResolvedValueOnce({
+      monthly: [
+        {
+          period: '2026-12',
+          kind: 'month',
+          booksFinished: 2,
+          countedMinutes: 300,
+          freshStart: false,
+        },
+      ],
+      yearly: [
+        {
+          period: '2026',
+          kind: 'year',
+          booksFinished: 24,
+          countedMinutes: 4300,
+          freshStart: false,
+        },
+      ],
+    });
+    const base = {
+      freshStart: false,
+      booksFinished: [],
+      pagesRead: 0,
+      readingDays: 0,
+      readingDates: [],
+      longestStreak: 0,
+      longestSessionMinutes: 0,
+      averageRating: null,
+      topRatedBook: null,
+      challengesJoined: 0,
+      challengesWon: 0,
+      badges: [],
+    };
+    api.getRecap.mockImplementation(async (period: string) =>
+      period === '2026'
+        ? {
+            ...base,
+            period,
+            kind: 'year',
+            firstDay: '2026-01-01',
+            lastDay: '2026-12-31',
+            countedMinutes: 4300,
+            challengesWon: 2,
+          }
+        : {
+            ...base,
+            period,
+            kind: 'month',
+            firstDay: '2026-12-01',
+            lastDay: '2026-12-31',
+            countedMinutes: 300,
+          },
+    );
+    const wrapper = mountView();
+    await flushPromises();
+
+    expect(wrapper.get('#recap-title-2026-12').text()).toBe('December recap');
+    expect(wrapper.get('#recap-title-2026').text()).toBe('2026 recap');
+    expect(wrapper.text()).toContain('71 h 40 min read, 2 challenges won');
+    expect(wrapper.get('#recap-title-2026 .card-link').attributes('href')).toBe(
+      '/profile/recaps/2026',
+    );
+    expect(wrapper.findAll('a[href="/profile/recaps"]')).toHaveLength(1);
+    api.getRecap.mockReset();
+  });
+
+  it('keeps the empty recap card before the first recap or when it cannot be loaded', async () => {
+    getReadingStats.mockResolvedValueOnce({
+      totalMinutes: 0,
+      sessionsCount: 0,
+      readingSpeed: {
+        pagesPerMinute: null,
+        displayPagesPerMinute: null,
+        eligibleSessions: 0,
+        additionalSessionsRequired: 5,
+      },
+    });
+    api.getRecaps.mockRejectedValueOnce(new Error('offline'));
+    const wrapper = mountView();
+    await flushPromises();
+
+    expect(wrapper.get('#recap-title-none').text()).toBe('Monthly recap');
+    expect(api.getRecap).not.toHaveBeenCalled();
+  });
+});
+
+describe('ProfileView reading goals (#263)', () => {
+  it("shows this year's goals as the last section of the profile", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+
+    const sections = wrapper.findAll('section');
+    expect(sections[sections.length - 1]!.attributes('aria-labelledby')).toBe('goals-title');
+    expect(api.getReadingGoals).toHaveBeenCalledWith(new Date().getUTCFullYear());
   });
 });

@@ -1,6 +1,7 @@
-// @req F-HOME-01 F-READ-04 F-READ-01
+// @req F-HOME-01 F-READ-04 F-READ-01 F-NOT-01 F-READ-05
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createMemoryHistory, createRouter } from 'vue-router';
 
 import router from '@/router';
 import type {
@@ -40,6 +41,7 @@ const api = vi.hoisted(() => ({
   answerInvite: vi.fn<(id: string, answer: 'accept' | 'decline') => Promise<unknown>>(),
   getExplore: vi.fn<() => Promise<ApiExplore>>(),
   getStreak: vi.fn<() => Promise<ApiStreak>>(),
+  getReadingGoals: vi.fn<(year?: number) => Promise<unknown[]>>(async () => []),
 }));
 vi.mock('@/services/api', async (original) => ({
   ...(await original<typeof import('@/services/api')>()),
@@ -201,6 +203,28 @@ afterEach(() => {
 });
 
 describe('HomeView', () => {
+  it('focuses a notified friend request and handles a request that has disappeared', async () => {
+    const navigation = createRouter({
+      history: createMemoryHistory(),
+      routes: router.options.routes,
+    });
+    await navigation.push({ name: 'home', query: { friendRequest: REQUEST.id } });
+    const wrapper = mount(HomeView, { global: { plugins: [navigation] }, attachTo: document.body });
+    try {
+      await flushPromises();
+      expect(document.activeElement).toBe(wrapper.get(`#friend-request-${REQUEST.id}`).element);
+
+      api.getFriendRequests.mockResolvedValue([]);
+      await navigation.push({ name: 'home', query: { friendRequest: 'removed' } });
+      await flushPromises();
+      const status = wrapper.get('#friend-request-status');
+      expect(status.text()).toBe('This friend request is no longer pending.');
+      expect(document.activeElement).toBe(status.element);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('greets the signed-in reader by first name', async () => {
     const wrapper = await mountView();
 
@@ -426,12 +450,6 @@ describe('HomeView', () => {
     expect(trending).toContain('1 reader this week');
   });
 
-  it('keeps the goals from the mock until their feature exists', async () => {
-    const wrapper = await mountView();
-
-    expect(wrapper.text()).toContain('18 of 24 books');
-  });
-
   it('shows the reusable skeletons while the sections load', async () => {
     let resolveGroups!: (groups: ApiChallengeGroup[]) => void;
     let resolveTrending!: (explore: ApiExplore) => void;
@@ -488,5 +506,17 @@ describe('HomeView streak', () => {
     expect(wrapper.text()).toContain('We could not load your streak.');
     expect(wrapper.find('.streak-line').exists()).toBe(false);
     expect(wrapper.text()).toContain('Circe');
+  });
+});
+
+describe('HomeView reading goals (#263)', () => {
+  it("shows the reader's own goals for this year, not sample ones", async () => {
+    const wrapper = await mountView();
+
+    expect(api.getReadingGoals).toHaveBeenCalledWith(new Date().getUTCFullYear());
+    const goals = wrapper.get('[aria-label="Your week and goals"] .goals-block');
+    expect(goals.get('h2').text()).toBe(`Your ${new Date().getUTCFullYear()} goals`);
+    expect(goals.text()).toContain('No goals for');
+    expect(goals.find('[aria-label="Add a reading goal"]').exists()).toBe(true);
   });
 });

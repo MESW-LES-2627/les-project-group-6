@@ -121,12 +121,13 @@ erDiagram
         uuid genre_id PK, FK
     }
     USER_GOAL {
-        uuid id PK
+        uuid id PK "built as reading_goals (#263)"
         uuid user_id FK
-        int year
-        int target_books
-        int target_minutes
-        datetime achieved_at
+        int year "2000 to 2100"
+        string metric "books | minutes; one goal per user, year and metric"
+        int target "> 0"
+        datetime created_at
+        datetime updated_at
     }
     USER_STREAK {
         uuid user_id PK, FK
@@ -686,10 +687,12 @@ erDiagram
     }
     NOTIFICATION {
         uuid id PK
-        uuid user_id FK
-        string type "friend_request | group_invite | challenge_end | badge | nudge | book_sent | retro | streak_risk | vote_opened | club_book_chosen"
-        json payload
-        bool email_sent
+        uuid recipient_id FK
+        uuid actor_id FK "nullable"
+        string kind "friend-request | group-invite | chat-message"
+        uuid source_id "request, invite or message ID"
+        uuid group_id FK "nullable"
+        string group_name "label captured at creation"
         datetime read_at
         datetime created_at
     }
@@ -711,10 +714,13 @@ erDiagram
     XP_LEDGER }o--|| LEVEL_DEFINITION : "maps to level"
     USER ||--o{ RETROSPECTIVE : gets
     USER ||--o{ NOTIFICATION : receives
+    USER o|--o{ NOTIFICATION : triggers
+    GROUP o|--o{ NOTIFICATION : concerns
     USER ||--o{ NOTIFICATION_PREFERENCE : configures
 ```
 
 Notes
+- Migration `0030` creates `notifications` with row-level security and a unique key on recipient, kind and source. Notification preferences remain a proposed table.
 - `USER_BADGE` rows exist for visible badges from the start (to show progress, F-GAM-01 rule 2). Secret badges get a row only when earned. Badges are permanent.
 - Rarity percentage (F-GAM-02) is computed: `count(earned user_badge) / count(user)`.
 - `XP_LEDGER` is the audit trail. `USER.total_xp` and `USER.level` are its denormalized sum. Estimated (imported) minutes never write to it.

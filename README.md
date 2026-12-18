@@ -65,7 +65,11 @@ See [docs/architecture/](docs/architecture/) for the infrastructure, API routes 
 │   │   │   ├── api/               # router and health route
 │   │   │   ├── config/            # environment variables
 │   │   │   ├── database/          # Drizzle schema, migrations, seed, backfill scripts, pool
+│   │   │   │   ├── migrations/    # includes the notification inbox, badge awards, and session history index
+│   │   │   │   └── backfill-badges.ts # release backfill for existing readers
 │   │   │   ├── features/          # bounded contexts (reading, library, groups, social, ...): routes, service, repository, domain
+│   │   │   │   ├── social/notifications/  # signed-in reader's inbox and notification delivery
+│   │   │   │   └── statistics/    # reading streaks, personal reading speed and the badge catalogue
 │   │   │   ├── middleware/        # auth (Supabase JWT), CORS, error handling
 │   │   │   ├── utils/
 │   │   │   ├── app.ts             # Express app
@@ -77,6 +81,7 @@ See [docs/architecture/](docs/architecture/) for the infrastructure, API routes 
 │   └── frontend/                  # Vue 3 SPA (Vite)
 │       ├── src/
 │       │   ├── components/
+│       │   │   └── profile/       # shared profile sections, including badge achievements
 │       │   ├── views/             # one component per page
 │       │   ├── router/            # routes and auth guard
 │       │   ├── services/          # API client (api.ts re-exports + api/ per feature), home.ts facade, auth, chat socket, image uploads
@@ -132,7 +137,7 @@ See [docs/architecture/](docs/architecture/) for the infrastructure, API routes 
 
 The application source code. Each app is a pnpm workspace with its own `package.json`, `tsconfig.json` (extending the root base) and ESLint config. Tooling shared by every app lives in the repository root (see [Root config](#root-config)).
 
-- `apps/frontend/`: the Vue 3 web client with shared CSS tokens, a home page prototype, a profile page prototype and groups pages (list, create, challenge, book club) backed by the API with mock groups kept for the design demo, a friends list, and other prototypes with mock data, router and component tests, ESLint, Prettier, vue-tsc and Vitest. See [apps/frontend/README.md](apps/frontend/README.md) for commands and production API routing.
+- `apps/frontend/`: the Vue 3 web client with shared CSS tokens, a home page prototype, a profile page with personal reading statistics and groups pages (list, create, challenge, book club) backed by the API with mock groups kept for the design demo, a friends list, and other prototypes with mock data, router and component tests, ESLint, Prettier, vue-tsc and Vitest. See [apps/frontend/README.md](apps/frontend/README.md) for commands and production API routing.
   Authentication uses Supabase Auth: `/login` (log in / sign up), a session store in `src/stores/`, a router guard, `/forgot-password`, `/reset-password`, `/complete-profile` and sign out from the header. Every API call sends the Supabase token. See the frontend guide for the environment variables.
 - `apps/backend/`: the server, API and business logic (TypeScript, Node.js, Express). Every route except `/health` verifies the Supabase JWT and takes the user from it; `/me` creates and reads the reader's profile. See [apps/backend/README.md](apps/backend/README.md) for how to run it.
 
@@ -204,6 +209,14 @@ Every merge to `main` deploys the apps it changed, each in its own workflow (the
 - **Iteration release** (`iteration-release.yml`): the only GitHub Releases, one per sprint, named `iter-0` to `iter-4`. Run it by hand at the end of the sprint (Actions, "Iteration release", "Run workflow"), pick the iteration and the commit or branch (default `main`). It tags that commit `iter-N` and creates the release of the same name, marked as latest, with `docs/sprints/iteration_N/release_notes.md` (when filled in) followed by the pull requests merged since the previous `iter-*` tag. It refuses to run when the release already exists, or when the tag already exists on another commit.
 
 One-off data scripts run by hand, once per environment, after the deploy that brings their migration: `pnpm --filter @bookmarked/backend db:backfill-years` with that environment's `DATABASE_URL` fills `books.published_year` from Open Library (migration `0016`, #197). It refuses to run without `DATABASE_URL` and prints the target host and database first. It asks one ISBN per second, stops after 5 failed requests in a row (exit code 1, run it again later), prints `updated`, `not found` and `skipped`, and running it again only touches books still without a year.
+
+For #219, apply the migrations and deploy the backend with the TypeScript badge rules. Then run the backfill with the environment's `DATABASE_URL` set explicitly.
+
+```bash
+pnpm --filter @bookmarked/backend db:backfill-badges
+```
+
+The backfill uses the same seven visible badge eligibility rules as live saves. It adds missing awards at run time, preserves earned dates, and can be rerun after an interrupted release. Migration `0032_reading_badges` creates the award table, its constraints and row-level security. Migration `0033_secret_badge_session_index` indexes completed session history for secret badges, which are awarded only when active timers are completed by the backend.
 
 Setup (repo admin): secrets `RENDER_API_KEY` and `PROD_DATABASE_URL`, variables `RENDER_BACKEND_PROD_SERVICE_ID` and `RENDER_FRONTEND_PROD_SERVICE_ID`, and Auto-Deploy turned off on both prod services.
 

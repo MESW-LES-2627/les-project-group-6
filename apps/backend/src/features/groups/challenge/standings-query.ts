@@ -35,6 +35,18 @@ export interface StandingView {
   books: BookMinutesView[];
 }
 
+/**
+ * #124: a reader won a finished challenge when they hold the top score. Nobody wins a
+ * challenge in which nothing counted, and a tie at the top counts for everyone in it.
+ */
+export function isWinner(
+  standings: readonly Pick<StandingView, 'userId' | 'score'>[],
+  userId: string,
+): boolean {
+  const top = Math.max(0, ...standings.map((s) => s.score));
+  return top > 0 && standings.some((s) => s.userId === userId && s.score === top);
+}
+
 /** How one win metric scores a challenge; a new metric is a new class. */
 export interface ScoreStrategy {
   /**

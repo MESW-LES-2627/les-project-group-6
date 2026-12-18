@@ -17,15 +17,23 @@ import {
   createScoreStrategies,
 } from './features/groups/challenge/standings-query.js';
 import { DrizzleChatMessageRepository } from './features/groups/chat/chat-message-repository.js';
-import { registerChatSocket, SocketIoChatNotifier } from './features/groups/chat/chat-socket.js';
+import {
+  readersInChat,
+  registerChatSocket,
+  SocketIoChatNotifier,
+} from './features/groups/chat/chat-socket.js';
 import { DrizzleGroupMembership } from './features/groups/chat/group-membership-query.js';
 import { SupabaseImageStorage } from './features/image-upload/image-storage.js';
 import { DrizzleUserRepository } from './features/user/user-repository.js';
+import { DrizzleBadgeQuery } from './features/statistics/badge-query.js';
 import { DrizzleStreakRepository } from './features/statistics/streak-repository.js';
+import { DrizzleRecapQuery } from './features/statistics/recap/recap-query.js';
 import { DrizzleBookClubRepository } from './features/groups/book-club/book-club-repository.js';
 import { DrizzleBookPollRepository } from './features/groups/book-club/book-poll-repository.js';
 import { ClubProgressQuery } from './features/groups/book-club/club-progress-query.js';
 import { DrizzleFriendRepository } from './features/social/friend/friend-repository.js';
+import { NotificationRepository } from './features/social/notifications/notification-repository.js';
+import { NotificationService } from './features/social/notifications/notification-service.js';
 import { DrizzleGroupInviteRepository } from './features/groups/invite/group-invite-repository.js';
 import { DrizzleGroupBookRepository } from './features/groups/book-requests/group-book-repository.js';
 import { DrizzleGroupRosterRepository } from './features/groups/group/group-roster-repository.js';
@@ -34,6 +42,7 @@ import { DrizzleFolderRepository } from './features/library/folders/folder-repos
 import { DrizzleTagRepository } from './features/library/tags/tag-repository.js';
 import { DrizzleReadingActivityQuery } from './features/reading/session/reading-activity-query.js';
 import { DrizzleReadingSessionRepository } from './features/reading/session/reading-session-repository.js';
+import { DrizzleReadingGoalRepository } from './features/reading/goal/reading-goal-repository.js';
 import { DrizzleReadingProgressQuery } from './features/reading/status/reading-progress-query.js';
 import { DrizzleActivityQuery } from './features/social/activity/activity-query.js';
 import { DrizzleReviewQuery } from './features/review/review-query.js';
@@ -69,6 +78,7 @@ const readingProgressQuery = new DrizzleReadingProgressQuery(db);
 const io = new SocketServer({
   cors: { origin: env.corsOrigins.length > 0 ? env.corsOrigins : '*' },
 });
+const notifications = new NotificationService((groupId) => readersInChat(io, groupId));
 
 const server = createApp({
   trustProxy: env.trustProxy,
@@ -88,24 +98,28 @@ const server = createApp({
   readingSessionRepository: new DrizzleReadingSessionRepository(db),
   readingActivityQuery,
   readingProgressQuery,
+  readingGoalRepository: new DrizzleReadingGoalRepository(db),
   reviewRepository: new DrizzleReviewRepository(db),
   reviewQuery: new DrizzleReviewQuery(db),
   activityQuery: new DrizzleActivityQuery(db),
   userRepository: new DrizzleUserRepository(db),
   streakRepository: new DrizzleStreakRepository(db),
+  badgeQuery: new DrizzleBadgeQuery(db),
+  recapQuery: new DrizzleRecapQuery(db),
   challengeGroupRepository: new DrizzleChallengeGroupRepository(db),
   standingsQuery: new StandingsQuery(
     db,
     createScoreStrategies(db, { activity: readingActivityQuery, progress: readingProgressQuery }),
   ),
   groupRosterRepository: new DrizzleGroupRosterRepository(db),
-  friendRepository: new DrizzleFriendRepository(db),
-  groupInviteRepository: new DrizzleGroupInviteRepository(db),
+  friendRepository: new DrizzleFriendRepository(db, notifications),
+  notificationRepository: new NotificationRepository(db),
+  groupInviteRepository: new DrizzleGroupInviteRepository(db, notifications),
   groupBookRepository: new DrizzleGroupBookRepository(db),
   bookClubRepository: new DrizzleBookClubRepository(db),
   bookPollRepository: new DrizzleBookPollRepository(db),
   clubProgressQuery: new ClubProgressQuery(db, readingActivityQuery, readingProgressQuery),
-  chatMessageRepository: new DrizzleChatMessageRepository(db),
+  chatMessageRepository: new DrizzleChatMessageRepository(db, notifications),
   groupMembership: new DrizzleGroupMembership(db),
   chatNotifier: new SocketIoChatNotifier(io),
   imageStorage: env.supabaseServiceRoleKey

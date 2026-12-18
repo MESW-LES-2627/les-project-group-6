@@ -27,9 +27,20 @@ Wiring: [`apps/backend/src/api/api-builder.ts`](../../apps/backend/src/api/api-b
 | POST | `/me` | Token only | Creates the signed-in reader's `users` row (`username`, `displayName`, `timezone`); `409 USERNAME_TAKEN` if taken. |
 | GET | `/me` | Token + profile | Returns the signed-in reader's profile with the live streak (`streakType`, `currentStreak`, `longestStreak`, `readToday`) and `isPlatformAdmin` (#180). `currentStreak` is 0 once a whole day was missed (F-READ-04). |
 | GET | `/me/streak` | Token + profile | Returns the signed-in reader's live streak and the last 28 days (`current`, `longest`, `readToday`, `lastReadDate`, `streakType`, `freezesLeft`, `days`). A day is `read` when its sessions add up to 5+ counted minutes or it belongs to the current run of the streak. Every screen (Home, my profile, another reader's profile) gets this same shape. |
+| GET | `/me/badges` | Token + profile | Lists seven visible badges and three secret badge slots for the signed-in reader. Visible and unlocked entries have `id`, `name`, `description`, `progress`, `target`, `unit` and `earnedAt` (an ISO timestamp or `null`). Unlocked secrets also have `icon` and `iconUrl` (an SVG image data URL). A locked secret has only an opaque `id`, `name: "???"` and `earnedAt: null`. |
 | PATCH | `/me` | Token + profile | Updates the reader's `displayName`, `timezone`, `bio` (F-PROF-01: at most 160 characters, trimmed; empty or `null` clears it; longer is `400`) and/or `profileVisibility` (`public` or `private`, anything else is `400`; F-PROF-02), returning the updated profile with streak data. |
 | GET | `/users?q=` | Token + profile | Searches readers by username or display name (F-SOC-02, F-EXP-01). Strips `@`, matches case-insensitively, returns at most 20 matching reader cards (`id`, `username`, `displayName`, `photoUrl`, `bio`, `profileVisibility`). |
-| GET | `/users/:username` | Token + profile | Returns another reader's profile by username (case-insensitive, `@` stripped). Enforces privacy (F-PROF-02), includes reading stats when visible (`streak`, the same object as `GET /me/streak` with the reader's 28-day calendar, or `null` when hidden; `books`, their library entries in progress and finished with `folderIds` and `tagIds` emptied, or `null` when hidden; `totalMinutes`, `sessionsCount`), and returns friendship status with the caller (`none`, `pending_sent`, `pending_received`, `friends`, `self`). A hidden profile (private and the caller is not a friend) shows only the name, username and picture: `bio`, `streak` and `books` are `null` and the stats are `0`. |
+| GET | `/users/:username` | Token + profile | Returns a reader's profile by username (case-insensitive, `@` stripped). Visible profiles include `streak` (same shape as `GET /me/streak`), `books` (library entries in progress and finished with empty `folderIds` and `tagIds`), `totalMinutes`, `sessionsCount`, and earned `badges` (`id`, `name`, `description`, `earnedAt`). The friendship status is `none`, `pending_sent`, `pending_received`, `friends` or `self`. A hidden profile has `null` for `bio`, `streak`, `books` and `badges`, and `0` for the stats (F-PROF-02). |
+
+### Profile badges (#219, F-GAM-01)
+
+`/profile` reads `GET /me/badges`. Earned badges show the UTC calendar date from `earnedAt`. Unearned visible badges show `description` and progress such as `4/7 days` from `progress`, `target` and `unit`. Locked secret badges use the API's opaque key and `???` label with a generic lock icon. Earned secret cards display the API's image from `iconUrl` and the unlock condition from `description`.
+
+Secret badges (#244) unlock when a saved active timer is completed by the backend after release, using the persisted session end and reader timezone. Each unlocked secret reports one qualifying session (`progress: 1`, `target: 1`, `unit: "sessions"`). It uses the real badge ID and the saved session end time as `earnedAt`. Later sessions preserve that timestamp. Comeback uses the latest earlier completed session, including history saved before release.
+
+`/users/:username` reads `badges` from the existing profile response. Visible profiles receive earned awards only. The view uses the same earned cards as the owner, including `iconUrl` and `description` for earned secret badges. The section has an empty state for `[]`. Profiles with `isVisible: false` omit the section.
+
+Badge eligibility and thresholds are defined in the backend. A qualifying reading status, session or streak save commits its new awards in the same transaction. The release backfill uses the seven visible badge rules and leaves secret slots locked until a qualifying timer is completed. See the [release command](../../README.md#production-deploy-and-versions).
 
 ### Books (`features/book/book-routes.ts`)
 
@@ -119,7 +130,43 @@ Tags are private to the reader. They are created on first use, stored in lower c
 | PATCH | `/reading-sessions/:id/finish` | Finishes the session and stores its duration from the server clock. Optional body `{ endPage }`, the page the reader stopped on: `pagesRead = endPage − startPage` and the library page moves to it. Missing or equal to the start page saves 0 pages; below the start page, above the book's page count or not an integer returns `400`. |
 | DELETE | `/reading-sessions/:id` | Cancels a running session without counting it. |
 | GET | `/me/reading-sessions/active` | Returns the reader's running session with elapsed seconds, or `204` if none (resume on reload). |
-| GET | `/me/reading-stats` | Returns the reader's totals: `totalMinutes` read and `sessionsCount`. |
+| GET | `/me/reading-stats` | Returns the authenticated reader's `totalMinutes`, `sessionsCount` and `readingSpeed` (see below). |
+
+#### Personal reading speed (#242, F-READ-02)
+
+`GET /me/reading-stats` computes the signed-in reader's personal speed from persisted completed sessions. A session is eligible when both `pagesRead` and `countedMinutes` are positive. Speed is total eligible pages divided by total eligible counted minutes. Active, cancelled and page-less sessions and sessions with zero counted minutes are excluded from the speed, while the existing totals continue to count all completed sessions.
+
+The `readingSpeed` object includes four fields.
+
+- `pagesPerMinute` holds the full-precision weighted ratio, or `null` until there are five eligible sessions.
+- `displayPagesPerMinute` holds the ratio rounded to two decimal places, or `null` while the speed is unavailable.
+- `eligibleSessions` counts eligible completed sessions.
+- `additionalSessionsRequired` reports how many more eligible sessions are required, from 5 down to 0.
+
+For five sessions with 120 eligible pages in 150 counted minutes, both speed values are `0.8`, `eligibleSessions` is 5, and `additionalSessionsRequired` is 0. The calculation reads the current history on each request, so a newly saved session is included immediately. Personal speed is available through the authenticated reader's endpoint only.
+
+The owner's `/profile` displays Reading speed beneath Reading time using `displayPagesPerMinute`, such as `0.8 pages/minute`. While the ratio is unavailable, the profile uses `additionalSessionsRequired` in the hint, for example “Log 2 more reading sessions with pages to unlock your reading speed.” One remaining session uses singular wording. The existing profile skeleton covers loading, and a failed request shows an unavailable speed message. Each visit to the profile makes a fresh statistics request, including the return from a completed reading session. Other reader profiles display their permitted reading time without personal speed.
+
+### Reading recaps (`features/statistics/recap/recap-routes.ts`, #239, #245, F-RET-01)
+
+A recap is computed on each request from the reader's sessions, finished books and reviews; nothing is stored. A month (or year) is ready once it is over in the reader's `timezone`. A day counts as a reading day when the sessions that ended on it add up to 5+ counted minutes, the streak's rule. Badges come from the `EarnedBadges` port, empty until #219.
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/me/recaps` | The months and years that are ready, newest first: `200 { monthly: [{ period, kind, booksFinished, countedMinutes, freshStart }], yearly: [...] }`. Each list starts at the sign-up month or year (or an earlier one with activity) and ends at the last one that is over. |
+| GET | `/me/recaps/:period` | One month (`YYYY-MM`) or year (`YYYY`), with `kind` `month` or `year`: `period`, `kind`, `firstDay`, `lastDay`, `freshStart`, `booksFinished` (`[{ id, title, authors, coverUrl, finishedOn, rating }]`, oldest first), `pagesRead`, `countedMinutes`, `readingDays`, `readingDates`, `longestStreak`, `longestSessionMinutes`, `averageRating` (one decimal or `null`), `topRatedBook`, `challengesJoined` (finished challenges the reader took part in that ended in the period), `challengesWon` (those of them with the reader on top, ties included, top score above 0) and `badges`. A month or year that is not over is `404`; a malformed period is `400`. |
+
+### Reading goals (`features/reading/goal/reading-goal-routes.ts`, #263, F-READ-05)
+
+The signed-in reader's private yearly goals: at most one in `books` and one in `minutes` per year, so at most two a year. A goal is `{ id, year, metric, target, progress, createdAt, updatedAt }`. It stores only the `target` (a whole number from 1 to 1,000,000); `progress` is worked out on every read, so no other module has to update it: for `books`, the books marked finished with a `finished_on` day in that year; for `minutes`, the counted minutes of the sessions that ended in that year (UTC years). A goal of another reader answers `404`, and a malformed id `400`.
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/profile/goals?year=` | Lists the reader's goals, newest year first and `books` before `minutes`; `year` keeps only that year (a non-year is `400`). |
+| POST | `/profile/goals` | Creates a goal (`metric` `books` or `minutes`, `target`) and returns it (`201`). The year defaults to the current UTC year. A second goal with the same year and metric answers `409 GOAL_EXISTS`. |
+| GET | `/profile/goals/:goalId` | Returns one of the reader's goals. |
+| PUT | `/profile/goals/:goalId` | Changes the goal's `target` (and/or `metric`, `year`) at any time, also once it is reached; at least one field, else `400`. Moving it onto a year and metric that already has a goal answers `409 GOAL_EXISTS`. |
+| DELETE | `/profile/goals/:goalId` | Deletes the goal (`204`). |
 
 ### Profile picture (`features/user/profile-photo-routes.ts`, #251, F-PROF-01)
 
@@ -145,11 +192,23 @@ The reader's own picture, in the public `avatars` bucket (migration `0025`), fol
 
 ### Friends' activity (`features/social/activity/activity-routes.ts`, #254, F-SOC-03)
 
-The home page's "From your circle" feed. Only the reader's accepted friends are included (enforced in the backend); a friend always passes `CanViewProfile`, so a private profile does not hide a friend's events, and strangers' events never show even when their profile is public. Events of reader-added books (#178) are left out. There are no badges yet, so the kinds are `review-added` (when the review was written, with `rating`) and `book-finished` (when the finished status was last saved).
+The home page's "From your circle" feed includes events from accepted friends. A friend passes `CanViewProfile` even with a private profile. The feed covers public books and supports `review-added` (when the review was written, with `rating`) and `book-finished` (when the finished status was last saved).
 
 | Method | Path | Description |
 |---|---|---|
 | GET | `/me/activity` | Friends' events, newest first: `200 { events: [{ id, kind, occurredAt, actor: { id, username, displayName, photoUrl }, book: { id, title, coverUrl }, rating }], nextCursor }`. Optional `limit` (1 to 50, default 10) and `cursor` (the previous page's `nextCursor`, keyset pagination); `nextCursor` is `null` on the last page. A malformed cursor or limit is `400`. |
+
+### In-app notifications (#200, F-NOT-01)
+
+The inbox belongs to the signed-in reader. New friend requests, group invitations, and newly saved user messages can create entries. Each recipient gets at most one entry per event. The inbox carries the sender and group labels but omits chat text and attachments.
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/me/notifications` | Returns `{ items, nextCursor }` with up to 30 entries, newest first. Each entry has `id`, `kind` (`friend-request`, `group-invite`, or `chat-message`), `sourceId`, nullable `actorName`, `groupId`, `groupName`, ISO `createdAt`, and nullable ISO `readAt`. Pass `?before=<nextCursor>` for older entries. An unknown or another reader's cursor returns `404`. |
+| GET | `/me/notifications/unread-count` | Returns `{ count }` for the reader's entries where `readAt` is null. |
+| PATCH | `/me/notifications/:id/read` | Marks an entry read and returns `{ readAt }`. Repeated calls return the original read timestamp. An unknown or another reader's notification returns `404`. |
+
+The bell refreshes every 10 seconds in the foreground and on window focus. Opening an entry marks it read before navigating. Friend requests open `/home?friendRequest=<sourceId>`. Invitations open `/groups?invite=<sourceId>`, including for invite-only groups, and reuse the pending invite actions. Chat entries open `/groups/<groupId>#conversation-title`.
 
 ### Challenge groups (`features/groups/challenge/challenge-group-routes.ts`)
 
@@ -274,6 +333,8 @@ The chat uses **Socket.IO** on the same host and port as the HTTP API. The socke
 3. After each successful join, the client fetches what it missed with `GET ...?after=<last seq>`.
 4. New messages, edits and deletions arrive as `message:new` / `message:edited` / `message:deleted`. The client dedupes by `id` and `clientId` (its own sends) and orders by `seq`; an edit replaces the stored item with the same `id`.
 
+For in-app notifications, a chat is open while any authenticated tab has joined that group's room. The chat component joins when it mounts and disconnects on unmount. Leaving a group removes all of the reader's tabs from that room. An open chat in another group has no effect. The server checks room membership when saving a new user message and skips the sender and readers already in that room. System messages, edits and send retries do not create inbox entries.
+
 ## Frontend routes (Vue Router)
 
 Defined in [`apps/frontend/src/router/index.ts`](../../apps/frontend/src/router/index.ts). A guard sends signed-out visitors to `/login` (keeping `?redirect=`), keeps a session without a profile on `/complete-profile`, and sends a signed-in reader away from both to `/home`.
@@ -290,7 +351,9 @@ Defined in [`apps/frontend/src/router/index.ts`](../../apps/frontend/src/router/
 | `/groups` | `groups` | Signed in | Lists the reader's challenges and book clubs, plus pending invites. |
 | `/groups/new` | `group-create` | Signed in | Creates a challenge or a book club. |
 | `/groups/:groupId` | `group-detail` | Signed in | A challenge or book club page, with standings, chat, voting and admin. |
-| `/profile` | `profile` | Signed in | The reader's profile: bookplate, books, folders, reading stats, reviews and friends (with a link to each friend's profile and a remove action; an empty state points to Explore). |
-| `/users/:username` | `user-profile` | Signed in | Another reader's profile, reading activity, and friendship actions. |
+| `/profile` | `profile` | Signed in | The reader's bookplate, books, folders, reading stats including personal reading speed, badge catalogue and progress, reviews, and friends. The friends section links to each friend's profile, includes a remove action and points to Explore when empty. |
+| `/profile/recaps` | `recaps` | Signed in | F-RET-01: a grid of months per year; each month with a recap opens its story, coloured by how much was read. A year that is over has its own recap above its months; the current one says when it arrives. |
+| `/profile/recaps/:period` | `recap` | Signed in | F-RET-01: one month's (`2026-11`) or year's (`2026`) recap told as full-screen plates (time, books, pages, reading days, favourite, wins, summary), or a single "fresh start" plate. A year shows a wall of covers, its reading days per month and the book of the year. No app header; arrows, keys and taps move through it. |
+| `/users/:username` | `user-profile` | Signed in | Another reader's profile, reading activity, and friendship actions. Earned badges appear when the viewer can see the profile. |
 | `/admin/moderation` | `moderation` | Platform admin | #180, #181: the moderation queue of reader-added books, with approve and reject. Other readers are sent to `/home`; a "Moderation" link shows in the header for admins only. |
 | `/:pathMatch(.*)*` | `not-found` | Signed in | Not-found page for unknown paths. |

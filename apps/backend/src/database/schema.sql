@@ -30,6 +30,20 @@ CREATE TABLE users (
 -- Usernames are unique ignoring case (F-AUTH-01).
 CREATE UNIQUE INDEX users_username_lower_key ON users (lower(username));
 
+-- A reader's goal for one calendar year, in books or in minutes (#263, F-READ-05). At most
+-- one goal per metric and year. Progress is not stored: it comes from the books finished
+-- and the sessions of that year.
+CREATE TABLE reading_goals (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    year INTEGER NOT NULL CHECK (year BETWEEN 2000 AND 2100),
+    metric VARCHAR(10) NOT NULL CHECK (metric IN ('books', 'minutes')),
+    target INTEGER NOT NULL CHECK (target > 0),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT reading_goals_user_year_metric_key UNIQUE (user_id, year, metric)
+);
+
 -- Represents mutual social connections and pending friend requests between users.
 CREATE TABLE friendships (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -317,6 +331,23 @@ CREATE TABLE book_club_votes (
     cast_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (poll_id, user_id)
 );
+
+-- The inbox holds one entry per recipient and source event.
+CREATE TABLE notifications (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    recipient_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    actor_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    kind VARCHAR(20) NOT NULL CHECK (kind IN ('friend-request', 'group-invite', 'chat-message')),
+    source_id UUID NOT NULL,
+    group_id UUID REFERENCES groups(id) ON DELETE SET NULL,
+    group_name TEXT,
+    created_at TIMESTAMPTZ NOT NULL,
+    read_at TIMESTAMPTZ,
+    CONSTRAINT notifications_recipient_event_key UNIQUE (recipient_id, kind, source_id)
+);
+
+CREATE INDEX notifications_recipient_created_idx ON notifications (recipient_id, created_at DESC NULLS LAST, id DESC NULLS LAST);
+CREATE INDEX notifications_recipient_unread_idx ON notifications (recipient_id) WHERE read_at IS NULL;
 
 -- Same as migration 0005: deny the Supabase API roles (anon, authenticated)
 -- any access to the app tables; only the Express API reaches them.
