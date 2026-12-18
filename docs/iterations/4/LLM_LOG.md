@@ -1356,3 +1356,19 @@ claen up the app and find and fix any buggs.
 #### Explanation of Changes
 Wrote `docs/iterations/4/retrospective.md` in the Iteration 3 format. The team's points went into "What went well" and "What went wrong". The open work table and the effort points table were built from the Iteration 4 items on the sprint board (26 done, 105 points). After review, the action points became broader goals for the time before the final presentation: stability, team testing and bug fixing, cleanup, and a deployed app that works end to end. [Iteration log](log.md#2026-12-18-iteration-4-retrospective)
 
+
+### 2026-12-18: Iteration 4 claim
+
+- **Date:** 2026-12-18
+- **Author:** Robert Gleison
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** docs
+
+#### Prompt
+```text
+we added retrospective file in iteration 4. Now , we need to add CLAIM.md for iteration 4
+```
+
+#### Explanation of Changes
+Wrote `docs/iterations/4/CLAIM.md` following the Iteration 3 claim: a sprint summary built from the retrospective and the log's status table, permalinks on tag `iter-4`, and the CI/CD pipelines table. [Iteration log](log.md#2026-12-18-iteration-4-claim)
