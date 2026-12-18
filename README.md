@@ -216,7 +216,7 @@ For #219, apply the migrations and deploy the backend with the TypeScript badge 
 pnpm --filter @bookmarked/backend db:backfill-badges
 ```
 
-The backfill uses the same seven visible badge eligibility rules as live saves. It adds missing awards at run time, preserves earned dates, and can be rerun after an interrupted release. Migration `0031_reading_badges` creates the award table, its constraints and row-level security. Migration `0032_secret_badge_session_index` indexes completed session history for secret badges, which are awarded only when active timers are completed by the backend.
+The backfill uses the same seven visible badge eligibility rules as live saves. It adds missing awards at run time, preserves earned dates, and can be rerun after an interrupted release. Migration `0032_reading_badges` creates the award table, its constraints and row-level security. Migration `0033_secret_badge_session_index` indexes completed session history for secret badges, which are awarded only when active timers are completed by the backend.
 
 Setup (repo admin): secrets `RENDER_API_KEY` and `PROD_DATABASE_URL`, variables `RENDER_BACKEND_PROD_SERVICE_ID` and `RENDER_FRONTEND_PROD_SERVICE_ID`, and Auto-Deploy turned off on both prod services.
 

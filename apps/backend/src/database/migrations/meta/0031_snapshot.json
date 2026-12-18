@@ -1,5 +1,5 @@
 {
-  "id": "88ac7e05-acde-4912-bb10-520c9972c492",
+  "id": "9fe3edfb-91fa-44b9-adbc-2791a0272e7d",
   "prevId": "96204c6e-f08f-4c0b-ae33-196ca6379f06",
   "version": "7",
   "dialect": "postgresql",
@@ -60,53 +60,6 @@
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
-    },
-    "public.badge_awards": {
-      "name": "badge_awards",
-      "schema": "",
-      "columns": {
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "badge_id": {
-          "name": "badge_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "earned_at": {
-          "name": "earned_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "badge_awards_user_id_fkey": {
-          "name": "badge_awards_user_id_fkey",
-          "tableFrom": "badge_awards",
-          "tableTo": "users",
-          "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "badge_awards_pkey": {
-          "name": "badge_awards_pkey",
-          "columns": ["user_id", "badge_id"]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": true
     },
     "public.book_authors": {
       "name": "book_authors",
@@ -1630,6 +1583,93 @@
         }
       },
       "isRLSEnabled": true
+    },
+    "public.reading_goals": {
+      "name": "reading_goals",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "year": {
+          "name": "year",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "metric": {
+          "name": "metric",
+          "type": "varchar(10)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "target": {
+          "name": "target",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "CURRENT_TIMESTAMP"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "CURRENT_TIMESTAMP"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "reading_goals_user_id_fkey": {
+          "name": "reading_goals_user_id_fkey",
+          "tableFrom": "reading_goals",
+          "tableTo": "users",
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "reading_goals_user_year_metric_key": {
+          "name": "reading_goals_user_year_metric_key",
+          "nullsNotDistinct": false,
+          "columns": ["user_id", "year", "metric"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "reading_goals_year_check": {
+          "name": "reading_goals_year_check",
+          "value": "\"reading_goals\".\"year\" BETWEEN 2000 AND 2100"
+        },
+        "reading_goals_metric_check": {
+          "name": "reading_goals_metric_check",
+          "value": "\"reading_goals\".\"metric\" IN ('books', 'minutes')"
+        },
+        "reading_goals_target_check": {
+          "name": "reading_goals_target_check",
+          "value": "\"reading_goals\".\"target\" > 0"
+        }
+      },
+      "isRLSEnabled": false
     },
     "public.reading_sessions": {
       "name": "reading_sessions",

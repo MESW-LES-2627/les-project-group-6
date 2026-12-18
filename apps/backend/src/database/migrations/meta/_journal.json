@@ -222,15 +222,22 @@
     {
       "idx": 31,
       "version": "7",
-      "when": 1797494399939,
-      "tag": "0031_reading_badges",
+      "when": 1797507177780,
+      "tag": "0031_reading_goals",
       "breakpoints": true
     },
     {
       "idx": 32,
       "version": "7",
-      "when": 1797497180478,
-      "tag": "0032_secret_badge_session_index",
+      "when": 1797548340981,
+      "tag": "0032_reading_badges",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797583783688,
+      "tag": "0033_secret_badge_session_index",
       "breakpoints": true
     }
   ]
