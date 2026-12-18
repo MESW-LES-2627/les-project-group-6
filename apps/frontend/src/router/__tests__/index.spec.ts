@@ -1,4 +1,4 @@
-// @req F-AUTH-01 F-AUTH-02 F-BOOK-02 F-ONB-01 F-RET-01
+// @req F-AUTH-01 F-AUTH-02 F-BOOK-02 F-ONB-01 F-RET-01 F-PROF-02
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { describe, expect, it, vi } from 'vitest';
 import { createSession } from '@/stores/session';
@@ -64,6 +64,12 @@ describe('router', () => {
     await router.push('/profile');
 
     expect(router.currentRoute.value.name).toBe('profile');
+  });
+
+  it('routes to the privacy page (#287)', async () => {
+    await router.push('/privacy');
+
+    expect(router.currentRoute.value.name).toBe('privacy');
   });
 
   it('routes to the recaps and to one month told without the app chrome (F-RET-01)', async () => {

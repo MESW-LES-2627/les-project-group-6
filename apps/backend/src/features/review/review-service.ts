@@ -3,7 +3,7 @@ import { BookId } from '../book/book.js';
 import type { IBookRepository } from '../book/book-repository.js';
 import type { IFriendRepository } from '../social/friend/friend-repository.js';
 import type { IReadingStatusRepository } from '../reading/status/reading-status-repository.js';
-import { CanViewProfile } from '../user/profile-visibility.js';
+import { CanSeeProfilePart } from '../user/profile-visibility.js';
 import { UserId } from '../user/user.js';
 import type { IUserRepository } from '../user/user-repository.js';
 import { Rating, Review, ReviewComment, ReviewNotAllowedError } from './review.js';
@@ -60,19 +60,19 @@ export class ReviewService {
     return this.query.forBook(id, viewer);
   }
 
-  /** A profile's reviews follow the profile: public for everyone, private for the owner and friends. */
+  /** A profile's reviews follow the owner's `reviews` setting (#287). */
   async forProfile(profileUserId: unknown, viewerId: unknown): Promise<ProfileReviewView[]> {
     const ownerId = UserId.of(profileUserId);
     const viewer = UserId.of(viewerId);
     const owner = await this.users.findById(ownerId);
     if (!owner) throw new NotFoundError('User');
 
-    const access = new CanViewProfile(owner.id, owner.profileVisibility);
-    const isFriend = access.needsFriendship(viewer)
+    const access = new CanSeeProfilePart(owner.id, owner.visibility);
+    const isFriend = access.needsFriendship(viewer, 'reviews')
       ? await this.friends.areFriends(ownerId, viewer)
       : false;
-    if (!access.isSatisfiedBy(viewer, isFriend)) {
-      throw new ForbiddenError('This profile is private');
+    if (!access.isSatisfiedBy(viewer, isFriend, 'reviews')) {
+      throw new ForbiddenError("This reader's reviews are private");
     }
 
     // #178: reviews of reader-added books are shown on the profile to its owner only.

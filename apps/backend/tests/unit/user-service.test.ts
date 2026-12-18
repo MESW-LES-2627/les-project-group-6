@@ -15,6 +15,7 @@ import {
   UsernameTakenError,
   DEFAULT_TIMEZONE,
 } from '../../src/features/user/user.js';
+import { Visibility } from '../../src/features/user/visibility.js';
 import {
   BusinessRuleViolationError,
   InvalidValueError,
@@ -399,6 +400,136 @@ describe('UserService', () => {
 
       const hidden = await withBooks.getProfileByUsername('hidden_user', viewer.id.value);
       assert.equal(hidden.books, null);
+    });
+
+    describe('each part follows its own setting (#287)', () => {
+      const bookItem = {
+        id: '1',
+        book: {
+          id: 'book-1',
+          title: 'Book 1',
+          authors: ['An Author'],
+          description: null,
+          isbn13: null,
+          pageCount: 300,
+          publishedYear: null,
+          coverUrl: null,
+          isCommunityAdded: false,
+          isPublic: true,
+          moderationStatus: null,
+          moderationReason: null,
+          createdAt: '2026-11-01T00:00:00.000Z',
+        },
+        status: 'finished',
+        currentPage: 300,
+        startedOn: null,
+        finishedOn: null,
+        updatedAt: '2026-11-20T00:00:00.000Z',
+        folderIds: [],
+        tagIds: [],
+      } as LibraryItemView;
+      const withAll = () =>
+        new UserService(
+          users,
+          friends,
+          sessions,
+          undefined,
+          new StreakService(users, stored, sessions),
+          { forUser: async () => [bookItem] },
+        );
+      const befriend = async (a: User, b: User) => {
+        const req = Friendship.request(a.id, b.id, new Date());
+        req.accept(b.id, new Date());
+        await friends.save(req);
+      };
+
+      test('books for everyone and stats only for the owner: a stranger sees just the books', async () => {
+        const stranger = await seed('stranger');
+        const ana = await seed('ana');
+        ana.changeVisibility({ books: 'everyone', stats: 'only_me' });
+        await users.save(ana);
+
+        const profile = await withAll().getProfileByUsername('ana', stranger.id.value);
+
+        assert.equal(profile.books?.length, 1);
+        assert.equal(profile.streak, null);
+        assert.equal(profile.totalMinutes, 0);
+        assert.equal(profile.isVisible, true);
+        assert.deepEqual(profile.hiddenParts, ['stats', 'reviews', 'friendsList']);
+      });
+
+      test('a friend sees friends parts but not only_me parts', async () => {
+        const rui = await seed('rui');
+        const ana = await seed('ana');
+        await befriend(rui, ana);
+        ana.changeVisibility({ books: 'only_me' });
+        await users.save(ana);
+
+        const profile = await withAll().getProfileByUsername('ana', rui.id.value);
+
+        assert.equal(profile.books, null);
+        assert.ok(profile.streak);
+        assert.deepEqual(profile.hiddenParts, ['books']);
+        assert.equal(profile.isVisible, true);
+      });
+
+      test('everything only_me hides the whole profile, even from a friend', async () => {
+        const rui = await seed('rui');
+        const ana = await seed('ana');
+        await befriend(rui, ana);
+        ana.changeVisibility(Visibility.all('only_me').toJSON());
+        await users.save(ana);
+
+        const profile = await withAll().getProfileByUsername('ana', rui.id.value);
+
+        assert.equal(profile.isVisible, false);
+        assert.equal(profile.bio, null);
+        assert.equal(profile.books, null);
+        assert.equal(profile.streak, null);
+      });
+
+      test('the friends list follows its own setting (#287, F-SOC-01)', async () => {
+        const stranger = await seed('stranger');
+        const rui = await seed('rui');
+        const ana = await seed('ana');
+        await befriend(rui, ana);
+
+        // Default (friends): Rui sees Ana's friends, a stranger does not.
+        const asFriend = await withAll().getProfileByUsername('ana', rui.id.value);
+        const asStranger = await withAll().getProfileByUsername('ana', stranger.id.value);
+        assert.deepEqual(
+          asFriend.friends?.map((f) => f.userId),
+          [rui.id.value],
+        );
+        assert.equal(asStranger.friends, null);
+
+        ana.changeVisibility({ friendsList: 'everyone' });
+        await users.save(ana);
+        const shared = await withAll().getProfileByUsername('ana', stranger.id.value);
+        assert.deepEqual(
+          shared.friends?.map((f) => f.userId),
+          [rui.id.value],
+        );
+        assert.deepEqual(shared.hiddenParts, ['books', 'stats', 'reviews']);
+
+        ana.changeVisibility({ friendsList: 'only_me' });
+        await users.save(ana);
+        const hidden = await withAll().getProfileByUsername('ana', rui.id.value);
+        assert.equal(hidden.friends, null);
+        assert.ok(hidden.hiddenParts.includes('friendsList'));
+      });
+
+      test('the owner always sees every part', async () => {
+        const ana = await seed('ana');
+        ana.changeVisibility(Visibility.all('only_me').toJSON());
+        await users.save(ana);
+
+        const profile = await withAll().getProfileByUsername('ana', ana.id.value);
+
+        assert.deepEqual(profile.hiddenParts, []);
+        assert.equal(profile.books?.length, 1);
+        assert.ok(profile.streak);
+      });
     });
 
     test('ignores @ prefix and handles case-insensitivity', async () => {

@@ -1,6 +1,8 @@
 import type { IBookRepository } from '../../book/book-repository.js';
 import type { IReadingSessionRepository } from '../../reading/session/reading-session-repository.js';
+import { CanSeeProfilePart } from '../../user/profile-visibility.js';
 import { UserId } from '../../user/user.js';
+import type { IUserRepository } from '../../user/user-repository.js';
 import type { IFriendRepository } from './friend-repository.js';
 
 /** A friend with a running reading session, as Home shows them (F-SOC-04). */
@@ -17,18 +19,33 @@ export interface FriendReadingNow {
 /**
  * Which of a reader's friends are reading right now (F-SOC-04). "Reading now" is a
  * session that started and has not stopped. Only accepted friends are asked, so a
- * stranger's session can never show up.
+ * stranger's session can never show up, and a friend whose `readingNow` part is
+ * `only_me` is left out (#287, F-PROF-02).
  */
 export class FriendsReadingNowService {
   constructor(
     private readonly friends: IFriendRepository,
     private readonly sessions: IReadingSessionRepository,
     private readonly books: IBookRepository,
+    private readonly users: Pick<IUserRepository, 'findByIds'>,
   ) {}
 
   /** The reader's friends with a running session, the most recently started first. */
   async readingNowFor(userId: unknown): Promise<FriendReadingNow[]> {
-    const friends = await this.friends.friendsOf(UserId.of(userId));
+    const viewer = UserId.of(userId);
+    const all = await this.friends.friendsOf(viewer);
+    const sharing = new Set(
+      (await this.users.findByIds(all.map((f) => UserId.of(f.userId))))
+        .filter((friend) =>
+          new CanSeeProfilePart(friend.id, friend.visibility).isSatisfiedBy(
+            viewer,
+            true,
+            'readingNow',
+          ),
+        )
+        .map((friend) => friend.id.value),
+    );
+    const friends = all.filter((f) => sharing.has(f.userId));
     const running = await Promise.all(
       friends.map(async (friend) => ({
         friend,

@@ -6,6 +6,8 @@ import PageSkeleton from '@/components/layout/PageSkeleton.vue';
 import BadgeAchievements from '@/components/profile/BadgeAchievements.vue';
 import BookShelf from '@/components/profile/BookShelf.vue';
 import CurrentlyReading from '@/components/profile/CurrentlyReading.vue';
+import FriendsList from '@/components/profile/FriendsList.vue';
+import HiddenPart from '@/components/profile/HiddenPart.vue';
 import ProfileBookplate from '@/components/profile/ProfileBookplate.vue';
 import ReadingTime from '@/components/profile/ReadingTime.vue';
 import ReviewList from '@/components/profile/ReviewList.vue';
@@ -19,6 +21,7 @@ import {
   sendFriendRequest,
   type ApiProfileReview,
   type ApiUserProfile,
+  type ProfilePart,
 } from '@/services/api';
 import { session } from '@/stores/session';
 import type { ProfileUser, ReadingTimeStats, Streak } from '@/types/profile';
@@ -88,6 +91,24 @@ const earnedBadges = computed(
   () => profile.value?.badges?.filter(({ earnedAt }) => earnedAt) ?? null,
 );
 
+/**
+ * #287: the parts of the profile the reader keeps from me. An older answer without
+ * `hiddenParts` falls back to all or nothing.
+ */
+const ALL_PARTS: ProfilePart[] = ['books', 'stats', 'reviews', 'friendsList'];
+const hiddenParts = computed<Set<ProfilePart>>(() => {
+  const p = profile.value;
+  if (!p) return new Set();
+  return new Set(p.hiddenParts ?? (p.isVisible ? [] : ALL_PARTS));
+});
+const shows = (part: ProfilePart) => !hiddenParts.value.has(part);
+
+/** The line under a hidden part: a stranger is told how to see more. */
+const hiddenMessage = (what: string) =>
+  profile.value?.friendshipStatus === 'friends'
+    ? `${streakReader.value.name} keeps their ${what} to themselves.`
+    : `${streakReader.value.name} only shares their ${what} with friends.`;
+
 const streakReader = computed(() => ({
   name: profile.value?.displayName.trim().split(/\s+/)[0] || profile.value?.username || '',
   isFriend: profile.value?.friendshipStatus === 'friends',
@@ -106,7 +127,7 @@ async function loadProfile() {
       return;
     }
     profile.value = data;
-    if (data.isVisible) await loadReviews(data.id);
+    if (data.isVisible && shows('reviews')) await loadReviews(data.id);
   } catch (err: unknown) {
     if (
       typeof err === 'object' &&
@@ -163,7 +184,7 @@ async function handleAcceptFriend() {
     } catch {
       // Keep the accepted state; the streak says it could not be loaded.
     }
-    await loadReviews(profile.value.id);
+    if (shows('reviews')) await loadReviews(profile.value.id);
   } catch (err: unknown) {
     actionError.value = err instanceof Error ? err.message : 'Failed to accept friend request';
   } finally {
@@ -195,10 +216,14 @@ async function handleRemoveFriend() {
     await removeFriend(profile.value.id);
     profile.value.friendshipStatus = 'none';
     profile.value.friendRequestId = null;
-    profile.value.isVisible = profile.value.profileVisibility === 'public';
-    if (!profile.value.isVisible) {
-      reviews.value = null;
+    // #287: what a stranger sees depends on each part, so ask the server again.
+    try {
+      profile.value = await getUserProfile(props.username);
+    } catch {
+      profile.value.isVisible = false;
+      profile.value.hiddenParts = ALL_PARTS;
     }
+    if (!profile.value.isVisible || !shows('reviews')) reviews.value = null;
   } catch (err: unknown) {
     actionError.value = err instanceof Error ? err.message : 'Failed to remove friend';
   } finally {
@@ -339,6 +364,9 @@ onMounted(() => void loadProfile());
               Your friend request is pending. When @{{ profile.username }} accepts it, you'll be
               able to see their reading activity.
             </template>
+            <template v-else-if="profile.friendshipStatus === 'friends'">
+              @{{ profile.username }} keeps their reading activity and reviews to themselves.
+            </template>
             <template v-else>
               Only mutual friends can view this reader's reading activity and reviews.
             </template>
@@ -347,29 +375,67 @@ onMounted(() => void loadProfile());
       </div>
 
       <div v-else class="page-column">
-        <CurrentlyReading :items="currentlyReading" :reader="streakReader.name" />
+        <!-- #287: each part shows or hides on its own, following the reader's privacy. -->
+        <CurrentlyReading
+          v-if="shows('books')"
+          :items="currentlyReading"
+          :reader="streakReader.name"
+        />
 
         <div class="columns">
           <!-- Stats first for screen readers and on a phone; on a wide page they sit on the right, like my profile. -->
           <aside class="column stats" :aria-label="`${streakReader.name}'s reading`">
-            <ReadingStreak class="divided" :streak="streak" :reader="streakReader" />
-            <ReadingTime :stats="readingTimeStats" />
+            <template v-if="shows('stats')">
+              <ReadingStreak class="divided" :streak="streak" :reader="streakReader" />
+              <ReadingTime :stats="readingTimeStats" />
+            </template>
+            <HiddenPart
+              v-else
+              title="Reading stats"
+              :message="hiddenMessage('reading time and streak')"
+            />
           </aside>
           <div class="column books">
             <BookShelf
+              v-if="shows('books')"
               class="divided"
               :spines="shelf"
               :empty-text="`${streakReader.name} hasn't finished a book yet`"
             />
-            <ReviewList
-              v-if="reviews"
-              :reviews="reviews"
-              :my-ratings="myRatings"
-              :empty-text="`${streakReader.name} hasn't reviewed a book yet. Rated books show up here.`"
+            <HiddenPart
+              v-else
+              class="divided"
+              title="Books"
+              :message="hiddenMessage('books and shelves')"
             />
+            <template v-if="shows('reviews')">
+              <ReviewList
+                v-if="reviews"
+                :reviews="reviews"
+                :my-ratings="myRatings"
+                :empty-text="`${streakReader.name} hasn't reviewed a book yet. Rated books show up here.`"
+              />
+            </template>
+            <HiddenPart v-else title="Reviews" :message="hiddenMessage('ratings and reviews')" />
           </div>
         </div>
-        <BadgeAchievements v-if="earnedBadges" :badges="earnedBadges" />
+        <!-- #287: badges belong to the reading stats, so they follow the same choice. -->
+        <BadgeAchievements v-if="shows('stats') && earnedBadges" :badges="earnedBadges" />
+
+        <!-- #287: their friends, when their friends list is shared with me. -->
+        <FriendsList
+          v-if="shows('friendsList') && profile.friends"
+          :key="profile.id"
+          class="top-rule"
+          :of="streakReader.name"
+          :friends="profile.friends"
+        />
+        <HiddenPart
+          v-else-if="!shows('friendsList')"
+          class="top-rule"
+          title="Friends"
+          :message="hiddenMessage('friends list')"
+        />
       </div>
     </template>
   </main>
@@ -558,6 +624,10 @@ onMounted(() => void loadProfile());
 
 .divided {
   border-bottom: 1px solid var(--color-border);
+}
+
+.top-rule {
+  border-top: 1px solid var(--color-border);
 }
 
 @media (max-width: 899px) {

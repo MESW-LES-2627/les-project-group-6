@@ -1,7 +1,7 @@
 // Friends' activity (F-SOC-03), friends, profiles and friendships (F-PROF-02, F-SOC-02).
 import type { GroupKind, GroupMember } from '@/types/groups';
 import { initialsOf } from '@/utils/groups';
-import type { ApiEarnedBadge, ApiStreak } from './account';
+import type { ApiEarnedBadge, ApiStreak, ProfilePart } from './account';
 import { JSON_HEADERS, apiFetch, ensureOk, getJson, id, sendJson } from './http';
 import type { ApiLibraryItem } from './library';
 
@@ -104,14 +104,19 @@ export interface ApiUserProfile {
   profileVisibility: 'public' | 'private';
   createdAt: string;
   isSelf: boolean;
+  /** False only when every part of the profile is hidden from the viewer (#287). */
   isVisible: boolean;
+  /** #287: the parts hidden from the viewer; their fields come back null or 0. */
+  hiddenParts?: ProfilePart[];
   friendshipStatus: FriendshipStatusWithViewer;
   friendRequestId: string | null;
   /** The same streak as `GET /me/streak` (F-READ-04); null when the profile is hidden. */
   streak: ApiStreak | null;
   /** Books in progress and finished, without folders or tags (F-PROF-01); null when hidden. */
   books: ApiLibraryItem[] | null;
-  /** Permanent awards only. Null when the profile is hidden (F-PROF-02). */
+  /** #287: their friends (F-SOC-01); null when their friends list is hidden from me. */
+  friends?: ApiFriend[] | null;
+  /** Permanent awards only. Null when their stats are hidden from me (#287). */
   badges: ApiEarnedBadge[] | null;
   totalMinutes: number;
   sessionsCount: number;

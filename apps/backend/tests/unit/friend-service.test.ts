@@ -28,6 +28,10 @@ class FakeUserRepository implements IUserRepository {
     return [...this.users.values()].find((u) => u.username.equals(username)) ?? null;
   }
 
+  async findByIds(ids: UserId[]): Promise<User[]> {
+    return ids.map((id) => this.users.get(id.value)).filter((u): u is User => u !== undefined);
+  }
+
   async search(query: string, limit: number): Promise<User[]> {
     const trimmed = query.trim().replace(/^@/, '').toLowerCase();
     if (!trimmed) return [];

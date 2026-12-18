@@ -210,6 +210,16 @@ describe('Reading badges (F-GAM-01)', () => {
         200,
       );
       assert.deepEqual((await profile(url, STRANGER)).badges, expected);
+
+      // #287: badges belong to the stats part, so they follow the reader's choice for it.
+      const statsFor = (stats: string) =>
+        call(url, 'PATCH', '/me', READER, { visibility: { stats } });
+      assert.equal((await statsFor('friends')).status, 200);
+      assert.equal((await profile(url, STRANGER)).badges, null);
+      assert.deepEqual((await profile(url, FRIEND)).badges, expected);
+      assert.equal((await statsFor('only_me')).status, 200);
+      assert.equal((await profile(url, FRIEND)).badges, null);
+      assert.deepEqual((await profile(url, READER)).badges, expected);
     });
   });
 

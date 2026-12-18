@@ -6,6 +6,7 @@ import {
   text,
   timestamp,
   integer,
+  jsonb,
   smallint,
   real,
   boolean,
@@ -18,6 +19,14 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
+
+/** Who can see one part of a reader's profile (#287, F-PROF-02). */
+export type Audience = 'only_me' | 'friends' | 'everyone';
+
+/** One audience per part of the profile; a missing part counts as `friends`. */
+export type VisibilitySettings = Partial<
+  Record<'books' | 'stats' | 'reviews' | 'activity' | 'readingNow' | 'friendsList', Audience>
+>;
 
 export const users = pgTable(
   'users',
@@ -40,6 +49,14 @@ export const users = pgTable(
     lastReadDate: date('last_read_date', { mode: 'string' }),
     // #180: may open the moderation queue. Granted with SQL only, never written by the app.
     isPlatformAdmin: boolean('is_platform_admin').default(false).notNull(),
+    // #287: who can see each part of the profile. Every part starts at `friends`, the
+    // same as a private profile today.
+    visibility: jsonb()
+      .$type<VisibilitySettings>()
+      .default(
+        sql`'{"books":"friends","stats":"friends","reviews":"friends","activity":"friends","readingNow":"friends","friendsList":"friends"}'::jsonb`,
+      )
+      .notNull(),
   },
   (table) => [
     unique('users_email_key').on(table.email),
@@ -50,6 +67,12 @@ export const users = pgTable(
     check(
       'users_profile_visibility_check',
       sql`${table.profileVisibility} IN ('private', 'public')`,
+    ),
+    // #287: an object whose every value is one of the three audiences; activity and
+    // "reading now" never reach strangers, so they stop at friends.
+    check(
+      'users_visibility_check',
+      sql`jsonb_typeof(${table.visibility}) = 'object' AND NOT jsonb_path_exists(${table.visibility}, '$.* ? (@.type() != "string" || (@ != "only_me" && @ != "friends" && @ != "everyone"))') AND coalesce(${table.visibility}->>'activity', '') <> 'everyone' AND coalesce(${table.visibility}->>'readingNow', '') <> 'everyone'`,
     ),
   ],
 );

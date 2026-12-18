@@ -200,10 +200,13 @@ export function createSession(
     }
   }
 
-  /** Keeps the header in step after the reader edits their profile or settings. */
+  /** Keeps the header in step after the reader edits their profile, settings or privacy. */
   function updateMe(
     changes: Partial<
-      Pick<ApiMe, 'photoUrl' | 'bio' | 'displayName' | 'timezone' | 'profileVisibility'>
+      Pick<
+        ApiMe,
+        'photoUrl' | 'bio' | 'displayName' | 'timezone' | 'profileVisibility' | 'visibility'
+      >
     >,
   ): void {
     if (state.me) state.me = { ...state.me, ...changes };

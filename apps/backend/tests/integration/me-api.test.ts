@@ -1,4 +1,4 @@
-// @req F-AUTH-01 F-PROF-01 F-READ-04
+// @req F-AUTH-01 F-PROF-01 F-READ-04 F-PROF-02
 import { after, beforeEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../../src/app.js';
@@ -176,6 +176,93 @@ describe('/me API', () => {
 
       const bad = await send(url, 'PATCH', '/me', ANA, { timezone: 'Nope/Nope' });
       assert.equal(bad.status, 400);
+    });
+  });
+
+  test('GET /me returns every profile part for friends after sign-up', async () => {
+    await withApp(app, async (url) => {
+      await signUpAna(url);
+
+      const me = (await (await send(url, 'GET', '/me', ANA)).json()) as MeDto;
+
+      assert.deepEqual(me.visibility, {
+        books: 'friends',
+        stats: 'friends',
+        reviews: 'friends',
+        activity: 'friends',
+        readingNow: 'friends',
+        friendsList: 'friends',
+      });
+      assert.equal(me.profileVisibility, 'private');
+    });
+  });
+
+  test('PATCH /me changes only the parts sent and keeps them', async () => {
+    await withApp(app, async (url) => {
+      await signUpAna(url);
+
+      await send(url, 'PATCH', '/me', ANA, { visibility: { reviews: 'everyone' } });
+      const res = await send(url, 'PATCH', '/me', ANA, { visibility: { books: 'only_me' } });
+      const me = (await res.json()) as MeDto;
+      const stored = (await userRepository.findById(UserId.of(ANA)))!;
+
+      assert.equal(res.status, 200);
+      assert.equal(me.visibility.reviews, 'everyone');
+      assert.equal(me.visibility.books, 'only_me');
+      assert.equal(me.visibility.stats, 'friends');
+      assert.deepEqual(stored.visibility.toJSON(), me.visibility);
+    });
+  });
+
+  test('PATCH /me with the public shortcut sets every part, and a part can follow it', async () => {
+    await withApp(app, async (url) => {
+      await signUpAna(url);
+
+      const pub = (await (
+        await send(url, 'PATCH', '/me', ANA, { profileVisibility: 'public' })
+      ).json()) as MeDto;
+      const mixed = (await (
+        await send(url, 'PATCH', '/me', ANA, {
+          profileVisibility: 'public',
+          visibility: { friendsList: 'only_me' },
+        })
+      ).json()) as MeDto;
+
+      assert.equal(pub.profileVisibility, 'public');
+      assert.equal(pub.visibility.books, 'everyone');
+      // Activity and "reading now" stop at friends, even on a public profile (#287).
+      assert.equal(pub.visibility.activity, 'friends');
+      assert.equal(pub.visibility.readingNow, 'friends');
+      assert.equal(mixed.visibility.friendsList, 'only_me');
+      assert.equal(mixed.visibility.books, 'everyone');
+      // Not every part is for everyone, so the old switch reads private.
+      assert.equal(mixed.profileVisibility, 'private');
+    });
+  });
+
+  test('PATCH /me refuses an unknown part or audience with 400 and changes nothing', async () => {
+    await withApp(app, async (url) => {
+      await signUpAna(url);
+
+      const unknownPart = await send(url, 'PATCH', '/me', ANA, {
+        visibility: { avatar: 'only_me' },
+      });
+      const badAudience = await send(url, 'PATCH', '/me', ANA, {
+        displayName: 'Changed',
+        visibility: { books: 'public' },
+      });
+      const notObject = await send(url, 'PATCH', '/me', ANA, { visibility: 'everyone' });
+      const publicActivity = await send(url, 'PATCH', '/me', ANA, {
+        visibility: { activity: 'everyone' },
+      });
+      const stored = (await userRepository.findById(UserId.of(ANA)))!;
+
+      assert.equal(unknownPart.status, 400);
+      assert.equal(badAudience.status, 400);
+      assert.equal(notObject.status, 400);
+      assert.equal(publicActivity.status, 400);
+      assert.equal(stored.displayName, 'Ana');
+      assert.ok(Object.values(stored.visibility.toJSON()).every((a) => a === 'friends'));
     });
   });
 

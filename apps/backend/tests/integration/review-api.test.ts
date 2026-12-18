@@ -1,4 +1,4 @@
-// @req F-LIB-02 F-EXP-02
+// @req F-LIB-02 F-EXP-02 F-PROF-02
 import { test, describe, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../../src/app.js';
@@ -14,6 +14,7 @@ import { DrizzleReviewQuery } from '../../src/features/review/review-query.js';
 import { DrizzleReviewRepository } from '../../src/features/review/review-repository.js';
 import { DrizzleUserRepository } from '../../src/features/user/user-repository.js';
 import { Email, User, UserId, Username } from '../../src/features/user/user.js';
+import type { VisibilityChange } from '../../src/features/user/visibility.js';
 import { authHeader, FakeAuthProvider } from '../helpers/auth.js';
 import { withApp } from '../helpers/http.js';
 import { createTestPool, truncateTables } from '../helpers/test-db.js';
@@ -219,6 +220,55 @@ describe('Review API (F-LIB-02)', () => {
       assert.deepEqual(
         strangers.publicReviews.map((r) => r.author.username),
         ['public_reader'],
+      );
+    });
+  });
+
+  /** Changes some privacy parts of a stored reader (#287). */
+  const setVisibility = async (id: string, change: VisibilityChange) => {
+    const user = (await userRepository.findById(UserId.of(id)))!;
+    user.changeVisibility(change);
+    await userRepository.save(user);
+  };
+
+  test('reviews follow the reviews part, not the rest of the profile (#287)', async () => {
+    for (const id of [READER, FRIEND, PUBLIC_READER, PRIVATE_STRANGER])
+      await shelve(id, 'finished');
+    // A private profile with public reviews, and a public profile with hidden reviews.
+    await setVisibility(PRIVATE_STRANGER, { reviews: 'everyone' });
+    await setVisibility(PUBLIC_READER, { reviews: 'only_me' });
+    await setVisibility(FRIEND, { reviews: 'only_me' });
+    await withApp(app, async (url) => {
+      const path = `/book/${dune.id.value}/review`;
+      await call(url, 'PUT', path, READER, { rating: 5 });
+      await call(url, 'PUT', path, FRIEND, { rating: 2 });
+      await call(url, 'PUT', path, PUBLIC_READER, { rating: 4 });
+      await call(url, 'PUT', path, PRIVATE_STRANGER, { rating: 1 });
+
+      const page = await bookReviews(url);
+      // FRIEND keeps their review to themselves, even from friends.
+      assert.deepEqual(page.friends, []);
+      assert.deepEqual(
+        page.publicReviews.map((r) => r.author.username),
+        ['private_stranger'],
+      );
+      assert.equal(page.publicAverage, 1);
+      assert.equal(page.publicCount, 1);
+
+      // A reader always sees their own review, whatever their setting.
+      assert.equal((await bookReviews(url, FRIEND)).mine?.rating, 2);
+    });
+  });
+
+  test("a profile's reviews follow the reviews part for each viewer (#287)", async () => {
+    await setVisibility(READER, { reviews: 'only_me' });
+    await setVisibility(PRIVATE_STRANGER, { reviews: 'everyone' });
+    await withApp(app, async (url) => {
+      assert.equal((await call(url, 'GET', `/users/${READER}/reviews`, FRIEND)).status, 403);
+      assert.equal((await call(url, 'GET', `/users/${READER}/reviews`, READER)).status, 200);
+      assert.equal(
+        (await call(url, 'GET', `/users/${PRIVATE_STRANGER}/reviews`, PUBLIC_READER)).status,
+        200,
       );
     });
   });

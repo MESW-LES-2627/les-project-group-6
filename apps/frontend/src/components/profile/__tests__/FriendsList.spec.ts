@@ -127,4 +127,31 @@ describe('FriendsList', () => {
     );
     expect(wrapper.text()).not.toContain('No friends yet');
   });
+
+  describe("on another reader's profile (#287)", () => {
+    it('shows the friends it is given, read-only, without asking the API', async () => {
+      const wrapper = mount(FriendsList, {
+        props: { of: 'Rui', friends: [ANA, JOAO] },
+        global: { plugins: [router] },
+      });
+      await flushPromises();
+
+      expect(getFriendList).not.toHaveBeenCalled();
+      expect(wrapper.findAll('.friend')).toHaveLength(2);
+      expect(wrapper.text()).toContain('Ana Silva');
+      expect(wrapper.find('button').exists()).toBe(false);
+      expect(wrapper.text()).not.toContain('Find people in Explore');
+    });
+
+    it('says so when the reader has no friends', async () => {
+      const wrapper = mount(FriendsList, {
+        props: { of: 'Rui', friends: [] },
+        global: { plugins: [router] },
+      });
+      await flushPromises();
+
+      expect(wrapper.text()).toContain('Rui has no friends here yet.');
+      expect(wrapper.find('.empty-state').exists()).toBe(false);
+    });
+  });
 });

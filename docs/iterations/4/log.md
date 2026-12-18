@@ -24,6 +24,7 @@ A running record of project work and decisions for iteration 4, with the newest 
 | Yearly recap (#245, F-RET-01) | PR #280 open against `main`: `GET /me/recaps/2026`, `yearly` in the list, the year's tile in the grid, a yearly story with a 365-day grid, the challenges taken part in, and a second card on the profile |
 | First-visit welcome (#220, F-ONB-01 welcome step) | Built, PR open (not merged): a story of four plates at `/welcome`, shown once per browser to a signed-out visitor who opens `/`, ending on sign-up or login. The rest of F-ONB-01 (current book, import, goal) is not built |
 | Personal reading speed (#242, F-READ-02) | Backend and owner profile implemented on `feat/242-reading-speed`. `GET /me/reading-stats` returns the weighted pace after five eligible sessions. The profile shows the speed or the remaining session count and refreshes on each visit. |
+| Profile privacy per part (#287, F-PROF-02) | Built on `feat/privacy-page` (not merged): `users.visibility` (migrations `0034` and `0035`), the visibility policy and `PATCH /me`, filtering on profiles, reviews, the feed and "reading now", the Privacy page, per-part hiding and the friends list on other readers' profiles, and the seed. `profile_visibility` is kept in step for now |
 
 ## Next steps
 
@@ -44,6 +45,7 @@ A running record of project work and decisions for iteration 4, with the newest 
 - #245 (PR #280): check that CI ran and #245 is linked; add its screenshots.
 - #219: when badges exist, implement the `EarnedBadges` port and pass it to `ApiBuilder` as `earnedBadges`, so the recap's badge plate fills in.
 - #220: add before/after screenshots of `/` for a signed-out visitor to the welcome story PR.
+- #287: add before/after screenshots to PR #294, run `db:migrate` on staging (it already has the column from the first `0031`; `0034` and `0035` are safe to rerun), set the board estimate (8), then drop `profile_visibility` and `CanViewProfile`.
 
 ## Log
 
@@ -452,6 +454,19 @@ Applied the opportunities found by the [`decoupling-patterns`](../../../.claude/
 - Moved the "Discover public groups" section, including its name search, to the top of [`GroupsView.vue`](../../../apps/frontend/src/views/GroupsView.vue). Readers no longer scroll past their own groups to find the search; the discovery list now comes before invites and the reader's groups. Discovery loading and join errors stay independent, so they never hide the reader's own groups.
 - **Tests:** [`GroupsView.spec.ts`](../../../apps/frontend/src/views/__tests__/GroupsView.spec.ts) checks that the search section is the first content of the page column, even when there are pending invites.
 
+### 2026-12-17: Who can see each part of a profile (#287, F-PROF-02)
+
+Built in parts, one sub-issue at a time, each tested before the next: [#288](https://github.com/MESW-LES-2627/les-project-group-6/issues/288) database, [#289](https://github.com/MESW-LES-2627/les-project-group-6/issues/289) policy and API, [#290](https://github.com/MESW-LES-2627/les-project-group-6/issues/290) applying it, [#291](https://github.com/MESW-LES-2627/les-project-group-6/issues/291) frontend, [#292](https://github.com/MESW-LES-2627/les-project-group-6/issues/292) tests. Story [#287](https://github.com/MESW-LES-2627/les-project-group-6/issues/287), estimate 8.
+
+- **Decision:** each reader chooses Only me, Friends or Everyone for books, stats, reviews, friends list, activity and "reading now". The parts are the only stored truth; public and private become shortcuts that set every part. Rejected: keeping public/private as a second setting next to the parts, because the two could contradict each other.
+- **Decision:** one `visibility` jsonb column on `users`, `NOT NULL` with every part at `friends` by default, and a `CHECK` that allows only the three audiences. Rejected: one column per part (a migration for every new part) and a separate table (a join on every check). Migration [`0031`](../../../apps/backend/src/database/migrations/0031_user_visibility.sql) adds it, [`0032`](../../../apps/backend/src/database/migrations/0032_public_profiles_everyone.sql) moves public readers to `everyone`. `profile_visibility` stays, worked out from the parts, so teammates' open PRs keep working. `47a0b5a`
+- **Backend:** the `Visibility` value object and the `CanSeeProfilePart` specification; `GET /me` returns the parts and `PATCH /me` merges only the ones sent (`400` for anything else). `5bb108b`. The rule is applied on the server everywhere a reader's data shows: `GET /users/:username` per part with `hiddenParts`, profile reviews, the book page reviews and public average (only reviews shown to everyone count), the friends' feed and "reading now". A hidden part is never loaded or sent. `e308f50`
+- **Frontend:** a Privacy page from the account menu, and another reader's profile shows or hides each widget on its own with a lock card. `8d9f4c8`
+- **Decision:** activity and "reading now" stop at Friends. Strangers should not see that someone is reading or what they did without a recommendation rule for it. Migration [`0034`](../../../apps/backend/src/database/migrations/0034_user_visibility.sql) moves stored `everyone` values to `friends` and adds the limit to the `CHECK`. The friends list now shows on other readers' profiles, read-only, following its part. `526d31f`
+- **Seed:** each seed reader gets its parts from its preset; Carla (private, public reviews) and Eva (public, reviews and friends list only for her) show mixed settings. The seed only deletes seed accounts: a read-only check found none of staging's 11 users among them. `2a549ae`
+- **Requirements:** F-PROF-02, F-LIB-02 rule 5, F-SOC-02 and Q4 in [requirements.md](../../requirements/requirements.md) and [features_priority.md](../../requirements/features_priority.md) describe the parts. Routes in [api_routes.md](../../architecture/api_routes.md).
+- **Tests:** backend 865 pass (97.69% lines), frontend 856 pass; every part × audience × viewer is covered, tagged `F-PROF-02`.
+
 ### 2026-12-18: Merge main into the secret badges branch (#244, PR #281)
 
 - After #276 merged, main's `0032_reading_badges` took index `0032`, and #281's `0032_secret_badge_session_index` had an older journal time (`1797497180478` against `1797548340981`), so production's migrate would have skipped it silently. Took main's journal and snapshots, removed the old file and ran `pnpm db:generate --name secret_badge_session_index`, which gave [`0033_secret_badge_session_index`](../../../apps/backend/src/database/migrations/0033_secret_badge_session_index.sql) with a newer time. It uses `CREATE INDEX IF NOT EXISTS`, so a database that already ran the old `0032` is not broken.
@@ -466,3 +481,8 @@ Applied the opportunities found by the [`decoupling-patterns`](../../../.claude/
 
 - Merged main (badges, secret badges, monthly and yearly recaps, welcome story, reading speed) into `feat/profile-links`. Only the two logs conflicted; both sides' code was kept.
 - #242's test "fetches updated statistics when returning to the profile after a reading session" builds its own router without the `book-detail` and `groups` routes, which the profile now links to, so the profile did not render in it. Added both routes to that test's router in [`ProfileView.spec.ts`](../../../apps/frontend/src/views/__tests__/ProfileView.spec.ts).
+
+### 2026-12-18: Merge main into the privacy branch (#287, PR #294)
+
+- Main's goals, badges and secret badge index took migrations `0031` to `0033`, and the three privacy migrations had older journal times than main's newest, so production would have skipped them. Took main's journal and snapshots, removed the three files and generated [`0034_user_visibility`](../../../apps/backend/src/database/migrations/0034_user_visibility.sql) and [`0035_public_profiles_everyone`](../../../apps/backend/src/database/migrations/0035_public_profiles_everyone.sql) with newer times. The first adds the column if missing, moves `everyone` off activity and reading now, and replaces the `CHECK`; the second gives public profiles `everyone` only while the reader is still on the default. Both are safe on staging, which already ran the first `0031`. Checked on a fresh database, one at main's state, one with the first `0031` and readers who had chosen, and one with all three old migrations.
+- Earned badges (#219) belong to the `stats` part: `GET /users/:username` returns `badges: null` and the profile hides the section when stats are hidden. The account menu has both main's Settings link (#285) and this branch's Privacy link.

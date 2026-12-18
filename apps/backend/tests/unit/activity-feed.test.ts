@@ -1,4 +1,4 @@
-// @req F-SOC-03
+// @req F-SOC-03 F-PROF-02
 import { beforeEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../../src/app.js';
@@ -12,6 +12,7 @@ import { Email, User, UserId, Username } from '../../src/features/user/user.js';
 import { InvalidValueError } from '../../src/utils/errors.js';
 import { authHeader, FakeAuthProvider } from '../helpers/auth.js';
 import { withApp } from '../helpers/http.js';
+import { FakeVisibilityLookup } from '../helpers/visibility-lookup.js';
 import {
   InMemoryFriendRepository,
   InMemoryUserRepository,
@@ -61,12 +62,40 @@ describe('ActivityService (friends feed)', () => {
   let friends: InMemoryFriendRepository;
   let query: FakeActivityQuery;
   let service: ActivityService;
+  let privacy: FakeVisibilityLookup;
 
   beforeEach(() => {
     friends = new InMemoryFriendRepository();
     query = new FakeActivityQuery();
-    service = new ActivityService(friends, query);
+    privacy = new FakeVisibilityLookup();
+    service = new ActivityService(friends, query, privacy);
     friends.befriend(UserId.of(VIEWER), UserId.of(FRIEND));
+  });
+
+  test('leaves out a friend who keeps their activity to themselves (#287)', async () => {
+    const OTHER = 'f1eebc99-9c0b-4ef8-bb6d-6bb9bd380a14';
+    friends.befriend(UserId.of(VIEWER), UserId.of(OTHER));
+    privacy.set(UserId.of(OTHER), { activity: 'only_me' });
+    query.rows = [row(FRIEND, 1), row(OTHER, 2)];
+
+    const page = await service.friendsFeed(VIEWER);
+
+    assert.deepEqual(query.askedFor, [FRIEND]);
+    assert.deepEqual(
+      page.events.map((e) => e.actor.id),
+      [FRIEND],
+    );
+  });
+
+  test('a friend sharing activity with friends or everyone is shown (#287)', async () => {
+    const OTHER = 'f1eebc99-9c0b-4ef8-bb6d-6bb9bd380a14';
+    friends.befriend(UserId.of(VIEWER), UserId.of(OTHER));
+    privacy.set(UserId.of(OTHER), { activity: 'everyone' });
+    query.rows = [row(FRIEND, 1), row(OTHER, 2)];
+
+    const page = await service.friendsFeed(VIEWER);
+
+    assert.equal(page.events.length, 2);
   });
 
   test('asks only for accepted friends, never strangers', async () => {
@@ -146,6 +175,15 @@ describe('GET /me/activity', () => {
         email: Email.of('viewer@example.com'),
         username: Username.of('viewer'),
         displayName: 'Viewer',
+      }),
+    );
+    // The friend is a real reader: the feed reads their privacy settings (#287).
+    await users.save(
+      User.register({
+        id: UserId.of(FRIEND),
+        email: Email.of('friend@example.com'),
+        username: Username.of('friend'),
+        displayName: 'Friend',
       }),
     );
     const friends = new InMemoryFriendRepository();

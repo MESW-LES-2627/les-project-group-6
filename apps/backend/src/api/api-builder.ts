@@ -485,15 +485,21 @@ export class ApiBuilder {
     if (userRepository) {
       this.protectedRoutes.use(friendRoutes(new FriendService(friendRepository, userRepository)));
     }
-    if (activityQuery) {
+    // Both lists respect each friend's privacy settings (#287), so they need the users.
+    if (activityQuery && userRepository) {
       this.protectedRoutes.use(
-        activityRoutes(new ActivityService(friendRepository, activityQuery)),
+        activityRoutes(new ActivityService(friendRepository, activityQuery, userRepository)),
       );
     }
-    if (readingSessionRepository && bookRepository) {
+    if (readingSessionRepository && bookRepository && userRepository) {
       this.protectedRoutes.use(
         friendsReadingNowRoutes(
-          new FriendsReadingNowService(friendRepository, readingSessionRepository, bookRepository),
+          new FriendsReadingNowService(
+            friendRepository,
+            readingSessionRepository,
+            bookRepository,
+            userRepository,
+          ),
         ),
       );
     }

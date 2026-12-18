@@ -1,13 +1,16 @@
-import { eq, sql } from 'drizzle-orm';
+import { eq, inArray, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { users } from '../../database/schema.js';
 import { BusinessRuleViolationError } from '../../utils/errors.js';
 import { Email, User, UserId, Username, UsernameTakenError, withoutHandle } from './user.js';
+import { Visibility } from './visibility.js';
 
 export interface IUserRepository {
   findById(id: UserId): Promise<User | null>;
   /** Matches ignoring case, since usernames are unique case-insensitively. */
   findByUsername(username: Username): Promise<User | null>;
+  /** The users with these ids, in no particular order; unknown ids are left out. */
+  findByIds(ids: UserId[]): Promise<User[]>;
   /** Searches users by username or display name (case-insensitive substring match). */
   search(query: string, limit: number): Promise<User[]>;
   /** Inserts a new user only; throws if the id, username or email is already used. */
@@ -43,7 +46,8 @@ function toDomain(row: UserRow): User {
     photoUrl: row.photoUrl,
     bio: row.bio,
     timezone: row.timezone,
-    profileVisibility: row.profileVisibility === 'public' ? 'public' : 'private',
+    // #287: the parts are the truth; `profile_visibility` is only kept in step for now.
+    visibility: Visibility.fromStored(row.visibility),
     // Read only: `toRow` never writes it, so only SQL grants or removes the role (#180).
     isPlatformAdmin: row.isPlatformAdmin,
     createdAt: row.createdAt ? new Date(row.createdAt) : new Date(),
@@ -59,7 +63,9 @@ function toRow(user: User): typeof users.$inferInsert {
     photoUrl: user.photoUrl,
     bio: user.bio,
     timezone: user.timezone,
+    // Kept in step with the parts (#287) until every reader of the old column is gone.
     profileVisibility: user.profileVisibility,
+    visibility: user.visibility.toJSON(),
     createdAt: user.createdAt.toISOString(),
   };
 }
@@ -81,6 +87,20 @@ export class DrizzleUserRepository implements IUserRepository {
       .limit(1);
     const row = rows[0];
     return row ? toDomain(row) : null;
+  }
+
+  async findByIds(ids: UserId[]): Promise<User[]> {
+    if (ids.length === 0) return [];
+    const rows = await this.db
+      .select()
+      .from(users)
+      .where(
+        inArray(
+          users.id,
+          ids.map((id) => id.value),
+        ),
+      );
+    return rows.map(toDomain);
   }
 
   async search(query: string, limit: number): Promise<User[]> {
@@ -129,6 +149,7 @@ export class DrizzleUserRepository implements IUserRepository {
           bio: row.bio,
           timezone: row.timezone,
           profileVisibility: row.profileVisibility,
+          visibility: row.visibility,
         },
       });
   }

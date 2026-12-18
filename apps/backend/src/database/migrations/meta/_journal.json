@@ -239,6 +239,20 @@
       "when": 1797583783688,
       "tag": "0033_secret_badge_session_index",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1797591566487,
+      "tag": "0034_user_visibility",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1797591567031,
+      "tag": "0035_public_profiles_everyone",
+      "breakpoints": true
     }
   ]
 }

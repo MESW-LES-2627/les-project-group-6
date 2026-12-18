@@ -292,6 +292,10 @@ export class InMemoryUserRepository implements IUserRepository {
     return [...this.users.values()].find((u) => u.username.value.toLowerCase() === wanted) ?? null;
   }
 
+  async findByIds(ids: UserId[]): Promise<User[]> {
+    return ids.map((id) => this.users.get(id.value)).filter((u): u is User => u !== undefined);
+  }
+
   async search(query: string, limit: number): Promise<User[]> {
     const trimmed = query.trim().replace(/^@/, '').toLowerCase();
     if (!trimmed) return [];

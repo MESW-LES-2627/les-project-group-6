@@ -276,6 +276,21 @@ describe('UserView', () => {
     expect(section.text()).not.toContain(firstBook.description);
   });
 
+  it('hides badges with the reading stats when the reader keeps their stats from me (#287)', async () => {
+    api.getUserProfile.mockResolvedValueOnce({
+      ...mockProfile,
+      friendshipStatus: 'friends',
+      hiddenParts: ['stats'],
+      badges: [firstBook],
+    });
+
+    const wrapper = await mountView();
+    await flushPromises();
+
+    expect(wrapper.find('section[aria-labelledby="achievements-title"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain('Reading stats');
+  });
+
   it('shows an earned secret badge and omits locked slots on another reader’s visible profile', async () => {
     const iconUrl =
       'data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%2F%3E';
@@ -426,6 +441,8 @@ describe('UserView', () => {
       ...mockProfile,
       friendshipStatus: 'friends',
     });
+    // #287: after removing, the page asks again what a stranger may see.
+    api.getUserProfile.mockResolvedValueOnce(mockProfile);
     api.removeFriend.mockResolvedValueOnce();
 
     const wrapper = await mountView('alice_reads');
@@ -642,6 +659,14 @@ describe('UserView', () => {
       profileVisibility: 'private',
       friendshipStatus: 'friends',
     });
+    api.getUserProfile.mockResolvedValueOnce({
+      ...mockProfile,
+      profileVisibility: 'private',
+      isVisible: false,
+      hiddenParts: ['books', 'stats', 'reviews', 'friendsList'],
+      streak: null,
+      books: null,
+    });
     api.removeFriend.mockResolvedValueOnce();
 
     const wrapper = await mountView('alice_reads');
@@ -653,5 +678,116 @@ describe('UserView', () => {
 
     expect(wrapper.find('.private-card').exists()).toBe(true);
     expect(wrapper.find('.profile-reviews').exists()).toBe(false);
+  });
+
+  describe("each part follows the reader's privacy (#287)", () => {
+    it('shows the books but hides stats and reviews the reader keeps from strangers', async () => {
+      api.getUserProfile.mockResolvedValueOnce({
+        ...mockProfile,
+        profileVisibility: 'private',
+        hiddenParts: ['stats', 'reviews', 'friendsList'],
+        books: [libraryItem('b1', 'Dune', 'finished', 400)],
+        streak: null,
+        totalMinutes: 0,
+        sessionsCount: 0,
+      });
+
+      const wrapper = await mountView('alice_reads');
+      await flushPromises();
+
+      expect(wrapper.find('.private-card').exists()).toBe(false);
+      expect(wrapper.text()).toContain('Dune');
+      expect(wrapper.find('.streak').exists()).toBe(false);
+      expect(wrapper.find('.reading-time').exists()).toBe(false);
+      expect(wrapper.find('[aria-label="Reading stats"]').exists()).toBe(true);
+      expect(wrapper.find('[aria-label="Reviews"]').text()).toContain(
+        'Alice only shares their ratings and reviews with friends.',
+      );
+      // Reviews the reader hides are not even asked for.
+      expect(api.getUserReviews).not.toHaveBeenCalledWith('u-123');
+    });
+
+    it('hides the books but shows stats and reviews', async () => {
+      api.getUserProfile.mockResolvedValueOnce({
+        ...mockProfile,
+        friendshipStatus: 'friends',
+        hiddenParts: ['books'],
+        books: null,
+      });
+
+      const wrapper = await mountView('alice_reads');
+      await flushPromises();
+
+      expect(wrapper.find('.streak').exists()).toBe(true);
+      expect(wrapper.find('.reading-time').exists()).toBe(true);
+      expect(wrapper.find('[aria-label="Books"]').text()).toContain(
+        'Alice keeps their books and shelves to themselves.',
+      );
+      expect(api.getUserReviews).toHaveBeenCalledWith('u-123');
+    });
+
+    it("shows the reader's friends when they share them, read-only", async () => {
+      api.getUserProfile.mockResolvedValueOnce({
+        ...mockProfile,
+        friends: [{ userId: 'u-rui', displayName: 'Rui Costa', username: 'rui' }],
+      });
+
+      const wrapper = await mountView('alice_reads');
+      await flushPromises();
+
+      const friends = wrapper.get('[aria-labelledby="friends-title"]');
+      expect(friends.text()).toContain('Rui Costa');
+      expect(friends.find('button').exists()).toBe(false);
+    });
+
+    it('shows a lock card when the friends list is hidden from me', async () => {
+      api.getUserProfile.mockResolvedValueOnce({
+        ...mockProfile,
+        hiddenParts: ['friendsList'],
+        friends: null,
+      });
+
+      const wrapper = await mountView('alice_reads');
+      await flushPromises();
+
+      expect(wrapper.find('[aria-labelledby="friends-title"]').exists()).toBe(false);
+      expect(wrapper.get('[aria-label="Friends"]').text()).toContain(
+        'Alice only shares their friends list with friends.',
+      );
+    });
+
+    it('tells a friend when the whole profile is kept to the reader', async () => {
+      api.getUserProfile.mockResolvedValueOnce({
+        ...mockProfile,
+        friendshipStatus: 'friends',
+        isVisible: false,
+        hiddenParts: ['books', 'stats', 'reviews', 'friendsList'],
+        streak: null,
+        books: null,
+      });
+
+      const wrapper = await mountView('alice_reads');
+      await flushPromises();
+
+      expect(wrapper.find('.private-card').text()).toContain(
+        '@alice_reads keeps their reading activity and reviews to themselves.',
+      );
+    });
+
+    it('hides the whole profile when it cannot be reloaded after removing the friend', async () => {
+      api.getUserProfile.mockResolvedValueOnce({
+        ...mockProfile,
+        friendshipStatus: 'friends',
+      });
+      api.getUserProfile.mockRejectedValueOnce(new Error('offline'));
+      api.removeFriend.mockResolvedValueOnce();
+
+      const wrapper = await mountView('alice_reads');
+      await flushPromises();
+      await wrapper.get('.remove-friend-button').trigger('click');
+      await flushPromises();
+
+      expect(wrapper.find('.private-card').exists()).toBe(true);
+    });
   });
 });

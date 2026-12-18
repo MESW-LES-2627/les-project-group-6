@@ -1,4 +1,4 @@
-import { and, avg, count, desc, eq, inArray, notInArray, or } from 'drizzle-orm';
+import { and, avg, count, desc, eq, inArray, notInArray, or, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { books, friendships, reviews, users } from '../../database/schema.js';
 import { publicBook } from '../book/book-visibility-query.js';
@@ -93,18 +93,31 @@ function toView(row: ReviewRow): ReviewView {
   };
 }
 
+/**
+ * Who may see a reader's reviews (#287): the `reviews` part of `users.visibility`. A
+ * missing part counts as `friends`, like the `Visibility` value object.
+ */
+const reviewsAudience = sql`coalesce(${users.visibility}->>'reviews', 'friends')`;
+
 export class DrizzleReviewQuery implements ReviewQuery {
   constructor(private readonly db: NodePgDatabase) {}
 
   async forBook(bookId: BookId, viewerId: UserId): Promise<BookReviewsView> {
-    // The viewer and their friends; their reviews show whatever the profile setting.
+    // The viewer and their friends; a friend's reviews show unless they keep them to
+    // themselves (#287).
     const close = [viewerId.value, ...(await this.friendIdsOf(viewerId))];
 
     const closeRows = await this.db
       .select(reviewColumns)
       .from(reviews)
       .innerJoin(users, eq(reviews.userId, users.id))
-      .where(and(eq(reviews.bookId, bookId.value), inArray(reviews.userId, close)))
+      .where(
+        and(
+          eq(reviews.bookId, bookId.value),
+          inArray(reviews.userId, close),
+          or(eq(reviews.userId, viewerId.value), sql`${reviewsAudience} <> 'only_me'`),
+        ),
+      )
       .orderBy(desc(reviews.createdAt));
 
     const publicRows = await this.db
@@ -114,19 +127,19 @@ export class DrizzleReviewQuery implements ReviewQuery {
       .where(
         and(
           eq(reviews.bookId, bookId.value),
-          eq(users.profileVisibility, 'public'),
+          sql`${reviewsAudience} = 'everyone'`,
           notInArray(reviews.userId, close),
         ),
       )
       .orderBy(desc(reviews.createdAt))
       .limit(PUBLIC_REVIEWS_PAGE);
 
-    // F-LIB-02 rule 5 and Q4: only public profiles count in the average.
+    // F-LIB-02 rule 5 and Q4: only reviews shown to everyone count in the average (#287).
     const [stats] = await this.db
       .select({ average: avg(reviews.rating), total: count() })
       .from(reviews)
       .innerJoin(users, eq(reviews.userId, users.id))
-      .where(and(eq(reviews.bookId, bookId.value), eq(users.profileVisibility, 'public')));
+      .where(and(eq(reviews.bookId, bookId.value), sql`${reviewsAudience} = 'everyone'`));
 
     const mine = closeRows.find((row) => row.authorId === viewerId.value);
     return {

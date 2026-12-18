@@ -1,4 +1,4 @@
-// @req F-EXP-01 F-SOC-01 F-BOOK-02 F-PROF-01
+// @req F-EXP-01 F-SOC-01 F-BOOK-02 F-PROF-01 F-PROF-02
 import { mount } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { describe, expect, it, vi } from 'vitest';
@@ -96,6 +96,16 @@ describe('AppHeader', () => {
 
       expect(wrapper.find('#account-menu').exists()).toBe(false);
       expect(document.activeElement).toBe(wrapper.get('[aria-label="Account menu"]').element);
+      wrapper.unmount();
+    });
+
+    it('links Privacy to the privacy page (#287)', async () => {
+      const wrapper = mountHeader();
+      await wrapper.get('[aria-label="Account menu"]').trigger('click');
+
+      const privacy = wrapper.findAll('[role="menuitem"]').find((m) => m.text() === 'Privacy')!;
+
+      expect(privacy.attributes('href')).toBe('/privacy');
       wrapper.unmount();
     });
 
