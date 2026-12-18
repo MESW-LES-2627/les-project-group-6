@@ -1232,3 +1232,21 @@ You are going to fix the links in the profile page that are supposed to lead to 
 #### Explanation of Changes
 
 Turned the profile's shelf books, folder cards and "See challenges" into router links to the book page, the library on that folder (`/library?folder=<id>`, which the library page now reads) and the groups page, and "New folder" into a link to the library with its create form open (`/library?newFolder=1`); with tests for each link and for opening the library on a folder. [Iteration log](log.md#2026-12-17-profile-links-open-books-folders-and-challenges-283)
+
+### 2026-12-17: Account settings and password change (#285)
+
+- **Date:** 2026-12-17
+- **Author:** Vasco Gonçalves
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** frontend, testing
+
+#### Prompt
+
+```text
+Implement a page in settings that allows to change display name time zone profile visibility, make a change password part that needs to input the current password and the new one to change.
+```
+
+#### Explanation of Changes
+
+Added the `/settings` page with a Profile form (display name, time zone, profile visibility through the existing `PATCH /me`) and a Password form that checks the current password with Supabase before setting the new one; added `usesPassword` and `changePassword` to the auth service, linked "Settings" in the account menu, and wrote the tests. The issue #285 was written first, and per-item privacy settings were left for a separate story. [Iteration log](log.md#2026-12-17-account-settings-and-password-change-285)
