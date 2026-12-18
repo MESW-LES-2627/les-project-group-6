@@ -182,6 +182,44 @@ function rematch(group: GroupSummary) {
     </PagePlate>
 
     <div class="page-column">
+      <section class="discover" aria-labelledby="discover-title">
+        <div class="section-heading">
+          <h2 id="discover-title" class="section-title">Discover public groups</h2>
+          <span v-if="discoverable.length" class="section-meta">
+            {{ filteredDiscoverable.length }}
+            {{ filteredDiscoverable.length === 1 ? 'group' : 'groups' }}
+          </span>
+        </div>
+        <label class="discover-search" for="discover-search">
+          <span class="discover-search-label">Search by group name</span>
+          <input
+            id="discover-search"
+            v-model="discoverySearch"
+            class="field-input"
+            type="search"
+            placeholder="Search public groups"
+          />
+        </label>
+        <PageSkeleton v-if="discoveryLoading" variant="list" label="Loading public groups…" />
+        <p v-else-if="discoveryError" class="empty">{{ discoveryError }}</p>
+        <template v-else>
+          <p v-if="joinError" class="status" role="status">{{ joinError }}</p>
+          <ul v-if="filteredDiscoverable.length" class="discover-list">
+            <li v-for="group in filteredDiscoverable" :key="group.id">
+              <DiscoverableGroupCard
+                :group="group"
+                :joining="joiningId === group.id"
+                @join="join"
+              />
+            </li>
+          </ul>
+          <p v-else-if="discoverable.length" class="empty">
+            No public groups match “{{ discoverySearch.trim() }}”.
+          </p>
+          <p v-else class="empty">No public groups to join yet.</p>
+        </template>
+      </section>
+
       <section v-if="invites.length" class="invites" aria-label="Invitations">
         <ul>
           <li v-for="invite in invites" :key="invite.id" class="invite">
@@ -245,44 +283,6 @@ function rematch(group: GroupSummary) {
       <PageSkeleton v-if="loading" variant="list" label="Loading your groups…" />
       <p v-else-if="loadError" class="empty" role="alert">{{ loadError }}</p>
       <p v-else-if="!sections.length" class="empty">No groups here yet.</p>
-
-      <section class="discover" aria-labelledby="discover-title">
-        <div class="section-heading">
-          <h2 id="discover-title" class="section-title">Discover public groups</h2>
-          <span v-if="discoverable.length" class="section-meta">
-            {{ filteredDiscoverable.length }}
-            {{ filteredDiscoverable.length === 1 ? 'group' : 'groups' }}
-          </span>
-        </div>
-        <label class="discover-search" for="discover-search">
-          <span class="discover-search-label">Search by group name</span>
-          <input
-            id="discover-search"
-            v-model="discoverySearch"
-            class="field-input"
-            type="search"
-            placeholder="Search public groups"
-          />
-        </label>
-        <PageSkeleton v-if="discoveryLoading" variant="list" label="Loading public groups…" />
-        <p v-else-if="discoveryError" class="empty">{{ discoveryError }}</p>
-        <template v-else>
-          <p v-if="joinError" class="status" role="status">{{ joinError }}</p>
-          <ul v-if="filteredDiscoverable.length" class="discover-list">
-            <li v-for="group in filteredDiscoverable" :key="group.id">
-              <DiscoverableGroupCard
-                :group="group"
-                :joining="joiningId === group.id"
-                @join="join"
-              />
-            </li>
-          </ul>
-          <p v-else-if="discoverable.length" class="empty">
-            No public groups match “{{ discoverySearch.trim() }}”.
-          </p>
-          <p v-else class="empty">No public groups to join yet.</p>
-        </template>
-      </section>
     </div>
   </main>
 </template>
@@ -381,7 +381,7 @@ function rematch(group: GroupSummary) {
 
 .discover {
   padding: var(--space-10) 0 44px;
-  border-top: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border);
 }
 
 .discover-search {

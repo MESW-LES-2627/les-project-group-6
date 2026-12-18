@@ -275,6 +275,16 @@ describe('GroupsView', () => {
     expect(wrapper.get('[role="status"]').text()).toBe('You declined Sunday Classics.');
   });
 
+  it('puts the public group search at the top of the page', async () => {
+    useGroups();
+    getPendingInvites.mockResolvedValue([invite]);
+    const wrapper = await mountLoaded();
+
+    const first = wrapper.get('.page-column').element.firstElementChild;
+    expect(first?.classList.contains('discover')).toBe(true);
+    expect(first?.querySelector('#discover-search')).not.toBeNull();
+  });
+
   it('lists public groups the reader can join with kind, member count and dates', async () => {
     getUserGroups.mockResolvedValue([]);
     getUserBookClubs.mockResolvedValue([]);

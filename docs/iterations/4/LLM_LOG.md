@@ -620,3 +620,21 @@ Implement public group discovery and joining so readers can find public clubs an
 #### Explanation of Changes
 
 Added `GET /groups/discover` with `findDiscoverable` queries on both group repositories, a discovery service that hides completed public challenges, and escaped case-insensitive name search. Added the discovery section, search box, join flow and card to `GroupsView.vue`, plus frontend API mapping. Added unit, integration, frontend view and API client tests. Updated the API route docs and the iteration 4 log. [Iteration log](log.md#2026-12-16-public-group-discovery-and-joining-241-f-grp-01)
+
+### 2026-12-17: Public group search at the top of Groups
+
+- **Date:** 2026-12-17
+- **Author:** Nimot Imran
+- **Model:** DeepSeek V4.1 Flash
+- **Tool:** OpenCode
+- **Domain:** frontend
+
+#### Prompt
+
+```text
+In terms of design, I think the search bar to find public groups must be in the beginning of the page. currently we need to scroll down the whole page to find it.
+```
+
+#### Explanation of Changes
+
+Moved the "Discover public groups" section and its search box to the top of `GroupsView.vue`, before invites and the reader's groups. Added a frontend test that checks the discovery section is the first content of the page column. [Iteration log](log.md#2026-12-17-public-group-search-at-the-top-of-groups)
