@@ -1,6 +1,7 @@
 // @req F-GRP-01 F-NOT-01
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createMemoryHistory, createRouter } from 'vue-router';
 
 import router from '@/router';
 import type {
