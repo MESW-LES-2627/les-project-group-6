@@ -1,4 +1,4 @@
-// The reader's monthly recaps (F-RET-01): the months that are over, each told as a story.
+// The reader's monthly and yearly recaps (F-RET-01): the periods that are over, each told as a story.
 import { getJson, id } from './http';
 
 export interface ApiRecapBook {
@@ -19,10 +19,12 @@ export interface ApiRecapBadge {
   earnedOn: string;
 }
 
+export type ApiRecapKind = 'month' | 'year';
+
 export interface ApiRecap {
-  /** `2026-11` */
+  /** `2026-11` for a month, `2026` for a year */
   period: string;
-  kind: 'month';
+  kind: ApiRecapKind;
   /** YYYY-MM-DD */
   firstDay: string;
   /** YYYY-MM-DD */
@@ -37,19 +39,22 @@ export interface ApiRecap {
   readingDays: number;
   /** Those days (YYYY-MM-DD), oldest first. */
   readingDates: string[];
-  /** Longest run of consecutive reading days inside the month. */
+  /** Longest run of consecutive reading days inside the period. */
   longestStreak: number;
   longestSessionMinutes: number;
   /** One decimal; null when no finished book was rated. */
   averageRating: number | null;
   topRatedBook: ApiRecapBook | null;
+  /** Challenges that ended in the period with the reader in them. */
+  challengesJoined: number;
+  /** Of those, the ones the reader won. */
   challengesWon: number;
   badges: ApiRecapBadge[];
 }
 
 export interface ApiRecapSummary {
   period: string;
-  kind: 'month';
+  kind: ApiRecapKind;
   booksFinished: number;
   countedMinutes: number;
   freshStart: boolean;
@@ -58,6 +63,8 @@ export interface ApiRecapSummary {
 export interface ApiRecapList {
   /** Newest first; the current month is never in it. */
   monthly: ApiRecapSummary[];
+  /** Newest first; the current year is never in it. */
+  yearly: ApiRecapSummary[];
 }
 
 /** The recaps that are ready, newest first. */
@@ -65,7 +72,7 @@ export async function getRecaps(): Promise<ApiRecapList> {
   return getJson<ApiRecapList>('/me/recaps', 'Failed to load your recaps');
 }
 
-/** One month's recap (`2026-11`); 404 while the month is not over. */
+/** One month's (`2026-11`) or year's (`2026`) recap; 404 while the period is not over. */
 export async function getRecap(period: string): Promise<ApiRecap> {
   return getJson<ApiRecap>(`/me/recaps/${id(period)}`, 'Failed to load this recap');
 }

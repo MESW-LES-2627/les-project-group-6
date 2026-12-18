@@ -44,7 +44,7 @@ const api = vi.hoisted(() => ({
   getFriendList: vi.fn<() => Promise<ApiFriend[]>>(async () => []),
   removeFriend: vi.fn<(userId: string) => Promise<void>>(async () => {}),
   updateMe: vi.fn<(payload: { profileVisibility: 'public' | 'private' }) => Promise<ApiMe>>(),
-  getRecaps: vi.fn<() => Promise<ApiRecapList>>(async () => ({ monthly: [] })),
+  getRecaps: vi.fn<() => Promise<ApiRecapList>>(async () => ({ monthly: [], yearly: [] })),
   getRecap: vi.fn<(period: string) => Promise<ApiRecap>>(),
   getReadingGoals: vi.fn<(year?: number) => Promise<unknown[]>>(async () => []),
 }));
@@ -418,7 +418,7 @@ describe('ProfileView friends (F-SOC-01)', () => {
   });
 });
 
-describe('ProfileView monthly recap (F-RET-01)', () => {
+describe('ProfileView recaps (F-RET-01)', () => {
   afterEach(() => {
     vi.clearAllMocks();
   });
@@ -436,6 +436,7 @@ describe('ProfileView monthly recap (F-RET-01)', () => {
         },
         { period: '2026-10', kind: 'month', booksFinished: 0, countedMinutes: 0, freshStart: true },
       ],
+      yearly: [],
     });
     api.getRecap.mockResolvedValueOnce({
       period: '2026-11',
@@ -461,6 +462,7 @@ describe('ProfileView monthly recap (F-RET-01)', () => {
       longestSessionMinutes: 40,
       averageRating: 5,
       topRatedBook: null,
+      challengesJoined: 0,
       challengesWon: 0,
       badges: [],
     });
@@ -468,9 +470,79 @@ describe('ProfileView monthly recap (F-RET-01)', () => {
     await flushPromises();
 
     expect(api.getRecap).toHaveBeenCalledWith('2026-11');
-    expect(wrapper.get('#recap-title').text()).toBe('November recap');
+    expect(wrapper.get('#recap-title-2026-11').text()).toBe('November recap');
     expect(wrapper.text()).toContain('1 book, 1 h 30 min read');
     expect(wrapper.get('.recap .card-link').attributes('href')).toBe('/profile/recaps/2026-11');
+    expect(wrapper.findAll('section.recap')).toHaveLength(1);
+  });
+
+  it('on 1 January also shows the recap of the year that just ended', async () => {
+    getReadingStats.mockResolvedValueOnce({ totalMinutes: 0, sessionsCount: 0 });
+    api.getRecaps.mockResolvedValueOnce({
+      monthly: [
+        {
+          period: '2026-12',
+          kind: 'month',
+          booksFinished: 2,
+          countedMinutes: 300,
+          freshStart: false,
+        },
+      ],
+      yearly: [
+        {
+          period: '2026',
+          kind: 'year',
+          booksFinished: 24,
+          countedMinutes: 4300,
+          freshStart: false,
+        },
+      ],
+    });
+    const base = {
+      freshStart: false,
+      booksFinished: [],
+      pagesRead: 0,
+      readingDays: 0,
+      readingDates: [],
+      longestStreak: 0,
+      longestSessionMinutes: 0,
+      averageRating: null,
+      topRatedBook: null,
+      challengesJoined: 0,
+      challengesWon: 0,
+      badges: [],
+    };
+    api.getRecap.mockImplementation(async (period: string) =>
+      period === '2026'
+        ? {
+            ...base,
+            period,
+            kind: 'year',
+            firstDay: '2026-01-01',
+            lastDay: '2026-12-31',
+            countedMinutes: 4300,
+            challengesWon: 2,
+          }
+        : {
+            ...base,
+            period,
+            kind: 'month',
+            firstDay: '2026-12-01',
+            lastDay: '2026-12-31',
+            countedMinutes: 300,
+          },
+    );
+    const wrapper = mountView();
+    await flushPromises();
+
+    expect(wrapper.get('#recap-title-2026-12').text()).toBe('December recap');
+    expect(wrapper.get('#recap-title-2026').text()).toBe('2026 recap');
+    expect(wrapper.text()).toContain('71 h 40 min read, 2 challenges won');
+    expect(wrapper.get('#recap-title-2026 .card-link').attributes('href')).toBe(
+      '/profile/recaps/2026',
+    );
+    expect(wrapper.findAll('a[href="/profile/recaps"]')).toHaveLength(1);
+    api.getRecap.mockReset();
   });
 
   it('keeps the empty recap card before the first recap or when it cannot be loaded', async () => {
@@ -479,7 +551,7 @@ describe('ProfileView monthly recap (F-RET-01)', () => {
     const wrapper = mountView();
     await flushPromises();
 
-    expect(wrapper.get('#recap-title').text()).toBe('Monthly recap');
+    expect(wrapper.get('#recap-title-none').text()).toBe('Monthly recap');
     expect(api.getRecap).not.toHaveBeenCalled();
   });
 });
