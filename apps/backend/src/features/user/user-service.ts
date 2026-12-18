@@ -10,6 +10,7 @@ import type { LibraryItemView, LibraryQuery } from '../library/library-query.js'
 import type { IReadingSessionRepository } from '../reading/session/reading-session-repository.js';
 import type { Clock } from '../../utils/clock.js';
 import { CanViewProfile } from './profile-visibility.js';
+import type { BadgeQuery, EarnedBadge } from '../statistics/badge-query.js';
 import { StreakService, type StreakSummaryDto } from '../statistics/streak-service.js';
 import type { IUserRepository } from './user-repository.js';
 import { User, UserId, Username, UsernameTakenError, withoutHandle } from './user.js';
@@ -50,6 +51,8 @@ export interface UserProfileView {
    * tags; null when the profile is hidden.
    */
   books: LibraryItemView[] | null;
+  /** Only permanent awards are shown. Null when the profile is hidden. */
+  badges: EarnedBadge[] | null;
   totalMinutes: number;
   sessionsCount: number;
 }
@@ -72,11 +75,15 @@ const shownBooks = (library: LibraryItemView[], isSelf: boolean): LibraryItemVie
     .map((item) => ({ ...item, folderIds: [], tagIds: [] }));
 
 /** The part of a profile that only a viewer allowed to see it gets (F-PROF-02). */
-type ProfileContent = Pick<UserProfileView, 'streak' | 'books' | 'totalMinutes' | 'sessionsCount'>;
+type ProfileContent = Pick<
+  UserProfileView,
+  'streak' | 'books' | 'badges' | 'totalMinutes' | 'sessionsCount'
+>;
 
 const HIDDEN_CONTENT: ProfileContent = {
   streak: null,
   books: null,
+  badges: null,
   totalMinutes: 0,
   sessionsCount: 0,
 };
@@ -95,6 +102,7 @@ export class UserService {
     private readonly now: Clock = () => new Date(),
     private readonly streaks?: StreakService,
     private readonly library?: Pick<LibraryQuery, 'forUser'>,
+    private readonly badges?: Pick<BadgeQuery, 'earnedFor'>,
   ) {}
 
   /** Creates the `users` row the first time a Supabase account is used. */
@@ -218,7 +226,7 @@ export class UserService {
     return { status, requestId: pending ? friendship!.id.value : null };
   }
 
-  /** What a profile shows once the viewer may see it: stats, streak and books. */
+  /** Reading activity and achievements shown to a viewer who may see the profile. */
   private async visibleContent(target: User, isSelf: boolean): Promise<ProfileContent> {
     const stats = this.sessions
       ? await this.sessions.statsForUser(target.id)
@@ -229,6 +237,7 @@ export class UserService {
         ? await this.streaks.summaryFor(target, at)
         : StreakService.emptySummary(target, at),
       books: this.library ? shownBooks(await this.library.forUser(target.id), isSelf) : [],
+      badges: (await this.badges?.earnedFor(target.id)) ?? [],
       totalMinutes: stats.totalMinutes,
       sessionsCount: stats.sessionsCount,
     };

@@ -54,6 +54,54 @@ export const users = pgTable(
   ],
 );
 
+export const badgeAwards = pgTable(
+  'badge_awards',
+  {
+    userId: uuid('user_id').notNull(),
+    badgeId: text('badge_id').notNull(),
+    earnedAt: timestamp('earned_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.badgeId], name: 'badge_awards_pkey' }),
+    foreignKey({
+      columns: [table.userId],
+      foreignColumns: [users.id],
+      name: 'badge_awards_user_id_fkey',
+    }).onDelete('cascade'),
+  ],
+).enableRLS();
+
+// #263 (F-READ-05): a reader's goal for one calendar year, in books or in minutes. At most
+// one goal per metric and year, so two a year. Progress is not stored: it comes from the
+// books finished and the sessions of that year.
+export const readingGoals = pgTable(
+  'reading_goals',
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    userId: uuid('user_id').notNull(),
+    year: integer().notNull(),
+    metric: varchar({ length: 10 }).notNull(),
+    target: integer().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' })
+      .default(sql`CURRENT_TIMESTAMP`)
+      .notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' })
+      .default(sql`CURRENT_TIMESTAMP`)
+      .notNull(),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.userId],
+      foreignColumns: [users.id],
+      name: 'reading_goals_user_id_fkey',
+    }).onDelete('cascade'),
+    unique('reading_goals_user_year_metric_key').on(table.userId, table.year, table.metric),
+    check('reading_goals_year_check', sql`${table.year} BETWEEN 2000 AND 2100`),
+    check('reading_goals_metric_check', sql`${table.metric} IN ('books', 'minutes')`),
+    check('reading_goals_target_check', sql`${table.target} > 0`),
+  ],
+);
+
 export const friendships = pgTable(
   'friendships',
   {
@@ -372,6 +420,9 @@ export const readingSessions = pgTable(
       foreignColumns: [books.id],
       name: 'reading_sessions_book_id_fkey',
     }).onDelete('cascade'),
+    index('reading_sessions_reader_end_idx')
+      .on(table.userId, table.endedAt.desc())
+      .where(sql`${table.endedAt} IS NOT NULL`),
   ],
 );
 

@@ -9,7 +9,9 @@ A running record of project work and decisions for iteration 4, with the newest 
 | For you recommendations (#218, F-EXP-06) | Built: TF-IDF recommender, `GET /api/explore/for-you` and the For you row (#238), on top of the book genres (#248). Run `db:backfill-subjects` on each environment after the migration |
 | Profile picture and bio (#251, F-PROF-01) | Built: `avatars` bucket (migration `0025`), `/me/photo` routes, `bio` on `PATCH /me`, the profile editor and pictures on the profile, header, friends list and leaderboards. Not yet tried against a real Supabase project |
 | Friends reading now (#253, F-SOC-04) | Built: `GET /me/friends/reading-now` and the Home "Reading now" list with an empty state; the mock is gone |
-| Friends' activity (#254, F-SOC-03) | Built: `GET /me/activity` (reviews and finished books of friends, cursor pages of 10) and the "From your circle" feed on Home with load more and an empty state. Badges are not built, so badge events are not in the feed yet |
+| Friends' activity (#254, F-SOC-03) | Built: `GET /me/activity` (reviews and finished books of friends, cursor pages of 10) and the "From your circle" feed on Home with load more and an empty state |
+| Reading badges (#219, F-GAM-01) | TypeScript award rules, the release backfill, and profile sections implemented on `feat/219-badges-achievements`. The badge table migration follows notifications in the Drizzle journal. Readers see their awards and live progress. Visible reader profiles show earned badges. |
+| Secret badges (#244, F-GAM-01) | TypeScript session awards and profile UI integrated with #219. The owner sees generic placeholders until unlock, and visible reader profiles show only earned awards. |
 | Backend structure | Features grouped by bounded context (`reading/`, `library/`, `groups/`, `social/`, `statistics/`); the streak is its own `ReadingStreak` aggregate. Iteration 4 class and component diagrams drawn ([design.md §2.2.5](../../design.md#225-iteration-4), [§3.5](../../design.md#35-iteration-4)) |
 | Code smells ([design.md §6](../../design.md#6-existing-code-smells-and-possible-refactorings)) | 6.1 to 6.6 fixed: streak as an observer, `DatePeriod`, `MembershipList`, `Friendship.relationTo`, `Username.parse`. Still open: long constructor parameter lists in the services and the router |
 | Image uploads (#217, F-GRP-01, F-BOOK-02, F-GRP-02) | Buckets (migration `0022`), signed-upload endpoints, the `ImageStorage` port, migration `0023` (`groups.cover_url`, `group_messages.image_path`) and the UI (chat pictures, group covers, manual book cover) are built. Not yet tried against a real Supabase project |
@@ -17,6 +19,10 @@ A running record of project work and decisions for iteration 4, with the newest 
 | Group privacy (F-GRP-01) | Built: the creator chooses Public or Invite only (default), migration `0027` stores it with `invite-only` for existing groups, public groups open to any signed-in reader and accept a join; the group page shows who can join and offers "Join this group" |
 | Book moderation (#180, #181, F-BOOK-02) | Implemented on `feat/book-moderation` (not merged): [ADR-0007](../../architecture/adr/0007-moderation-of-manually-added-books.md) accepted without the AI check. Moderation states, automatic checks (duplicate title, ISBN against Open Library), platform admin queue page and the creator's badge |
 | In-app notifications (#200, F-NOT-01) | Built locally. The header inbox shows friend requests, group invitations, and new messages from chats the reader does not have open. Read state persists. Staging verification is pending. |
+| Personal reading goals (#263, F-READ-05) | Built: `reading_goals` table (migration `0031`), `/profile/goals` routes with live progress, and the goals section on the profile and Home (add, edit, delete); the Home goals mock is gone |
+| Monthly recap (#239, F-RET-01) | Built, merged in PR #275: `GET /me/recaps` and `/me/recaps/:period`, the profile card with real data, the grid of months at `/profile/recaps` and the story at `/profile/recaps/:period`. Badges stay empty until #219 |
+| Yearly recap (#245, F-RET-01) | PR #280 open against `main`: `GET /me/recaps/2026`, `yearly` in the list, the year's tile in the grid, a yearly story with a 365-day grid, the challenges taken part in, and a second card on the profile |
+| First-visit welcome (#220, F-ONB-01 welcome step) | Built, PR open (not merged): a story of four plates at `/welcome`, shown once per browser to a signed-out visitor who opens `/`, ending on sign-up or login. The rest of F-ONB-01 (current book, import, goal) is not built |
 | Personal reading speed (#242, F-READ-02) | Backend and owner profile implemented on `feat/242-reading-speed`. `GET /me/reading-stats` returns the weighted pace after five eligible sessions. The profile shows the speed or the remaining session count and refreshes on each visit. |
 
 ## Next steps
@@ -28,9 +34,16 @@ A running record of project work and decisions for iteration 4, with the newest 
 - #251: apply migration `0025` to staging and production, then try a picture upload end to end.
 - Group privacy: apply migration `0027` to staging and production, and decide whether public groups need a discovery list (the current change only opens a group the reader already has the link to).
 - Apply migration `0022` to staging: [`backend-cd-stg.yml`](../../../.github/workflows/backend-cd-stg.yml) does not run migrations, only production CD does.
-- #254: add `badge-earned` events to the friends' feed once badges exist (a third `union all` branch in `DrizzleActivityQuery` and a new `kind`).
+- #219: run the TypeScript backfill after releasing the badge migration and backend.
+- #254: add `badge-earned` events to the friends' feed (a third `union all` branch in `DrizzleActivityQuery` and a new `kind`).
 - #180, #181: review PR #269, add its before/after screenshots, apply migrations `0028` and `0029` to staging, and grant `is_platform_admin` to the other team accounts that need it with SQL.
 - #200: after migration `0030` reaches staging, use two test accounts to verify the badge, exact invite-only invitation, chat delivery with two tabs and a reconnect, and read state after reload.
+- #263: the API still accepts a `year` on create and edit, so only the frontend keeps goals on the current year; drop the field in the API if goals must never be for another year.
+- #263: staging still has `reading_goals` from the old `0027`; drop the empty table and its `drizzle.__drizzle_migrations` row before `0031` runs there.
+- #239: add before/after screenshots to PR #275, and try a closed month on staging with real sessions.
+- #245 (PR #280): check that CI ran and #245 is linked; add its screenshots.
+- #219: when badges exist, implement the `EarnedBadges` port and pass it to `ApiBuilder` as `earnedBadges`, so the recap's badge plate fills in.
+- #220: add before/after screenshots of `/` for a signed-out visitor to the welcome story PR.
 
 ## Log
 
@@ -141,6 +154,15 @@ A running record of project work and decisions for iteration 4, with the newest 
 - **Fix:** removing a friend now asks for confirmation first, so a stray tap does not break the connection, especially on mobile. The prompt names the reader: `Remove <name> from your friends?`. A cancel leaves the list untouched and sends no request.
 - Applies to both places that remove a friend: the friends list ([`FriendsView.vue`](../../../apps/frontend/src/views/FriendsView.vue)) and the friend's profile ([`UserView.vue`](../../../apps/frontend/src/views/UserView.vue)). Reuses the native `window.confirm` dialog already used by the other destructive actions (leave group, remove a library book, delete a review), so no new component or backend change.
 - **Tests:** [`FriendsView.spec.ts`](../../../apps/frontend/src/views/__tests__/FriendsView.spec.ts) and [`UserView.spec.ts`](../../../apps/frontend/src/views/__tests__/UserView.spec.ts) check the prompt text, the removal after confirming, and that cancelling keeps the friend. Tagged `F-SOC-01`.
+
+### 2026-12-13: Personal reading goals (#263)
+
+- **Decision: one row per goal.** [`reading_goals`](../../../apps/backend/src/database/migrations/0031_reading_goals.sql) holds `id`, `user_id`, `year`, `metric` (`books` or `minutes`), `target` (> 0), with `UNIQUE (user_id, year, metric)`, so a reader has at most one books goal and one minutes goal a year, enforced by the database too. Rejected: the first draft of `0027` in `5e79771`, one row per reader and year with `target_books` and `target_minutes` columns, because each goal needs its own id to be read, edited and deleted. It was rewritten in place in `29b39d8` since it was not pushed; staging, which had the draft applied, was reset and migrated again. After merging `main`, which had taken `0027` to `0030` meanwhile, the migration was regenerated as `0031`. [Table UML](../../architecture/table_UML.md)
+- **Decision: progress is worked out on every read, never stored.** A goal keeps only its target; `progress` comes from the reading modules' read contracts: books with a `finished_on` day in that year (`ReadingProgressQuery`) and counted minutes of sessions that ended in that year (`ReadingActivityQuery`), UTC years like challenge periods. So no endpoint updates progress and sessions or finished books need no change, the same way the leaderboards are computed. Whether a goal is reached, or on schedule, is worked out by the frontend.
+- **Decision: goals are private and can change at any time,** also after they are reached (a reader may beat a goal and raise it). A goal of another reader answers `404`, so ids are not disclosed.
+- **Backend** (`29b39d8`): feature [`features/reading/goal`](../../../apps/backend/src/features/reading/goal/) (in the Reading context since the merge with `main`; the `ReadingGoal` aggregate with `GoalYear`, `GoalTarget` and the metric, `DrizzleReadingGoalRepository` mapping a unique violation to `409 GOAL_EXISTS`, `ReadingGoalProgress`, `ReadingGoalService`) and `GET`/`POST /profile/goals`, `GET`/`PUT`/`DELETE /profile/goals/:goalId`, mounted in the `withReading` step of the API builder. The paths follow the issue's request rather than the `/me/...` convention. [API routes](../../architecture/api_routes.md#reading-goals-featuresreadinggoalreading-goal-routests-263-f-read-05) (`9078f6f`)
+- **Frontend** (`93c7180`, `452e50f`, `22a2179`): [`ReadingGoals.vue`](../../../apps/frontend/src/components/profile/ReadingGoals.vue), shared by the bottom of the profile and Home ("Your 2026 goals"). Each goal shows "6 of 24 books" with a bar and "Goal reached"; a **+** adds a goal for the current year (the form has no year: the server takes the current one) and is shown while books or minutes is still free; **Edit** changes the target and holds **Delete goal**. Home adds a summary line ("On schedule · 6 books and 2,500 minutes to go."). The Home goals mock (`mocks/home.ts`, `YearGoals`) is removed.
+- **Tests:** tagged `F-READ-05`: backend [unit](../../../apps/backend/tests/unit/reading-goal-service.test.ts) and [integration](../../../apps/backend/tests/integration/reading-goal-api.test.ts) (the two-goals rule, ownership, validation, progress from finished books and sessions of that year only); frontend [component spec](../../../apps/frontend/src/components/profile/__tests__/ReadingGoals.spec.ts) and the Home and profile view specs. Backend 734 pass on a disposable PostgreSQL 17 (97.35% lines); frontend 824 pass.
 
 ### 2026-12-14: Backend features grouped by bounded context
 
@@ -288,6 +310,109 @@ Applied the opportunities found by the [`decoupling-patterns`](../../../.claude/
 - The two «event» MemberJoined arrows to the Book club service were replaced by these labels. The book club still listens for MemberJoined (it adds the round's book to the new member's library); the diagram caption says so.
 - **Why:** the same service should look the same for both kinds of group. **Trade-off:** neither service calls the club or challenge service; the arrows show what the services are used for. **Rejected:** keeping the MemberJoined label on the club arrows only, since different labels for the same service read as different behaviour.
 
+### 2026-12-16: Monthly recap (#239, F-RET-01)
+
+- Planned #239 and #245 together and split them into two PRs: this one builds the shared core and the monthly recap, and the yearly recap (#245) comes next on the same core. Commits `83e4b6e` (backend), `dc64be6` (frontend) and `3d5e4ca` (docs).
+- **Backend:** a new `statistics/recap/` module.
+  - `RecapPeriod` is a value object for one month.
+  - `ReadingRecap` holds the rules: reading days, the longest run inside the month, the average rating and the favourite book.
+  - `DrizzleRecapQuery` reads sessions, finished books and ratings. `RecapService` decides which months are ready in the reader's timezone.
+  - `GET /me/recaps` and `GET /me/recaps/:period` are mounted by a new `withRecaps()` builder step. See [api_routes.md](../../architecture/api_routes.md).
+- **Decisions:**
+  - The recap is computed on each request and nothing is stored. A table filled by a job was rejected: there is no scheduler, and old recaps would go stale when a reader edits past data.
+  - Reading days come from the sessions that ended that day in the reader's timezone, at 5+ counted minutes, the streak's rule. A `reading_days` table was rejected because it needs a migration and a change to the streak. The cost: progress saved outside sessions does not count.
+  - Challenges won are computed with `StandingsQuery`. `isWinner` moved from the frontend into the challenge domain: the top score must be above 0, and ties count for everyone. A `challenge_winners` table was rejected. Groups implements the `ChallengeWins` port that Statistics owns, so the dependency points from Groups to Statistics.
+  - Badges go through an `EarnedBadges` port. Its default is a Null Object that returns no badges until #219.
+  - A month is ready once it is over in the reader's timezone. A month that is still open returns `404`.
+- **Frontend:**
+  - The profile card shows the newest recap and the whole card opens it (`.clickable-card`, as the other cards), with "All recaps" as its only separate link; the mock is gone from `mocks/profile.ts`.
+  - `/profile/recaps` is a grid of months per year, each coloured by how much was read.
+  - `/profile/recaps/:period` tells the month as full-screen plates in the palette, Spotify Wrapped style as asked: time, books, pages, a calendar with the longest run, favourite, wins and a summary that links to the months around it. A month without reading gets a single "fresh start" plate.
+  - The direction is recorded in `apps/frontend/.impeccable/surfaces/`.
+- **Tests:**
+  - Backend: 846 passing, 97.75% line coverage. New unit tests for the period, the recap rules, the service and challenge wins, plus an API integration test in `America/New_York`.
+  - Frontend: 862 passing (utils, card, grid, story, router, API client).
+
+### 2026-12-16: Yearly recap (#245, F-RET-01)
+
+- Built on the monthly recap's core, on `feat/245-yearly-recap` on top of PR #275. PR #280; commits `38e44fa` (backend), `507d8a5` (frontend) and `93c8b32` (docs).
+- **Backend:**
+  - `RecapPeriod` is now an abstract value object with two kinds, `MonthPeriod` (`2026-11`) and `YearPeriod` (`2026`). Each kind knows its key, its first and last days and its neighbours.
+  - `ReadingRecap`, the query, the challenge results and badges only ask the period for its first and last days, so they serve both kinds.
+  - The `ChallengeWins` port became `ChallengeResults`: `tally()` returns the finished challenges the reader took part in and those they won, so a recap now has `challengesJoined` next to `challengesWon`. `ChallengeWinsQuery` became `ChallengeResultsQuery`.
+  - `periodTotals` replaces `monthlyTotals` and adds up by month or by year. `RecapService.list()` returns `{ monthly, yearly }`, and `get()` accepts `YYYY`. A year is ready on 1 January in the reader's timezone.
+  - See [api_routes.md](../../architecture/api_routes.md).
+- **Frontend:**
+  - The story opens on the year itself at full plate size ("2026. Your year in books."), without the covers the month shows. It then shows a wall of up to 18 covers, every day of the year as a square (read days filled, the longest streak in the plate's mark colour), the busiest month, and "Your book of the year".
+  - The challenges plate and the summary say how many challenges the reader took part in: "You won 2 challenges. Out of the 5 you took part in.", or "You took part in 2 challenges" when none was won. The summary shows "2 of 5".
+  - The grid puts each finished year's recap above its months, and the current year says when its recap arrives.
+  - The profile shows the newest yearly recap under the monthly one. The card is now `RecapCard`, because it shows both kinds.
+- **Decision:** the year's days were first drawn as twelve monthly bars. After seeing them, the reader preferred all 365 days as squares, with only the days read filled. On a wide screen they are one strip of 53 weeks; on a phone that strip would make squares of about 5 px, so below 900 px the same days become twelve small month calendars. A separate yearly service was rejected: the period is the only thing that differs, so the period carries the difference.
+- **Tests:** backend 855 passing, 97.74% line coverage. New tests cover the year period, totals per year, the challenges taken part in, the four scenarios of #245 in the service, and a yearly API test in `America/New_York`. Frontend 875 passing, including the year's grid (53 weeks, 365 or 366 days) and the challenge copy.
+
+### 2026-12-16: Reading badge backend and backfill (#219, F-GAM-01)
+
+- Seven badges use the saved reading status, streak, session and club data. Group Reader uses the recorded finish day within the round and on or after the member's join day. Marathon uses the longest completed session's counted minutes. The initial implementation used the migration timestamp because the records cannot establish every original unlock date. [Badge migration](../../../apps/backend/src/database/migrations/0031_reading_badges.sql)
+- The badge check runs in the same PostgreSQL transaction as the qualifying save. The planned post-save observer could lose an award if its write failed after the activity committed. The reader-and-badge key preserves the original award and timestamp across retries and progress drops. [Migration](../../../apps/backend/src/database/migrations/0031_reading_badges.sql)
+- `GET /me/badges` uses the same live streak as `/me/streak`. The profile's existing visibility rule guards earned awards. Champion depends on persisted challenge winners and is deferred. [API routes](../../architecture/api_routes.md) · [Integration tests](../../../apps/backend/tests/integration/badges-api.test.ts) · [Issue #219](https://github.com/MESW-LES-2627/les-project-group-6/issues/219)
+- The backend suite passed on PostgreSQL 17 with 820 tests and 97.74% line coverage. The traceability report counted five badge tests and still flagged the existing `F-SOC-02` tag.
+- Both branches initially used Drizzle index `0030` and `meta/0030_snapshot.json`. The notifications migration for issue #200 is in [PR #268](https://github.com/MESW-LES-2627/les-project-group-6/pull/268).
+
+### 2026-12-16: Badges and achievements on reader profiles (#219, F-GAM-01)
+
+- Added a shared section below the reading stats on both profiles. The owner's catalogue shows earned dates and live progress toward unearned badges. Another visible profile shows the earned awards from its profile response. The existing hidden profile branch keeps the section out of the page. A separate public badge request would duplicate the visibility decision already made by the profile endpoint. [Profile section](../../../apps/frontend/src/components/profile/BadgeAchievements.vue) · [API routes](../../architecture/api_routes.md#profile-badges-219-f-gam-01) · [Issue #219](https://github.com/MESW-LES-2627/les-project-group-6/issues/219)
+- Added tests for earned dates, unlock conditions, progress and visible and hidden profile cases. [Own profile tests](../../../apps/frontend/src/views/__tests__/ProfileView.spec.ts) · [Reader profile tests](../../../apps/frontend/src/views/__tests__/UserView.spec.ts)
+- All 837 frontend tests and eight friends-profile Playwright tests passed. Checked badge rendering and visibility in Chromium at desktop and mobile widths with synthetic profile data.
+
+### 2026-12-16: Badge transaction review (PR #276, F-GAM-01)
+
+- Moved eligibility and thresholds to TypeScript. Drizzle reads the saved metrics, and the reading status, completed session and streak repositories write awards in the transaction that saves the qualifying row. A per-reader lock serializes checks across activity types, and the reader-and-badge key preserves earned dates. A post-commit listener could leave a qualifying row committed after an award failure. [Badge rules](../../../apps/backend/src/features/statistics/badge-rules.ts) · [Award writes](../../../apps/backend/src/features/statistics/badge-award-repository.ts) · [Robert's review](https://github.com/MESW-LES-2627/les-project-group-6/pull/276#discussion_r4953289821)
+- GitHub shows PR #276 as unmerged and records no deployment of its badge commit. Staging deploys do not run migrations, and the shared databases' migration journals were unavailable for inspection. The review pass initially kept the original badge migration intact and added a cleanup migration while application on shared databases was uncertain. Main already contained `0030_in_app_notifications` from PR #268. · [Notifications PR](https://github.com/MESW-LES-2627/les-project-group-6/pull/268)
+- Added a release backfill using the same TypeScript rules and tests for retries, rollback, concurrent awards and historical progress. [Release command](../../../README.md#production-deploy-and-versions) · [Integration tests](../../../apps/backend/tests/integration/badges-api.test.ts)
+- `make check` passed on a disposable PostgreSQL 17 database. The release backfill CLI added the historical award on its first run and added zero on its second. The award table still has RLS, and the legacy eligibility view and function were removed.
+
+### 2026-12-16: Reconcile the badge migration with main (#219, PR #276)
+
+- The branch owner confirmed that the original badge migration had not been applied to any relevant shared database. Folded the badge migration and its cleanup into table-only migration `0031`. Its Drizzle snapshot is based on main's notification snapshot at `cf67c7c`. [Badge migration](../../../apps/backend/src/database/migrations/0031_reading_badges.sql) · [Notifications migration](../../../apps/backend/src/database/migrations/0030_in_app_notifications.sql)
+- Kept the TypeScript eligibility and backfill from review. A follow-up cleanup migration would have installed the old SQL rules before removing them on every fresh database. [Release command](../../../README.md#production-deploy-and-versions)
+- A fresh PostgreSQL 17 database applied the full migration chain with RLS on notifications and badge awards. The backfill added one historical award on the first run and zero on the second, preserving the earned date. `make check` passed against that database.
+
+### 2026-12-16: Secret reading badges (#244, F-GAM-01)
+
+- Added Night Reader and Early Bird using the session end in the saved reader timezone. Comeback measures 720 elapsed hours from the latest earlier completion and excludes the session being saved. [Original migration (superseded)](https://github.com/MESW-LES-2627/les-project-group-6/blob/3fccf383b5a432c3c89a81e9ca55644bc9bc4d35/apps/backend/src/database/migrations/0031_secret_reading_badges.sql)
+- The session trigger keeps awards in the same transaction as the finish and stores the release cutoff at migration time. A historical backfill would reveal secrets from earlier activity. Earlier completions are still available to measure Comeback. The existing award key keeps the first earned date. [Original migration (superseded)](https://github.com/MESW-LES-2627/les-project-group-6/blob/3fccf383b5a432c3c89a81e9ca55644bc9bc4d35/apps/backend/src/database/migrations/0031_secret_reading_badges.sql)
+- Locked entries expose only `???` and an opaque key. Earned entries reveal the badge metadata, and the existing profile visibility rule governs who sees those awards. [API routes](../../architecture/api_routes.md#profile-badges-219-f-gam-01) · [Integration tests](../../../apps/backend/tests/integration/badges-api.test.ts) · [Issue #244](https://github.com/MESW-LES-2627/les-project-group-6/issues/244)
+- All 14 badge integration tests passed with embedded PostgreSQL. Backend type checking, lint, formatting and Drizzle validation passed.
+
+### 2026-12-16: Secret badge cards on profiles (#244, F-GAM-01)
+
+- The existing badge section displays the API's opaque slots with a generic lock. Earned secret cards show the award name, condition, date and icon. The artwork comes from the earned API response because a frontend icon map would expose the assets before unlock. Another reader's visible profile uses the same earned cards. [Badge section](../../../apps/frontend/src/components/profile/BadgeAchievements.vue) · [API routes](../../architecture/api_routes.md#profile-badges-219-f-gam-01) · [Issue #244](https://github.com/MESW-LES-2627/les-project-group-6/issues/244)
+- Added tests for locked and earned owner cards and for excluding locked slots on another reader's profile. [Owner profile tests](../../../apps/frontend/src/views/__tests__/ProfileView.spec.ts) · [Reader profile tests](../../../apps/frontend/src/views/__tests__/UserView.spec.ts)
+- All 840 frontend tests and 14 badge integration tests passed. Checked image rendering and badge visibility at desktop and mobile widths in Chromium. Checked the production bundle for secret IDs, names, conditions and artwork.
+
+### 2026-12-16: First-visit welcome story (#220, F-ONB-01 welcome step)
+
+- A visitor who opens the site at `/` for the first time in a browser now sees a short story of what Bookmarked is before login: four full-screen plates (what it is, timed sessions and streaks, challenges and book clubs, badges and recaps), the same form and motion as the recap story. The last plate links to "Create an account" (`/login?mode=signup`, which opens the sign-up tab) and "I already have an account"; Skip and Escape go straight to login.
+- **Decisions:**
+  - Only the root `/` is intercepted, and only when signed out. Links to `/login`, private pages and email links are never held up, so readers coming back from a confirmation or recovery email are not shown it, and the existing Playwright specs need no change.
+  - "Seen" is a `bookmarked.welcome-seen` flag in `localStorage`, set when the story opens, so a refresh or a closed tab never shows it again. If storage is blocked it counts as seen, so nobody is stuck on it. Rejected: a flag on the profile, because the visitor has no account yet.
+  - This is the welcome step of F-ONB-01 moved before login; the requirement now says so ([requirements.md](../../requirements/requirements.md), [features_priority.md](../../requirements/features_priority.md)). English, like the rest of the UI.
+- **Code:** [`WelcomeView.vue`](../../../apps/frontend/src/views/WelcomeView.vue), [`services/onboarding.ts`](../../../apps/frontend/src/services/onboarding.ts), the `/welcome` route and the guard in [`router/index.ts`](../../../apps/frontend/src/router/index.ts), and `?mode=signup` in [`LoginView.vue`](../../../apps/frontend/src/views/LoginView.vue).
+- **Tests:** frontend 857 passing, 97.2% line coverage. New specs for the flag, the story and the guard, plus [`e2e/welcome.spec.ts`](../../../apps/frontend/e2e/welcome.spec.ts) (first visit to sign-up, shown once, Skip).
+
+### 2026-12-17: Verify the notifications-only upgrade (#219, PR #276)
+
+- The branch owner verified that staging has the notifications table, with no badge award table or journal entry for the original badge migration. This confirms that the consolidated migration `0031` is the release path after notifications.
+- Regenerated the badge snapshot directly from main's `0030` notification snapshot and the final TypeScript schema. Removed the stale metadata for the former eligibility view. A fresh PostgreSQL 17 database and an upgrade from the notification migration now reach the same journal, with RLS and the badge key and foreign key present. Existing notification and reading records survived the upgrade.
+- The TypeScript backfill granted four historical awards in each test database. Running it again preserved every earned timestamp and added no rows. `make check` passed against the fresh database. [Badge migration](../../../apps/backend/src/database/migrations/0031_reading_badges.sql) · [Release command](../../../README.md#production-deploy-and-versions)
+
+### 2026-12-17: Secret badges in the reviewed TypeScript architecture (#244)
+
+- Integrated secret awards with #219's reader-locked transaction for completed timers. Drizzle reads the persisted session end, saved timezone and latest previous completion. The award key preserves the original earned date. The release backfill grants visible badges only. [Rules](../../../apps/backend/src/features/statistics/badge-rules.ts) · [Activity query](../../../apps/backend/src/features/statistics/badge-activity-query.ts) · [Award repository](../../../apps/backend/src/features/statistics/badge-award-repository.ts)
+- Removed the unshipped secret trigger migration and generated the session history index at 0032 after notifications and the badge table (renumbered to 0033 on 2026-12-18, below). This keeps all award decisions in TypeScript and avoids reintroducing SQL business rules. [Migration](../../../apps/backend/src/database/migrations/0033_secret_badge_session_index.sql)
+- Combined the #219 and #244 integration tests, including secret boundaries, historical backfill, rollback, concurrent retries and profile visibility. Extended the owner and reader profile tests for multiple hidden slots. [Integration tests](../../../apps/backend/tests/integration/badges-api.test.ts) · [API routes](../../architecture/api_routes.md#profile-badges-219-f-gam-01) · [Owner profile tests](../../../apps/frontend/src/views/__tests__/ProfileView.spec.ts) · [Reader profile tests](../../../apps/frontend/src/views/__tests__/UserView.spec.ts)
+- All 33 migrations applied on fresh PostgreSQL 17 with RLS on the notification and badge tables. The Drizzle journal and snapshots through 0031 match #219, and regeneration reports no schema changes. `make check` passed (838 backend tests, including 18 badge tests, and 846 frontend tests). The production frontend bundle contains no secret badge IDs, names, conditions or artwork.
+
 ### 2026-12-17: Personal reading speed backend (#242, F-READ-02)
 
 - Extended the authenticated reading statistics endpoint with a weighted personal pace. The TypeScript rule uses positive pages and counted minutes from saved completed sessions, requires five eligible sessions, and supplies the full-precision ratio and a value rounded for display. Reading both totals from the same session history keeps them consistent after a finish. A stored pace or migration would duplicate existing session data. [Reading speed rule](../../../apps/backend/src/features/statistics/reading-speed.ts) · [API routes](../../architecture/api_routes.md#personal-reading-speed-242-f-read-02) · [Issue #242](https://github.com/MESW-LES-2627/les-project-group-6/issues/242)
@@ -299,3 +424,13 @@ Applied the opportunities found by the [`decoupling-patterns`](../../../.claude/
 - Extended the existing reading time section with the personal pace or remaining eligible-session count from the authenticated statistics endpoint. Reused the profile skeleton and error handling and the existing design tokens. Only the owner's profile supplies the speed. The route reloads statistics on each visit, so there is no client-side pace calculation or separate stored value. [Reading time](../../../apps/frontend/src/components/profile/ReadingTime.vue) · [API routes](../../architecture/api_routes.md#personal-reading-speed-242-f-read-02) · [Issue #242](https://github.com/MESW-LES-2627/les-project-group-6/issues/242)
 - Added tests for available and unavailable speed, singular and plural hints, loading, errors, profile navigation after a session, and visibility. [Owner profile tests](../../../apps/frontend/src/views/__tests__/ProfileView.spec.ts) · [Reader profile tests](../../../apps/frontend/src/views/__tests__/UserView.spec.ts)
 - `make check APP=frontend` passed with 846 frontend tests. The 16 deterministic desktop and mobile Chromium session tests also passed, including finishing a session and returning through the Done button to the updated speed. [Browser tests](../../../apps/frontend/e2e/continue-session.spec.ts)
+
+### 2026-12-18: Merge main into the secret badges branch (#244, PR #281)
+
+- After #276 merged, main's `0032_reading_badges` took index `0032`, and #281's `0032_secret_badge_session_index` had an older journal time (`1797497180478` against `1797548340981`), so production's migrate would have skipped it silently. Took main's journal and snapshots, removed the old file and ran `pnpm db:generate --name secret_badge_session_index`, which gave [`0033_secret_badge_session_index`](../../../apps/backend/src/database/migrations/0033_secret_badge_session_index.sql) with a newer time. It uses `CREATE INDEX IF NOT EXISTS`, so a database that already ran the old `0032` is not broken.
+- Checked on throwaway databases: a fresh one, one at main's state, and one that already had the index. Kept both branches' changes; the README now names `0032_reading_badges` and `0033_secret_badge_session_index`.
+
+### 2026-12-18: Merge main into the reading speed branch (#242)
+
+- Merged main (badges, secret badges, monthly and yearly recaps, welcome story) into `feat/242-reading-speed`. The profile keeps main's loaders with this branch's `loadReadingStats()` name, so badges, recaps and reading speed all load.
+- `readingSpeed` is now required in `ApiReadingStats`, so the three recap tests in [`ProfileView.spec.ts`](../../../apps/frontend/src/views/__tests__/ProfileView.spec.ts) that mocked the stats without it got the field; without it the frontend type check and build failed.

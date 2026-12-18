@@ -1,10 +1,11 @@
-// @req F-PROF-01 F-PROF-02 F-SOC-01 F-SOC-02 F-READ-04 F-READ-02
+// @req F-PROF-01 F-PROF-02 F-SOC-01 F-SOC-02 F-READ-04 F-GAM-01 F-READ-02
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter } from 'vue-router';
 
 import {
   ApiError,
+  type ApiEarnedBadge,
   type ApiFriendship,
   type ApiLibraryItem,
   type ApiProfileReview,
@@ -103,6 +104,13 @@ function apiStreak(
   };
 }
 
+const firstBook: ApiEarnedBadge = {
+  id: 'first-book',
+  name: 'First Book',
+  description: 'Finish one book.',
+  earnedAt: '2026-11-14T00:15:00.000Z',
+};
+
 const mockProfile: ApiUserProfile = {
   id: 'u-123',
   username: 'alice_reads',
@@ -118,6 +126,7 @@ const mockProfile: ApiUserProfile = {
   friendRequestId: null,
   streak: apiStreak(5, 12, true, [0, 1, 2, 3, 4, 9]),
   books: [],
+  badges: [],
   totalMinutes: 180,
   sessionsCount: 6,
 };
@@ -247,6 +256,56 @@ describe('UserView', () => {
     expect(wrapper.get('.reading').text()).toContain("Alice isn't reading a book right now.");
     expect(wrapper.get('.shelf-section').text()).toContain("Alice hasn't finished a book yet");
     expect(wrapper.find('.reading .button').exists()).toBe(false);
+  });
+
+  it('shows only earned badges on a private profile visible to an accepted friend', async () => {
+    api.getUserProfile.mockResolvedValueOnce({
+      ...mockProfile,
+      profileVisibility: 'private',
+      friendshipStatus: 'friends',
+      badges: [firstBook],
+    });
+
+    const wrapper = await mountView();
+    await flushPromises();
+
+    const section = wrapper.get('section[aria-labelledby="achievements-title"]');
+    expect(section.findAll('li')).toHaveLength(1);
+    expect(section.get('h3').text()).toBe('First Book');
+    expect(section.get('time').text()).toBe('14 Nov 2026');
+    expect(section.text()).not.toContain(firstBook.description);
+  });
+
+  it('shows an earned secret badge and omits locked slots on another reader’s visible profile', async () => {
+    const iconUrl =
+      'data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%2F%3E';
+    api.getUserProfile.mockResolvedValueOnce({
+      ...mockProfile,
+      badges: [
+        {
+          id: 'sample-award',
+          name: 'Sample award',
+          description: 'Complete the sample milestone.',
+          earnedAt: firstBook.earnedAt,
+          icon: 'sample',
+          iconUrl,
+        },
+        // Simulate a stray catalogue entry in a response that should only contain awards.
+        { id: 'opaque-slot-a', name: '???', earnedAt: null },
+        { id: 'opaque-slot-b', name: '???', earnedAt: null },
+      ],
+    } as ApiUserProfile);
+
+    const wrapper = await mountView();
+    await flushPromises();
+
+    const section = wrapper.get('section[aria-labelledby="achievements-title"]');
+    expect(section.findAll('li')).toHaveLength(1);
+    expect(section.text()).not.toContain('???');
+    expect(section.get('h3').text()).toBe('Sample award');
+    expect(section.get('img').attributes('src')).toBe(iconUrl);
+    expect(section.text()).toContain('Complete the sample milestone.');
+    expect(section.get('time').attributes('datetime')).toBe(firstBook.earnedAt);
   });
 
   it('shows my own rating under a friend review of a book we both rated', async () => {
@@ -410,6 +469,8 @@ describe('UserView', () => {
       sessionsCount: 0,
       streak: null,
       books: null,
+      // The visibility flag must win even if the payload contains badge data.
+      badges: [firstBook],
     });
 
     const wrapper = await mountView('alice_reads');
@@ -424,6 +485,7 @@ describe('UserView', () => {
     expect(wrapper.find('.reading-speed').exists()).toBe(false);
     expect(wrapper.find('.streak').exists()).toBe(false);
     expect(wrapper.find('.profile-reviews').exists()).toBe(false);
+    expect(wrapper.find('section[aria-labelledby="achievements-title"]').exists()).toBe(false);
   });
 
   it('shows the error and retries when the profile fails to load', async () => {

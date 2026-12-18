@@ -288,6 +288,8 @@ Copying the streak approach (each module calls Badges directly) would make four 
 
 **Consequences:** a new badge is one new rule; existing modules do not change; notifications and the feed listen to `BadgeEarned`. The cost is one more module and table, more setup code, and a guard so a badge error never breaks the reader's action. In the [iteration 2 architecture](#33-iteration-2) badges belong to the Statistics service.
 
+**Iteration 4 implementation (#219).** Badge awards commit in the same PostgreSQL transaction as the qualifying reading status, session or streak save. This avoids losing an award if a post-save listener fails. After review, TypeScript holds the eligibility rules shared by live saves, catalogue progress and the release backfill. The API gets the live streak from the existing streak service. PostgreSQL keeps the award table, its uniqueness constraint and the reader lock for concurrent saves. [Iteration 4 log](iterations/4/log.md#2026-12-16-reading-badge-backend-and-backfill-219-f-gam-01)
+
 ## 5. Existing design pattern instances
 
 ### 5.1. Iteration 3

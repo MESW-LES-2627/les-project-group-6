@@ -1,4 +1,4 @@
-// @req F-PROF-01 F-READ-04 F-GRP-04 F-PROF-02 F-SOC-01 F-READ-02
+// @req F-PROF-01 F-READ-04 F-GRP-04 F-PROF-02 F-SOC-01 F-GAM-01 F-RET-01 F-READ-05 F-READ-02
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter } from 'vue-router';
@@ -6,6 +6,7 @@ import { createMemoryHistory, createRouter } from 'vue-router';
 import router from '@/router';
 import {
   ApiError,
+  type ApiBadgeCatalogueEntry,
   type ApiChallengeGroup,
   type ApiChallengeGroupDetail,
   type ApiFriend,
@@ -13,6 +14,8 @@ import {
   type ApiMe,
   type ApiProfileReview,
   type ApiReadingStats,
+  type ApiRecap,
+  type ApiRecapList,
   type ApiStreak,
   type ApiUserProfile,
 } from '@/services/api';
@@ -56,6 +59,7 @@ const ME: ApiMe = {
 
 const api = vi.hoisted(() => ({
   getMe: vi.fn<() => Promise<ApiMe>>(),
+  getBadges: vi.fn<() => Promise<ApiBadgeCatalogueEntry[]>>(),
   getUserProfile: vi.fn<(username: string) => Promise<ApiUserProfile>>(),
   getUserReviews: vi.fn<(userId: string) => Promise<ApiProfileReview[]>>(async () => []),
   getUserLibrary: vi.fn<() => Promise<ApiLibraryItem[]>>(async () => []),
@@ -65,6 +69,9 @@ const api = vi.hoisted(() => ({
   getFriendList: vi.fn<() => Promise<ApiFriend[]>>(async () => []),
   removeFriend: vi.fn<(userId: string) => Promise<void>>(async () => {}),
   updateMe: vi.fn<(payload: { profileVisibility: 'public' | 'private' }) => Promise<ApiMe>>(),
+  getRecaps: vi.fn<() => Promise<ApiRecapList>>(async () => ({ monthly: [], yearly: [] })),
+  getRecap: vi.fn<(period: string) => Promise<ApiRecap>>(),
+  getReadingGoals: vi.fn<(year?: number) => Promise<unknown[]>>(async () => []),
 }));
 
 vi.mock('@/services/api', async (importOriginal) => ({
@@ -103,6 +110,7 @@ const item = (
 
 beforeEach(() => {
   api.getMe.mockResolvedValue(ME);
+  api.getBadges.mockResolvedValue([]);
   api.getUserProfile.mockResolvedValue({
     bio: 'Usually somewhere between a cup of tea and one more chapter.',
   } as ApiUserProfile);
@@ -123,6 +131,104 @@ describe('ProfileView reader and books', () => {
     expect(wrapper.text()).toContain('@eleanorreads');
     expect(wrapper.text()).toContain('one more chapter');
     expect(wrapper.text()).toContain('Public profile');
+  });
+
+  it('displays the badge name and earned date on my profile', async () => {
+    const earnedAt = '2026-11-14T00:15:00.000Z';
+    api.getBadges.mockResolvedValueOnce([
+      {
+        id: 'first-book',
+        name: 'First Book',
+        description: 'Finish one book.',
+        earnedAt,
+        progress: 2,
+        target: 1,
+        unit: 'books',
+      },
+    ]);
+
+    const wrapper = mountView();
+    await flushPromises();
+
+    const section = wrapper.get('section[aria-labelledby="achievements-title"]');
+    expect(api.getBadges).toHaveBeenCalledOnce();
+    expect(section.get('h2').text()).toBe('Badges and achievements');
+    expect(section.get('h3').text()).toBe('First Book');
+    expect(section.get('time').text()).toBe('14 Nov 2026');
+    expect(section.get('time').attributes('datetime')).toBe(earnedAt);
+    expect(section.text()).not.toContain('2/1');
+  });
+
+  it('displays the unlock condition and live progress for an unearned badge', async () => {
+    api.getBadges.mockResolvedValueOnce([
+      {
+        id: 'week-warrior',
+        name: 'Week Warrior',
+        description: 'Reach a seven-day reading streak.',
+        earnedAt: null,
+        progress: 4,
+        target: 7,
+        unit: 'days',
+      },
+    ]);
+
+    const wrapper = mountView();
+    await flushPromises();
+
+    const section = wrapper.get('section[aria-labelledby="achievements-title"]');
+    expect(section.get('h3').text()).toBe('Week Warrior');
+    expect(section.text()).toContain('Reach a seven-day reading streak.');
+    expect(section.text()).toContain('4/7 days');
+    expect(section.find('time').exists()).toBe(false);
+  });
+
+  it('uses the opaque secret placeholder with a generic icon and no details', async () => {
+    api.getBadges.mockResolvedValueOnce([
+      { id: 'opaque-slot-a', name: '???', earnedAt: null },
+      { id: 'opaque-slot-b', name: '???', earnedAt: null },
+      { id: 'opaque-slot-c', name: '???', earnedAt: null },
+    ]);
+
+    const wrapper = mountView();
+    await flushPromises();
+
+    const cards = wrapper.findAll('section[aria-labelledby="achievements-title"] li');
+    expect(cards).toHaveLength(3);
+    for (const card of cards) {
+      expect(card.text()).toBe('???');
+      expect(card.get('svg.locked-icon').attributes('aria-hidden')).toBe('true');
+      expect(card.find('img, .note, .progress, time').exists()).toBe(false);
+    }
+  });
+
+  it('shows the icon, condition and earned date supplied by the API after a secret unlocks', async () => {
+    const iconUrl =
+      'data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%2F%3E';
+    const earnedAt = '2026-11-14T00:15:00.000Z';
+    api.getBadges.mockResolvedValueOnce([
+      {
+        id: 'sample-award',
+        name: 'Sample award',
+        description: 'Complete the sample milestone.',
+        icon: 'sample',
+        iconUrl,
+        earnedAt,
+        progress: 1,
+        target: 1,
+        unit: 'sessions',
+      },
+    ]);
+
+    const wrapper = mountView();
+    await flushPromises();
+
+    const card = wrapper.get('section[aria-labelledby="achievements-title"] li.earned');
+    expect(card.get('h3').text()).toBe('Sample award');
+    expect(card.get('img').attributes('src')).toBe(iconUrl);
+    expect(card.text()).toContain('Complete the sample milestone.');
+    expect(card.get('time').text()).toBe('14 Nov 2026');
+    expect(card.get('time').attributes('datetime')).toBe(earnedAt);
+    expect(card.find('.locked-icon, .progress').exists()).toBe(false);
   });
 
   it('switches the profile to private from the bookplate (F-PROF-02)', async () => {
@@ -541,5 +647,181 @@ describe('ProfileView friends (F-SOC-01)', () => {
     expect(wrapper.get('#friends-title').text()).toBe('Friends');
     expect(wrapper.get('.friend').text()).toContain('Ana Silva');
     expect(wrapper.get('.friend').text()).toContain('@ana.silva');
+  });
+});
+
+describe('ProfileView recaps (F-RET-01)', () => {
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('shows the newest recap, a month that is over, and links to it', async () => {
+    getReadingStats.mockResolvedValueOnce({
+      totalMinutes: 0,
+      sessionsCount: 0,
+      readingSpeed: {
+        pagesPerMinute: null,
+        displayPagesPerMinute: null,
+        eligibleSessions: 0,
+        additionalSessionsRequired: 5,
+      },
+    });
+    api.getRecaps.mockResolvedValueOnce({
+      monthly: [
+        {
+          period: '2026-11',
+          kind: 'month',
+          booksFinished: 1,
+          countedMinutes: 90,
+          freshStart: false,
+        },
+        { period: '2026-10', kind: 'month', booksFinished: 0, countedMinutes: 0, freshStart: true },
+      ],
+      yearly: [],
+    });
+    api.getRecap.mockResolvedValueOnce({
+      period: '2026-11',
+      kind: 'month',
+      firstDay: '2026-11-01',
+      lastDay: '2026-11-30',
+      freshStart: false,
+      booksFinished: [
+        {
+          id: 'emma',
+          title: 'Emma',
+          authors: ['Jane Austen'],
+          coverUrl: null,
+          finishedOn: '2026-11-09',
+          rating: 5,
+        },
+      ],
+      pagesRead: 120,
+      countedMinutes: 90,
+      readingDays: 3,
+      readingDates: [],
+      longestStreak: 2,
+      longestSessionMinutes: 40,
+      averageRating: 5,
+      topRatedBook: null,
+      challengesJoined: 0,
+      challengesWon: 0,
+      badges: [],
+    });
+    const wrapper = mountView();
+    await flushPromises();
+
+    expect(api.getRecap).toHaveBeenCalledWith('2026-11');
+    expect(wrapper.get('#recap-title-2026-11').text()).toBe('November recap');
+    expect(wrapper.text()).toContain('1 book, 1 h 30 min read');
+    expect(wrapper.get('.recap .card-link').attributes('href')).toBe('/profile/recaps/2026-11');
+    expect(wrapper.findAll('section.recap')).toHaveLength(1);
+  });
+
+  it('on 1 January also shows the recap of the year that just ended', async () => {
+    getReadingStats.mockResolvedValueOnce({
+      totalMinutes: 0,
+      sessionsCount: 0,
+      readingSpeed: {
+        pagesPerMinute: null,
+        displayPagesPerMinute: null,
+        eligibleSessions: 0,
+        additionalSessionsRequired: 5,
+      },
+    });
+    api.getRecaps.mockResolvedValueOnce({
+      monthly: [
+        {
+          period: '2026-12',
+          kind: 'month',
+          booksFinished: 2,
+          countedMinutes: 300,
+          freshStart: false,
+        },
+      ],
+      yearly: [
+        {
+          period: '2026',
+          kind: 'year',
+          booksFinished: 24,
+          countedMinutes: 4300,
+          freshStart: false,
+        },
+      ],
+    });
+    const base = {
+      freshStart: false,
+      booksFinished: [],
+      pagesRead: 0,
+      readingDays: 0,
+      readingDates: [],
+      longestStreak: 0,
+      longestSessionMinutes: 0,
+      averageRating: null,
+      topRatedBook: null,
+      challengesJoined: 0,
+      challengesWon: 0,
+      badges: [],
+    };
+    api.getRecap.mockImplementation(async (period: string) =>
+      period === '2026'
+        ? {
+            ...base,
+            period,
+            kind: 'year',
+            firstDay: '2026-01-01',
+            lastDay: '2026-12-31',
+            countedMinutes: 4300,
+            challengesWon: 2,
+          }
+        : {
+            ...base,
+            period,
+            kind: 'month',
+            firstDay: '2026-12-01',
+            lastDay: '2026-12-31',
+            countedMinutes: 300,
+          },
+    );
+    const wrapper = mountView();
+    await flushPromises();
+
+    expect(wrapper.get('#recap-title-2026-12').text()).toBe('December recap');
+    expect(wrapper.get('#recap-title-2026').text()).toBe('2026 recap');
+    expect(wrapper.text()).toContain('71 h 40 min read, 2 challenges won');
+    expect(wrapper.get('#recap-title-2026 .card-link').attributes('href')).toBe(
+      '/profile/recaps/2026',
+    );
+    expect(wrapper.findAll('a[href="/profile/recaps"]')).toHaveLength(1);
+    api.getRecap.mockReset();
+  });
+
+  it('keeps the empty recap card before the first recap or when it cannot be loaded', async () => {
+    getReadingStats.mockResolvedValueOnce({
+      totalMinutes: 0,
+      sessionsCount: 0,
+      readingSpeed: {
+        pagesPerMinute: null,
+        displayPagesPerMinute: null,
+        eligibleSessions: 0,
+        additionalSessionsRequired: 5,
+      },
+    });
+    api.getRecaps.mockRejectedValueOnce(new Error('offline'));
+    const wrapper = mountView();
+    await flushPromises();
+
+    expect(wrapper.get('#recap-title-none').text()).toBe('Monthly recap');
+    expect(api.getRecap).not.toHaveBeenCalled();
+  });
+});
+
+describe('ProfileView reading goals (#263)', () => {
+  it("shows this year's goals as the last section of the profile", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+
+    const sections = wrapper.findAll('section');
+    expect(sections[sections.length - 1]!.attributes('aria-labelledby')).toBe('goals-title');
+    expect(api.getReadingGoals).toHaveBeenCalledWith(new Date().getUTCFullYear());
   });
 });
