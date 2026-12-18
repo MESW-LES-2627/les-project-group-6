@@ -100,6 +100,12 @@ const router = createRouter({
       meta: { hideAppChrome: true },
     },
     {
+      // #285: display name, time zone, profile visibility and password.
+      path: '/settings',
+      name: 'settings',
+      component: () => import('../views/SettingsView.vue'),
+    },
+    {
       path: '/users/:username',
       name: 'user-profile',
       component: () => import('../views/UserView.vue'),

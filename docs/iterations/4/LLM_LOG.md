@@ -1231,3 +1231,40 @@ Leave changes local for review.
 #### Explanation of Changes
 
 Moved the "Discover public groups" section and its search box to the top of `GroupsView.vue`, before invites and the reader's groups. Added a frontend test that checks the discovery section is the first content of the page column. [Iteration log](log.md#2026-12-17-public-group-search-at-the-top-of-groups)
+Extended the existing reading time component and typed statistics client with the backend's personal reading-speed response. The owner's profile presents the display value or remaining-session hint and uses its existing loading and error states. The route requests fresh statistics on return from a reading session. Added tests for the speed, wording, loading, errors, API response, navigation refresh and privacy, and updated the README files, API documentation and iteration log.
+
+### 2026-12-17: Profile links open books, folders and challenges (#283)
+
+- **Date:** 2026-12-17
+- **Author:** Vasco Gonçalves
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** frontend, testing
+
+#### Prompt
+
+```text
+You are going to fix the links in the profile page that are supposed to lead to other tabs. Meaning the Challanges, books and folders. The endpoints and pages are already created, only route the links to the correct page on the app.
+```
+
+#### Explanation of Changes
+
+Turned the profile's shelf books, folder cards and "See challenges" into router links to the book page, the library on that folder (`/library?folder=<id>`, which the library page now reads) and the groups page, and "New folder" into a link to the library with its create form open (`/library?newFolder=1`); with tests for each link and for opening the library on a folder. [Iteration log](log.md#2026-12-17-profile-links-open-books-folders-and-challenges-283)
+
+### 2026-12-17: Account settings and password change (#285)
+
+- **Date:** 2026-12-17
+- **Author:** Vasco Gonçalves
+- **Model:** Claude Opus 5.5
+- **Tool:** Claude Code
+- **Domain:** frontend, testing
+
+#### Prompt
+
+```text
+Implement a page in settings that allows to change display name time zone profile visibility, make a change password part that needs to input the current password and the new one to change.
+```
+
+#### Explanation of Changes
+
+Added the `/settings` page with a Profile form (display name, time zone, profile visibility through the existing `PATCH /me`) and a Password form that checks the current password with Supabase before setting the new one; added `usesPassword` and `changePassword` to the auth service, linked "Settings" in the account menu, and wrote the tests. The issue #285 was written first, and per-item privacy settings were left for a separate story. [Iteration log](log.md#2026-12-17-account-settings-and-password-change-285)

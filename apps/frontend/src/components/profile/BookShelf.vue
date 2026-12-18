@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { RouterLink } from 'vue-router';
 import type { Spine } from '@/types/profile';
 
 withDefaults(defineProps<{ spines: Spine[]; emptyText?: string }>(), {
@@ -30,9 +31,9 @@ const placeholderSpines: [number, number][] = [
     >
       <ul class="row">
         <li v-for="spine in spines" :key="spine.book.id">
-          <a
+          <RouterLink
             class="book-link spine"
-            href="#"
+            :to="{ name: 'book-detail', params: { bookId: spine.book.id } }"
             :aria-label="`${spine.book.title} by ${spine.book.author}`"
             :style="{
               width: `${spine.width}px`,
@@ -47,7 +48,7 @@ const placeholderSpines: [number, number][] = [
             <span class="book-tooltip align-start" aria-hidden="true">
               {{ spine.book.title }} · {{ spine.book.author }}
             </span>
-          </a>
+          </RouterLink>
         </li>
       </ul>
     </div>

@@ -39,6 +39,10 @@ export interface AuthProvider {
   hasRecoverySession(): Promise<boolean>;
   updateRecoveryPassword(password: string): Promise<void>;
   finishRecovery(): Promise<void>;
+  /** Whether the signed-in account can sign in with a password (not only Google, #285). */
+  usesPassword(): Promise<boolean>;
+  /** Checks the current password, then sets the new one; the reader stays signed in (#285). */
+  changePassword(current: string, next: string): Promise<void>;
   /** The account of the stored session, or null when signed out. */
   currentAccount(): Promise<AuthAccount | null>;
   /** A fresh access token for `Authorization: Bearer`, or null when signed out. */
@@ -120,6 +124,16 @@ interface SdkUser {
   id: string;
   email?: string | null;
   user_metadata?: Record<string, unknown> | null;
+  app_metadata?: { provider?: string; providers?: string[] } | null;
+}
+
+/** Supabase lists the ways an account signs in; `email` is the email and password one. */
+export function hasPasswordLogin(user: SdkUser | null | undefined): boolean {
+  if (!user) return false;
+  const meta = user.app_metadata;
+  if (!meta) return true;
+  const providers = meta.providers ?? (meta.provider ? [meta.provider] : []);
+  return providers.length === 0 || providers.includes('email');
 }
 
 const text = (value: unknown): string | null =>
@@ -136,6 +150,8 @@ export function toAccount(user: SdkUser | null | undefined): AuthAccount | null 
 }
 
 export const PASSWORD_MIN_LENGTH = 12;
+export const WRONG_CURRENT_PASSWORD = 'Your current password is not correct.';
+export const SAME_PASSWORD = 'Choose a password different from your current one.';
 export const validEmail = (email: string): boolean =>
   /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 const RECOVERY_KEY = 'bookmarked.recovery';
@@ -349,6 +365,38 @@ export function createAuthProvider(
       }
       consume();
       saveContext();
+    },
+    async usesPassword() {
+      const { data } = await sdk().auth.getSession();
+      return hasPasswordLogin(data.session?.user);
+    },
+    async changePassword(current, next) {
+      if (next.length < PASSWORD_MIN_LENGTH) {
+        throw new Error(`Use at least ${PASSWORD_MIN_LENGTH} characters.`);
+      }
+      if (next === current) throw new Error(SAME_PASSWORD);
+      const { data } = await sdk().auth.getSession();
+      const email = data.session?.user?.email;
+      if (!email) throw new Error('Sign in again to change your password.');
+      // Supabase has no "check password" call: signing in again with it proves it. It
+      // renews the session of the same account, so the reader stays signed in.
+      const check = await sdk()
+        .auth.signInWithPassword({ email, password: current })
+        .catch(() => ({ error: { status: 0, code: 'network' } }));
+      if (check.error) {
+        const wrong = check.error.code === 'invalid_credentials' || check.error.status === 400;
+        throw new Error(
+          wrong ? WRONG_CURRENT_PASSWORD : 'Unable to check your password. Please try again.',
+        );
+      }
+      const { error } = await sdk()
+        .auth.updateUser({ password: next })
+        .catch(() => ({ error: { code: 'network' } }));
+      if (error) {
+        if (error.code === 'same_password') throw new Error(SAME_PASSWORD);
+        if (error.code === 'weak_password') throw new Error('Choose a stronger password.');
+        throw new Error('Unable to change your password. Please try again.');
+      }
     },
     // Supabase signs in by email only. Username login would need a public
     // username -> email lookup, which leaks emails, so it is not offered.

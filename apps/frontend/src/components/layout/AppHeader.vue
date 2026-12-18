@@ -115,7 +115,9 @@ onBeforeUnmount(() => {
             </svg>
           </button>
           <div v-if="menuOpen" id="account-menu" role="menu" aria-label="Account" class="menu">
-            <a role="menuitem" href="#" class="menu-item" @click="closeMenu()">Settings</a>
+            <RouterLink role="menuitem" to="/settings" class="menu-item" @click="closeMenu()">
+              Settings
+            </RouterLink>
             <a role="menuitem" href="#" class="menu-item" @click="closeMenu()">Privacy</a>
             <div class="menu-divider" role="separator"></div>
             <button type="button" role="menuitem" class="menu-item" @click="signOut">
