@@ -1,4 +1,4 @@
-// @req F-AUTH-01 F-AUTH-02 F-BOOK-02
+// @req F-AUTH-01 F-AUTH-02 F-BOOK-02 F-ONB-01 F-RET-01 F-PROF-02
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { describe, expect, it, vi } from 'vitest';
 import { createSession } from '@/stores/session';
@@ -24,6 +24,14 @@ describe('router', () => {
 
     expect(login.meta.hideAppChrome).toBe(true);
     expect(login.meta.public).toBe(true);
+  });
+
+  it('keeps the settings page for signed-in readers only (#285)', () => {
+    const settings = router.getRoutes().find((r) => r.name === 'settings')!;
+
+    expect(settings.path).toBe('/settings');
+    // Not public, so the guard sends a signed-out visit to the login page.
+    expect(settings.meta.public).toBeFalsy();
   });
 
   it('routes to the home page', async () => {
@@ -64,6 +72,17 @@ describe('router', () => {
     expect(router.currentRoute.value.name).toBe('privacy');
   });
 
+  it('routes to the recaps and to one month told without the app chrome (F-RET-01)', async () => {
+    await router.push('/profile/recaps');
+    expect(router.currentRoute.value.name).toBe('recaps');
+    expect(router.currentRoute.value.meta.hideAppChrome).toBeUndefined();
+
+    await router.push('/profile/recaps/2026-11');
+    expect(router.currentRoute.value.name).toBe('recap');
+    expect(router.currentRoute.value.params.period).toBe('2026-11');
+    expect(router.currentRoute.value.meta.hideAppChrome).toBe(true);
+  });
+
   it('routes to another reader profile page with username', async () => {
     await router.push('/users/jane_doe');
 
@@ -91,7 +110,7 @@ describe('router', () => {
 });
 
 describe('auth guard (F-AUTH-01)', () => {
-  function guarded(state: 'signed-out' | 'profile-required' | 'ready') {
+  function guarded(state: 'signed-out' | 'profile-required' | 'ready', seenWelcome = true) {
     // No sign-up metadata, so the profile cannot be finished silently.
     const account = { ...TEST_ACCOUNT, username: null, displayName: null };
     const session = createSession(
@@ -99,9 +118,52 @@ describe('auth guard (F-AUTH-01)', () => {
       fakeProfileApi(state === 'ready' ? undefined : null),
     );
     const target = createRouter({ history: createMemoryHistory(), routes: router.options.routes });
-    installAuthGuard(target, session);
+    installAuthGuard(target, session, () => seenWelcome);
     return { target, session };
   }
+
+  describe('welcome story on the first visit (F-ONB-01)', () => {
+    it('shows a first-time visitor who opens the site the welcome story', async () => {
+      const { target } = guarded('signed-out', false);
+      await target.push('/');
+
+      expect(target.currentRoute.value.name).toBe('welcome');
+      expect(target.currentRoute.value.meta.hideAppChrome).toBe(true);
+    });
+
+    it('sends a visitor who has seen it straight to login', async () => {
+      const { target } = guarded('signed-out', true);
+      await target.push('/');
+
+      expect(target.currentRoute.value.name).toBe('login');
+    });
+
+    it.each(['/login', '/library', '/home'])(
+      'never holds up a first-time visitor who follows a link to %s',
+      async (path) => {
+        const { target } = guarded('signed-out', false);
+        await target.push(path);
+
+        expect(target.currentRoute.value.name).toBe('login');
+      },
+    );
+
+    it('lets anyone signed out open the welcome story again', async () => {
+      const { target } = guarded('signed-out', true);
+      await target.push('/welcome');
+
+      expect(target.currentRoute.value.name).toBe('welcome');
+    });
+
+    it('sends a signed-in reader away from the welcome story to Home', async () => {
+      const { target } = guarded('ready', false);
+      await target.push('/');
+      expect(target.currentRoute.value.name).toBe('home');
+
+      await target.push('/welcome');
+      expect(target.currentRoute.value.name).toBe('home');
+    });
+  });
 
   it.each(['/home', '/library', '/groups/new', '/profile', '/unknown'])(
     'sends a visitor who opens %s to the login page, remembering where they were going',

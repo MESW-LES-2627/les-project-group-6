@@ -90,7 +90,7 @@ Ordered by value. Sprint 3 takes the top of the list, sprint 4 continues down. W
 | 4 | F-READ-05 | Yearly goal | Goal in books and/or minutes, progress ring on Home. |
 | 5 | F-GAM-01 | Badges, small catalog | About 6 visible badges that are easy to check: Thousand Minutes, Week Warrior (7-day streak), Month Master (30), Marathon (3-hour session), Group Reader, Goal Getter. Secret badges are Optional. |
 | 6 | F-PROF-03 | Import books already read | Add finished books in bulk, estimated minutes = pages ÷ 1 page per minute (300 pages if unknown), shown separately and never counted in groups. |
-| 7 | F-ONB-01 | Onboarding, short | Welcome, add current book, import past reads (#6), set goal (#4). Every step skippable. **Cut:** genres, invite friends, tour. |
+| 7 | F-ONB-01 | Onboarding, short | Welcome, add current book, import past reads (#6), set goal (#4). Every step skippable. **Cut:** genres, invite friends, tour. **Built:** the welcome step, shown once before login on the first visit. |
 | 8 | F-NOT-01 | In-app notifications | Notification center with unread count for friend requests, group invites, challenge results, badges. **Cut:** emails. |
 | 9 | F-READ-04 | Streak freeze | Earn 1 freeze per 7-day streak, max 2, used automatically on a missed day. |
 | 10 | F-PROF-02 + F-SOC-02 + F-EXP-01 | Public profiles and user search | Public/private switch, search users, open a public profile, send a friend request from it. |

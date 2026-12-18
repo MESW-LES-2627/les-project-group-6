@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { users } from '../../database/schema.js';
 import type { UserId } from '../user/user.js';
+import { saveWithBadgeAwards } from './badge-award-repository.js';
 import { ReadingStreak } from './reading-streak.js';
 
 export interface IStreakRepository {
@@ -11,8 +12,8 @@ export interface IStreakRepository {
 }
 
 // The streak is its own aggregate but is stored in the streak columns of `users`, one row
-// per reader, so no table or data migration was needed. Only this repository reads or
-// writes those columns; `DrizzleUserRepository` leaves them alone.
+// per reader. This repository saves the streak, and `DrizzleUserRepository` leaves those
+// columns alone. Badge eligibility reads the saved longest streak.
 export class DrizzleStreakRepository implements IStreakRepository {
   constructor(private readonly db: NodePgDatabase) {}
 
@@ -31,13 +32,15 @@ export class DrizzleStreakRepository implements IStreakRepository {
   }
 
   async save(streak: ReadingStreak): Promise<void> {
-    await this.db
-      .update(users)
-      .set({
-        currentStreak: streak.currentStreak,
-        longestStreak: streak.longestStreak,
-        lastReadDate: streak.lastReadDate,
-      })
-      .where(eq(users.id, streak.userId.value));
+    await saveWithBadgeAwards(this.db, streak.userId, (tx) =>
+      tx
+        .update(users)
+        .set({
+          currentStreak: streak.currentStreak,
+          longestStreak: streak.longestStreak,
+          lastReadDate: streak.lastReadDate,
+        })
+        .where(eq(users.id, streak.userId.value)),
+    );
   }
 }

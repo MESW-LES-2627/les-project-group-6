@@ -1,5 +1,5 @@
 {
-  "id": "9570510d-c8e6-4e6f-82f6-6e85db0e825d",
+  "id": "9fe3edfb-91fa-44b9-adbc-2791a0272e7d",
   "prevId": "96204c6e-f08f-4c0b-ae33-196ca6379f06",
   "version": "7",
   "dialect": "postgresql",
@@ -1584,6 +1584,93 @@
       },
       "isRLSEnabled": true
     },
+    "public.reading_goals": {
+      "name": "reading_goals",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "year": {
+          "name": "year",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "metric": {
+          "name": "metric",
+          "type": "varchar(10)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "target": {
+          "name": "target",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "CURRENT_TIMESTAMP"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "CURRENT_TIMESTAMP"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "reading_goals_user_id_fkey": {
+          "name": "reading_goals_user_id_fkey",
+          "tableFrom": "reading_goals",
+          "tableTo": "users",
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "reading_goals_user_year_metric_key": {
+          "name": "reading_goals_user_year_metric_key",
+          "nullsNotDistinct": false,
+          "columns": ["user_id", "year", "metric"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "reading_goals_year_check": {
+          "name": "reading_goals_year_check",
+          "value": "\"reading_goals\".\"year\" BETWEEN 2000 AND 2100"
+        },
+        "reading_goals_metric_check": {
+          "name": "reading_goals_metric_check",
+          "value": "\"reading_goals\".\"metric\" IN ('books', 'minutes')"
+        },
+        "reading_goals_target_check": {
+          "name": "reading_goals_target_check",
+          "value": "\"reading_goals\".\"target\" > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.reading_sessions": {
       "name": "reading_sessions",
       "schema": "",
@@ -2088,13 +2175,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
-        },
-        "visibility": {
-          "name": "visibility",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{\"books\":\"friends\",\"stats\":\"friends\",\"reviews\":\"friends\",\"activity\":\"friends\",\"readingNow\":\"friends\",\"friendsList\":\"friends\"}'::jsonb"
         }
       },
       "indexes": {
@@ -2133,10 +2213,6 @@
         "users_profile_visibility_check": {
           "name": "users_profile_visibility_check",
           "value": "\"users\".\"profile_visibility\" IN ('private', 'public')"
-        },
-        "users_visibility_check": {
-          "name": "users_visibility_check",
-          "value": "jsonb_typeof(\"users\".\"visibility\") = 'object' AND NOT jsonb_path_exists(\"users\".\"visibility\", '$.* ? (@.type() != \"string\" || (@ != \"only_me\" && @ != \"friends\" && @ != \"everyone\"))')"
         }
       },
       "isRLSEnabled": false

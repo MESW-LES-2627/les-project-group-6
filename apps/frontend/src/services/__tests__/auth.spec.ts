@@ -1,4 +1,4 @@
-// @req F-AUTH-01
+// @req F-AUTH-01 F-AUTH-02
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 type SdkResult = { data: { session: object | null }; error: { message: string } | null };
@@ -11,6 +11,7 @@ const sdk = vi.hoisted(() => ({
   signOut: vi.fn<(input: unknown) => Promise<{ error: { message: string } | null }>>(),
   getSession: vi.fn<() => Promise<{ data: { session: object | null } }>>(),
   onAuthStateChange: vi.fn<(cb: (event: string, session: unknown) => void) => unknown>(),
+  updateUser: vi.fn<(input: unknown) => Promise<{ error: { code?: string } | null }>>(),
 }));
 vi.mock('@supabase/supabase-js', () => ({ createClient: sdk.createClient }));
 
@@ -228,5 +229,88 @@ describe('Supabase auth adapter', () => {
     expect(listener).toHaveBeenCalledWith(null);
     stop();
     expect(unsubscribe).toHaveBeenCalled();
+  });
+});
+
+describe('Changing the password while signed in (#285)', () => {
+  const signedIn = (appMetadata?: object) =>
+    sdk.getSession.mockResolvedValue({
+      data: {
+        session: {
+          access_token: 't',
+          user: { id: 'u1', email: 'reader@example.com', app_metadata: appMetadata },
+        },
+      },
+    });
+
+  beforeEach(() => {
+    signedIn({ provider: 'email', providers: ['email'] });
+    sdk.updateUser.mockResolvedValue({ error: null });
+  });
+
+  it('checks the current password, then sets the new one', async () => {
+    await auth.authProvider.changePassword('old-password-123', 'new-password-456');
+
+    expect(sdk.signInWithPassword).toHaveBeenCalledExactlyOnceWith({
+      email: 'reader@example.com',
+      password: 'old-password-123',
+    });
+    expect(sdk.updateUser).toHaveBeenCalledExactlyOnceWith({ password: 'new-password-456' });
+  });
+
+  it('refuses a wrong current password and changes nothing', async () => {
+    sdk.signInWithPassword.mockResolvedValueOnce({
+      data: { session: null },
+      error: { message: 'Invalid login credentials', code: 'invalid_credentials', status: 400 },
+    } as never);
+
+    await expect(
+      auth.authProvider.changePassword('wrong-password', 'new-password-456'),
+    ).rejects.toThrow(auth.WRONG_CURRENT_PASSWORD);
+    expect(sdk.updateUser).not.toHaveBeenCalled();
+  });
+
+  it('refuses a short or unchanged password before asking Supabase', async () => {
+    await expect(auth.authProvider.changePassword('old-password-123', 'short')).rejects.toThrow(
+      'Use at least 12 characters.',
+    );
+    await expect(
+      auth.authProvider.changePassword('same-password-1', 'same-password-1'),
+    ).rejects.toThrow(auth.SAME_PASSWORD);
+    expect(sdk.signInWithPassword).not.toHaveBeenCalled();
+  });
+
+  it('explains what Supabase refused', async () => {
+    sdk.updateUser.mockResolvedValueOnce({ error: { code: 'same_password' } });
+    await expect(
+      auth.authProvider.changePassword('old-password-123', 'new-password-456'),
+    ).rejects.toThrow(auth.SAME_PASSWORD);
+
+    sdk.updateUser.mockResolvedValueOnce({ error: { code: 'weak_password' } });
+    await expect(
+      auth.authProvider.changePassword('old-password-123', 'new-password-456'),
+    ).rejects.toThrow('Choose a stronger password.');
+
+    sdk.updateUser.mockRejectedValueOnce(new Error('offline'));
+    await expect(
+      auth.authProvider.changePassword('old-password-123', 'new-password-456'),
+    ).rejects.toThrow('Unable to change your password. Please try again.');
+  });
+
+  it('asks to sign in again when there is no session', async () => {
+    sdk.getSession.mockResolvedValue({ data: { session: null } });
+    await expect(
+      auth.authProvider.changePassword('old-password-123', 'new-password-456'),
+    ).rejects.toThrow('Sign in again to change your password.');
+  });
+
+  it('knows whether the account signs in with a password', async () => {
+    expect(await auth.authProvider.usesPassword()).toBe(true);
+    signedIn({ provider: 'google', providers: ['google'] });
+    expect(await auth.authProvider.usesPassword()).toBe(false);
+    signedIn({ provider: 'google', providers: ['google', 'email'] });
+    expect(await auth.authProvider.usesPassword()).toBe(true);
+    sdk.getSession.mockResolvedValue({ data: { session: null } });
+    expect(await auth.authProvider.usesPassword()).toBe(false);
   });
 });

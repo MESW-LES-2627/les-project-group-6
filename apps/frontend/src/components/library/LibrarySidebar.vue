@@ -1,15 +1,17 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { nextTick, onMounted, ref } from 'vue';
 
 import type { FolderSummary, TagSummary } from '@/types/library';
 
-defineProps<{
+const props = defineProps<{
   folders: FolderSummary[];
   tags: TagSummary[];
   activeFolder: string | null;
   activeTag: string | null;
   /** Shown under the folder list, e.g. the exact duplicate-name message. */
   error?: string | null;
+  /** Open the "New folder" form right away (e.g. from the profile's New folder, #283). */
+  startCreating?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -22,14 +24,21 @@ const emit = defineEmits<{
 
 const isCreating = ref(false);
 const newName = ref('');
+const newNameInput = ref<HTMLInputElement | null>(null);
 const editingId = ref<string | null>(null);
 const editName = ref('');
 
-function startCreate() {
+async function startCreate() {
   isCreating.value = true;
   editingId.value = null;
   newName.value = '';
+  await nextTick();
+  newNameInput.value?.focus();
 }
+
+onMounted(() => {
+  if (props.startCreating) void startCreate();
+});
 
 function cancelCreate() {
   isCreating.value = false;
@@ -143,6 +152,7 @@ function submitRename() {
       </ul>
       <form v-if="isCreating" class="folder-form create-form" @submit.prevent="submitCreate">
         <input
+          ref="newNameInput"
           v-model="newName"
           class="folder-input"
           type="text"

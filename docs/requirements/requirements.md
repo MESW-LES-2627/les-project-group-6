@@ -118,7 +118,7 @@ A quick list of everything the product does. Each item points to its detailed bu
 
 **Rules**
 
-1. A visitor who opens the app sees the authentication page. No other page is reachable without logging in.
+1. A visitor who opens the app sees the authentication page. No other page is reachable without logging in. The very first time a browser opens the site at its root, the welcome story (F-ONB-01, step 1) comes before it.
 2. Sign up requires: email, password, display name, unique username.
 3. Email and username must be unique across the app.
 4. After a successful login, the user lands on the Home page.
@@ -171,7 +171,7 @@ Feature: Authentication
 
 **Rules**
 
-1. Onboarding runs once, right after the first sign up. It can be skipped and restarted later from settings.
+1. Onboarding runs once, right after the first sign up. It can be skipped and restarted later from settings. The welcome step is the exception: it is shown once per browser, before login, to a signed-out visitor who opens the site at its root, and ends on "Create an account" or "I already have an account". Links straight to login, private pages or email links skip it.
 2. Steps, in order:
     1. Welcome: what the app does (tracking, challenges, book clubs, badges).
     2. Pick favorite genres (optional, used for suggestions).
@@ -198,6 +198,13 @@ Feature: Onboarding
     When I choose "Skip"
     Then I land on the Home page
     And I can restart onboarding from settings
+
+  Scenario: First visit shows the welcome story before login
+    Given I have never opened the site in this browser
+    When I open the site's root address
+    Then I see what Bookmarked is, one plate at a time
+    And "Create an account" takes me to the sign-up form
+    And the next time I open the site I go straight to login
 ```
 
 ---

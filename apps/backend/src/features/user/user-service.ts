@@ -10,6 +10,7 @@ import type { LibraryItemView, LibraryQuery } from '../library/library-query.js'
 import type { IReadingSessionRepository } from '../reading/session/reading-session-repository.js';
 import type { Clock } from '../../utils/clock.js';
 import { CanSeeProfilePart } from './profile-visibility.js';
+import type { BadgeQuery, EarnedBadge } from '../statistics/badge-query.js';
 import { StreakService, type StreakSummaryDto } from '../statistics/streak-service.js';
 import type { IUserRepository } from './user-repository.js';
 import { User, UserId, Username, UsernameTakenError, withoutHandle } from './user.js';
@@ -61,6 +62,8 @@ export interface UserProfileView {
   books: LibraryItemView[] | null;
   /** #287: the reader's friends (F-SOC-01); null when their friends list is hidden. */
   friends: FriendView[] | null;
+  /** Only permanent awards are shown. Null when the reader's stats are hidden (#287). */
+  badges: EarnedBadge[] | null;
   totalMinutes: number;
   sessionsCount: number;
 }
@@ -85,7 +88,7 @@ const shownBooks = (library: LibraryItemView[], isSelf: boolean): LibraryItemVie
 /** The part of a profile that only a viewer allowed to see it gets (F-PROF-02). */
 type ProfileContent = Pick<
   UserProfileView,
-  'streak' | 'books' | 'friends' | 'totalMinutes' | 'sessionsCount'
+  'streak' | 'books' | 'friends' | 'badges' | 'totalMinutes' | 'sessionsCount'
 >;
 
 /** The parts the profile page shows; activity and "reading now" live on Home (#287). */
@@ -105,6 +108,7 @@ export class UserService {
     private readonly now: Clock = () => new Date(),
     private readonly streaks?: StreakService,
     private readonly library?: Pick<LibraryQuery, 'forUser'>,
+    private readonly badges?: Pick<BadgeQuery, 'earnedFor'>,
   ) {}
 
   /** Creates the `users` row the first time a Supabase account is used. */
@@ -241,9 +245,9 @@ export class UserService {
   }
 
   /**
-   * What a profile shows of the parts the viewer may see (#287): stats and streak under
-   * `stats`, the shelf under `books`, the friends under `friendsList`. A hidden part is
-   * never even loaded.
+   * What a profile shows of the parts the viewer may see (#287): stats, streak and badges
+   * under `stats`, the shelf under `books`, the friends under `friendsList`. A hidden part
+   * is never even loaded.
    */
   private async visibleContent(
     target: User,
@@ -269,6 +273,7 @@ export class UserService {
     if (shows.friendsList) {
       friends = this.friends ? await this.friends.friendsOf(target.id) : [];
     }
-    return { streak, books, friends, ...stats };
+    const badges = shows.stats ? ((await this.badges?.earnedFor(target.id)) ?? []) : null;
+    return { streak, books, friends, badges, ...stats };
   }
 }

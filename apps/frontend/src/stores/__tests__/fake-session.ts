@@ -30,6 +30,8 @@ export function fakeAuth(account: AuthAccount | null = TEST_ACCOUNT) {
     hasRecoverySession: async () => false,
     updateRecoveryPassword: async () => {},
     finishRecovery: async () => {},
+    usesPassword: async () => true,
+    changePassword: async () => {},
     signIn: async () => {
       current = TEST_ACCOUNT;
       return 'authenticated';

@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
 
 import PageSkeleton from '@/components/layout/PageSkeleton.vue';
+import BadgeAchievements from '@/components/profile/BadgeAchievements.vue';
 import BookShelf from '@/components/profile/BookShelf.vue';
 import CurrentlyReading from '@/components/profile/CurrentlyReading.vue';
 import FriendsList from '@/components/profile/FriendsList.vue';
@@ -86,6 +87,9 @@ const streak = computed<Streak | null>(() => {
 
 const currentlyReading = computed(() => currentlyReadingFrom(profile.value?.books ?? []));
 const shelf = computed(() => shelfFrom(profile.value?.books ?? []));
+const earnedBadges = computed(
+  () => profile.value?.badges?.filter(({ earnedAt }) => earnedAt) ?? null,
+);
 
 /**
  * #287: the parts of the profile the reader keeps from me. An older answer without
@@ -415,6 +419,8 @@ onMounted(() => void loadProfile());
             <HiddenPart v-else title="Reviews" :message="hiddenMessage('ratings and reviews')" />
           </div>
         </div>
+        <!-- #287: badges belong to the reading stats, so they follow the same choice. -->
+        <BadgeAchievements v-if="shows('stats') && earnedBadges" :badges="earnedBadges" />
 
         <!-- #287: their friends, when their friends list is shared with me. -->
         <FriendsList

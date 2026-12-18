@@ -122,12 +122,13 @@ erDiagram
         uuid genre_id PK, FK
     }
     USER_GOAL {
-        uuid id PK
+        uuid id PK "built as reading_goals (#263)"
         uuid user_id FK
-        int year
-        int target_books
-        int target_minutes
-        datetime achieved_at
+        int year "2000 to 2100"
+        string metric "books | minutes; one goal per user, year and metric"
+        int target "> 0"
+        datetime created_at
+        datetime updated_at
     }
     USER_STREAK {
         uuid user_id PK, FK

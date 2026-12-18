@@ -1,5 +1,5 @@
 // The signed-in reader's profile (F-AUTH-01).
-import { JSON_HEADERS, apiFetch, ensureOk, sendJson } from './http';
+import { JSON_HEADERS, apiFetch, ensureOk, getJson, sendJson } from './http';
 
 /** The parts of a profile a reader can show or hide (#287, F-PROF-02). */
 export type ProfilePart = 'books' | 'stats' | 'reviews' | 'activity' | 'readingNow' | 'friendsList';
@@ -49,6 +49,32 @@ export interface ApiStreak {
   days: ApiStreakDay[];
 }
 
+export interface ApiEarnedBadge {
+  id: string;
+  name: string;
+  description: string;
+  earnedAt: string;
+  icon?: string;
+  /** Image data supplied only for an unlocked badge with an icon. */
+  iconUrl?: string;
+}
+
+export interface ApiBadgeProgress extends Omit<ApiEarnedBadge, 'earnedAt'> {
+  earnedAt: string | null;
+  progress: number;
+  target: number;
+  unit: 'books' | 'days' | 'minutes' | 'sessions';
+}
+
+export interface ApiSecretBadgePlaceholder {
+  /** The opaque slot identifier supplied by the API. */
+  id: string;
+  name: '???';
+  earnedAt: null;
+}
+
+export type ApiBadgeCatalogueEntry = ApiBadgeProgress | ApiSecretBadgePlaceholder;
+
 export interface CreateProfilePayload {
   username: string;
   displayName: string;
@@ -65,6 +91,11 @@ export async function getMe(): Promise<ApiMe> {
 export async function getStreak(): Promise<ApiStreak> {
   const response = await ensureOk(await apiFetch('/me/streak'), 'Failed to load your streak');
   return response.json() as Promise<ApiStreak>;
+}
+
+/** The signed-in reader's badge catalogue, including live progress (F-GAM-01). */
+export function getBadges(): Promise<ApiBadgeCatalogueEntry[]> {
+  return getJson<ApiBadgeCatalogueEntry[]>('/me/badges', 'Failed to load your badges');
 }
 
 /** What the reader can change on their own profile (F-PROF-01). */

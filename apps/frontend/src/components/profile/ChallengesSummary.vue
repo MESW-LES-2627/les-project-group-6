@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { RouterLink } from 'vue-router';
+
 defineProps<{ won: number }>();
 </script>
 
@@ -8,7 +10,7 @@ defineProps<{ won: number }>();
       <template v-if="won > 0">{{ won }} {{ won === 1 ? 'challenge' : 'challenges' }} won</template>
       <template v-else>No challenges won yet</template>
     </p>
-    <a href="#" class="text-link">See challenges</a>
+    <RouterLink :to="{ name: 'groups' }" class="text-link">See challenges</RouterLink>
   </section>
 </template>
 

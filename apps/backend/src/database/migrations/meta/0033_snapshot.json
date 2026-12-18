@@ -1,6 +1,6 @@
 {
-  "id": "7f23858e-2f8c-4ff8-a86d-aa37a51f5849",
-  "prevId": "7af858b3-a1a7-4184-8fe8-18a5027dec92",
+  "id": "f4b15664-3d70-4d94-84db-53a48ae445dc",
+  "prevId": "abcfb02b-1b09-4075-99a4-609234af5427",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -60,6 +60,53 @@
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
+    },
+    "public.badge_awards": {
+      "name": "badge_awards",
+      "schema": "",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "badge_id": {
+          "name": "badge_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "earned_at": {
+          "name": "earned_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "badge_awards_user_id_fkey": {
+          "name": "badge_awards_user_id_fkey",
+          "tableFrom": "badge_awards",
+          "tableTo": "users",
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "badge_awards_pkey": {
+          "name": "badge_awards_pkey",
+          "columns": ["user_id", "badge_id"]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
     },
     "public.book_authors": {
       "name": "book_authors",
@@ -1584,6 +1631,93 @@
       },
       "isRLSEnabled": true
     },
+    "public.reading_goals": {
+      "name": "reading_goals",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "year": {
+          "name": "year",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "metric": {
+          "name": "metric",
+          "type": "varchar(10)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "target": {
+          "name": "target",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "CURRENT_TIMESTAMP"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "CURRENT_TIMESTAMP"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "reading_goals_user_id_fkey": {
+          "name": "reading_goals_user_id_fkey",
+          "tableFrom": "reading_goals",
+          "tableTo": "users",
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "reading_goals_user_year_metric_key": {
+          "name": "reading_goals_user_year_metric_key",
+          "nullsNotDistinct": false,
+          "columns": ["user_id", "year", "metric"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "reading_goals_year_check": {
+          "name": "reading_goals_year_check",
+          "value": "\"reading_goals\".\"year\" BETWEEN 2000 AND 2100"
+        },
+        "reading_goals_metric_check": {
+          "name": "reading_goals_metric_check",
+          "value": "\"reading_goals\".\"metric\" IN ('books', 'minutes')"
+        },
+        "reading_goals_target_check": {
+          "name": "reading_goals_target_check",
+          "value": "\"reading_goals\".\"target\" > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.reading_sessions": {
       "name": "reading_sessions",
       "schema": "",
@@ -1654,7 +1788,30 @@
           "default": "CURRENT_TIMESTAMP"
         }
       },
-      "indexes": {},
+      "indexes": {
+        "reading_sessions_reader_end_idx": {
+          "name": "reading_sessions_reader_end_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "ended_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"reading_sessions\".\"ended_at\" IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "reading_sessions_user_id_fkey": {
           "name": "reading_sessions_user_id_fkey",
@@ -2088,13 +2245,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
-        },
-        "visibility": {
-          "name": "visibility",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{\"books\":\"friends\",\"stats\":\"friends\",\"reviews\":\"friends\",\"activity\":\"friends\",\"readingNow\":\"friends\",\"friendsList\":\"friends\"}'::jsonb"
         }
       },
       "indexes": {
@@ -2133,10 +2283,6 @@
         "users_profile_visibility_check": {
           "name": "users_profile_visibility_check",
           "value": "\"users\".\"profile_visibility\" IN ('private', 'public')"
-        },
-        "users_visibility_check": {
-          "name": "users_visibility_check",
-          "value": "jsonb_typeof(\"users\".\"visibility\") = 'object' AND NOT jsonb_path_exists(\"users\".\"visibility\", '$.* ? (@.type() != \"string\" || (@ != \"only_me\" && @ != \"friends\" && @ != \"everyone\"))') AND coalesce(\"users\".\"visibility\"->>'activity', '') <> 'everyone' AND coalesce(\"users\".\"visibility\"->>'readingNow', '') <> 'everyone'"
         }
       },
       "isRLSEnabled": false

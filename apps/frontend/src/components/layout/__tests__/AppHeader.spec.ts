@@ -1,4 +1,4 @@
-// @req F-EXP-01 F-SOC-01 F-BOOK-02
+// @req F-EXP-01 F-SOC-01 F-BOOK-02 F-PROF-01 F-PROF-02
 import { mount } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { describe, expect, it, vi } from 'vitest';
@@ -106,6 +106,16 @@ describe('AppHeader', () => {
       const privacy = wrapper.findAll('[role="menuitem"]').find((m) => m.text() === 'Privacy')!;
 
       expect(privacy.attributes('href')).toBe('/privacy');
+      wrapper.unmount();
+    });
+
+    it('Settings opens the settings page (#285)', async () => {
+      const wrapper = mountHeader();
+      await wrapper.get('[aria-label="Account menu"]').trigger('click');
+
+      const item = (label: string) =>
+        wrapper.findAll('[role="menuitem"]').find((m) => m.text() === label)!;
+      expect(item('Settings').attributes('href')).toBe('/settings');
       wrapper.unmount();
     });
 

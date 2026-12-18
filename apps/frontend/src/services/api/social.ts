@@ -1,7 +1,7 @@
 // Friends' activity (F-SOC-03), friends, profiles and friendships (F-PROF-02, F-SOC-02).
 import type { GroupKind, GroupMember } from '@/types/groups';
 import { initialsOf } from '@/utils/groups';
-import type { ApiStreak, ProfilePart } from './account';
+import type { ApiEarnedBadge, ApiStreak, ProfilePart } from './account';
 import { JSON_HEADERS, apiFetch, ensureOk, getJson, id, sendJson } from './http';
 import type { ApiLibraryItem } from './library';
 
@@ -116,6 +116,8 @@ export interface ApiUserProfile {
   books: ApiLibraryItem[] | null;
   /** #287: their friends (F-SOC-01); null when their friends list is hidden from me. */
   friends?: ApiFriend[] | null;
+  /** Permanent awards only. Null when their stats are hidden from me (#287). */
+  badges: ApiEarnedBadge[] | null;
   totalMinutes: number;
   sessionsCount: number;
 }
